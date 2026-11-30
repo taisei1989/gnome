@@ -18,7 +18,10 @@ SIGN_IDENTITY ?= -
 # from their project directories and the release workflow publishes this bundle, so it must never be instrumented. A scheme
 # setting beats an xcconfig one (verified: Release.xcconfig = NO still left -profile-generate), the command line does not.
 # GnomeAppTests fails when the built bundle carries profiling sections.
-XCODEBUILD    := xcodebuild -project $(XCODE_PROJECT) -derivedDataPath $(XCODE_DERIVED) CODE_SIGN_IDENTITY="$(SIGN_IDENTITY)" SWIFT_SUPPRESS_WARNINGS=NO ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO
+# XCODE_FLAGS: extra xcodebuild arguments. CI's app job turns on the compilation cache here; the release workflow never
+# does, so a published bundle is always compiled from scratch.
+XCODE_FLAGS   ?=
+XCODEBUILD    := xcodebuild -project $(XCODE_PROJECT) -derivedDataPath $(XCODE_DERIVED) CODE_SIGN_IDENTITY="$(SIGN_IDENTITY)" SWIFT_SUPPRESS_WARNINGS=NO ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO $(XCODE_FLAGS)
 APP_RELEASE   := $(XCODE_DERIVED)/Build/Products/Release/Gnome.app
 APP_DEBUG     := $(XCODE_DERIVED)/Build/Products/Debug/Gnome.app
 
