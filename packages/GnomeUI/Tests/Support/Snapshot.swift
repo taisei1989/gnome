@@ -143,14 +143,21 @@ enum Snapshot {
 
   // MARK: Hosting
 
+  /// How a host waits for its first render.
+  enum Wait {
+    /// Exactly this long: for a test that then reads state that is not on screen (the responder, a size, the model).
+    case fixed(TimeInterval)
+    /// Until the frame stops changing, at most this long (see `settleFrame`): for a capture, which reads only pixels.
+    case untilStable(ceiling: TimeInterval)
+  }
+
   /// A live offscreen window hosting `content`; kept open by the caller while it interacts with the view.
   @MainActor
   final class Host<Content: View> {
     let window: NSWindow
     let hosting: NSHostingView<Content>
 
-    /// `settle` is the longest the first render may take; the host stops waiting as soon as the frame stops changing.
-    init(content: Content, size: CGSize, mode: Mode, settle ceiling: TimeInterval = Snapshot.hostSettle) {
+    init(content: Content, size: CGSize, mode: Mode, wait: Wait = .fixed(Snapshot.hostSettle)) {
       _ = NSApplication.shared
       hosting = NSHostingView(rootView: content)
       hosting.frame = CGRect(origin: .zero, size: size)
@@ -161,12 +168,11 @@ enum Snapshot {
       window.appearance = NSAppearance(named: mode.appearanceName)
       window.contentView = hosting
       window.orderFrontRegardless()
-      settleUntilStable(ceiling: ceiling)
+      switch wait {
+      case .fixed(let seconds): settle(seconds)
+      case .untilStable(let ceiling): Snapshot.settleFrame(of: hosting, ceiling: ceiling)
+      }
     }
-
-    /// Waits until the frame stops changing, for at most `ceiling` seconds (see `Snapshot.settleFrame`).
-    @discardableResult
-    func settleUntilStable(ceiling: TimeInterval) -> Bool { Snapshot.settleFrame(of: hosting, ceiling: ceiling) }
 
     /// Lets the SwiftUI update cycle, layout and display run for exactly `seconds`. For a test that interacts with the
     /// view and then reads state that is not on screen: a frame that stays put says nothing about that.
@@ -201,7 +207,7 @@ enum Snapshot {
     let mode: Mode
 
     init<Content: View>(
-      content: Content, size: CGSize, mode: Mode, sizing: NSHostingSizingOptions = []
+      content: Content, size: CGSize, mode: Mode, sizing: NSHostingSizingOptions = [], wait: Wait = .fixed(0.9)
     ) {
       _ = NSApplication.shared
       self.mode = mode
@@ -216,19 +222,16 @@ enum Snapshot {
       window.setContentSize(size)
       window.alphaValue = 0.01
       window.makeKeyAndOrderFront(nil)
-      settleUntilStable()
+      switch wait {
+      case .fixed(let seconds): settle(seconds)
+      case .untilStable(let ceiling): Snapshot.settleFrame(of: frameView, ceiling: ceiling)
+      }
     }
 
     /// The theme frame: the title bar and toolbar are part of what is captured and of what is watched.
     private var frameView: NSView {
       guard let frameView = window.contentView?.superview else { preconditionFailure("window has no frame view") }
       return frameView
-    }
-
-    /// Waits until the window's frame stops changing, for at most `ceiling` seconds (see `Snapshot.settleFrame`).
-    @discardableResult
-    func settleUntilStable(ceiling: TimeInterval = 0.9) -> Bool {
-      Snapshot.settleFrame(of: frameView, ceiling: ceiling)
     }
 
     /// Spins the run loop for exactly `seconds` (see `Host.settle`).
@@ -241,7 +244,7 @@ enum Snapshot {
       var frame = window.frame
       frame.size = size
       window.setFrame(frame, display: true)
-      settleUntilStable()
+      settle()
     }
 
     /// The window frame (title bar and toolbar included) as a 1x bitmap, written as `<name>-<mode>.png`.
@@ -289,7 +292,7 @@ enum Snapshot {
 
   // MARK: Settling
 
-  /// The longest `Host.init` waits for its first render.
+  /// How long `Host.init` waits for its first render by default; a capture adds it to its own ceiling.
   static let hostSettle: TimeInterval = 0.25
   /// How long the run loop runs between two looks at the view. Measured over the 265 waits of this suite, watched for
   /// their whole ceiling, idle and with twice as many busy processes as cores: the frame of the first look was already
@@ -372,10 +375,11 @@ enum Snapshot {
   ) -> Shot {
     let host = Host(
       content: content().frame(width: size.width, height: size.height, alignment: .topLeading), size: size, mode: mode,
-      settle: hostSettle + settle)
+      wait: .untilStable(ceiling: hostSettle + settle))
     if let interact {
       interact(host.hosting)
-      host.settleUntilStable(ceiling: settle)
+      // Fixed: a redraw an interaction schedules for later leaves the frame still until it starts.
+      host.settle(settle)
     }
     let rep = bitmap(of: host.hosting)
     let url = write(rep, name: name, mode: mode)
@@ -389,7 +393,7 @@ enum Snapshot {
   ) -> NSBitmapImageRep {
     let host = Host(
       content: content().frame(width: size.width, height: size.height, alignment: .topLeading), size: size, mode: mode,
-      settle: hostSettle + settle)
+      wait: .untilStable(ceiling: hostSettle + settle))
     let rep = bitmap(of: host.hosting)
     host.close()
     return rep

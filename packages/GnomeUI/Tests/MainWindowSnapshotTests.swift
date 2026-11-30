@@ -34,7 +34,8 @@ extension GnomeUISuite {
     private func realWindow(_ name: String, size: CGSize, mode: Snapshot.Mode, gnome: Gnome = Fixture.gnome())
       -> Snapshot.Shot
     {
-      let host = Snapshot.WindowHost(content: MainWindow().environment(gnome), size: size, mode: mode)
+      let host = Snapshot.WindowHost(
+        content: MainWindow().environment(gnome), size: size, mode: mode, wait: .untilStable(ceiling: 0.9))
       let shot = host.capture(name)
       host.close()
       return shot
