@@ -15,6 +15,10 @@ struct PresentationTests {
     #expect(StatusID.allCases.map(\.label) == Status.allCases.map { $0.label.string })
   }
 
+  @Test func onlyBacklogAndTodoAreUnstarted() {
+    #expect(StatusID.allCases.filter(\.isUnstarted) == [.backlog, .todo])
+  }
+
   @Test func checklistIndentIsCappedAtTwelveSteps() {
     #expect(Presentation.checklistIndent(0) == 0)
     #expect(Presentation.checklistIndent(3) == 21)

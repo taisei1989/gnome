@@ -36,7 +36,7 @@ nonisolated public enum AppCommand: Hashable, Sendable {
   case closeInspector
   /// Issue > Status, card context menu, the inspector's status picker, drag, VoiceOver actions.
   case setStatus(StatusID)
-  /// Issue > エージェントで実行…, card context menu, inspector footer.
+  /// Issue > エージェントに任せる…, card context menu, card button (Backlog and Todo), inspector footer.
   case runWithAgent
   /// Issue > Delete…, card context menu, inspector footer: only REQUESTS the (one) confirmation dialog.
   case deleteIssue

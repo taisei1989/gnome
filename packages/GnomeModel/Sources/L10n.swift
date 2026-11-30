@@ -123,7 +123,7 @@ nonisolated public struct L10n: Hashable, Sendable {
   public func removeTag(_ tag: String) -> String { pick(ja: "\(tag) を外す", en: "Remove \(tag)") }
   public var removeLink: String { pick(ja: "リンクを削除", en: "Remove link") }
   public var fetchFailed: String { pick(ja: "取得失敗", en: "Failed to load") }
-  public var runWithAgent: String { pick(ja: "エージェントで実行", en: "Run with an agent") }
+  public var runWithAgent: String { pick(ja: "エージェントに任せる", en: "Hand off to an agent") }
   public var delete: String { pick(ja: "削除", en: "Delete") }
   public var deleteConfirm: String { pick(ja: "このイシューを削除しますか？", en: "Delete this issue?") }
   public var cancel: String { pick(ja: "キャンセル", en: "Cancel") }
@@ -169,7 +169,7 @@ nonisolated public struct L10n: Hashable, Sendable {
   }
   public var statusMenu: String { pick(ja: "ステータス", en: "Status") }
   public var issueMenu: String { pick(ja: "イシュー", en: "Issue") }
-  public var runWithAgentMenu: String { pick(ja: "エージェントで実行…", en: "Run with an agent…") }
+  public var runWithAgentMenu: String { pick(ja: "エージェントに任せる…", en: "Hand off to an agent…") }
   public var deleteMenu: String { pick(ja: "削除…", en: "Delete…") }
   public func subIssueRow(_ title: String, _ id: String, _ status: StatusID) -> String {
     "\(title), \(id), \(self.status(status))"

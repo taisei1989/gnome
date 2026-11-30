@@ -1,4 +1,4 @@
-// "エージェントで実行" sheet. The reference enforced its phase graph at runtime (`runTo` throws "run dialog cannot go
+// "エージェントに任せる" sheet. The reference enforced its phase graph at runtime (`runTo` throws "run dialog cannot go
 // from X to Y"); here the graph is the type: a form exists iff a catalog does, and only `.ready` (or `.failed` WITH a
 // form: a validation or start failure leaves the form editable) can start.
 //
