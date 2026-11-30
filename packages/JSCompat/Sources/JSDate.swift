@@ -87,6 +87,11 @@ public enum JSDate {
     return parseGeneral(s, in: zone)
   }
 
+  /// Whether `Date.parse(s)` is the `toISOString` form (`parseCanonicalISO` answers it), whose value and validity are
+  /// the same in every time zone. A zone-less spelling is read as LOCAL time (ES `Date.parse`, date-time forms
+  /// without an offset), so the instant, and the order of timeline items, depends on the zone.
+  public static func isCanonicalISOString(_ s: JSString) -> Bool { parseCanonicalISO(s.units) != nil }
+
   /// `Date.parse` for the one spelling every Gnome write uses, `YYYY-MM-DDTHH:mm:ss.sssZ` (`toISOString` form,
   /// year 0000-9999), without the general scanner. It answers only when the text is exactly that shape with an
   /// uppercase `T` and `Z`, month 01-12, day 01-31, hour 00-23, minute and second 00-59 and three millisecond

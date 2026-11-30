@@ -172,6 +172,22 @@ struct JSONDifferentialTests {
     }
   }
 
+  /// A short escaped string parsed after a long one owns a buffer of its own size: sharing the reused scratch buffer
+  /// would keep the longest string's capacity alive in every later escaped string.
+  @Test func anEscapedStringDoesNotKeepTheScratchBuffersCapacity() throws {
+    let long = String(repeating: "a", count: 65_536) + "\\n"
+    let parsed = try JSON.parse(JSString("[\"" + long + "\",\"\\n\",\"x\\ty\"]"))
+    guard case .array(let items) = parsed else {
+      Issue.record("not an array")
+      return
+    }
+    #expect(items.count == 3)
+    for item in items.dropFirst() {
+      let units = try #require(item.stringValue).units
+      #expect(units.capacity < 1024, "capacity \(units.capacity) for \(units.count) units")
+    }
+  }
+
   @Test func parseMatchesReferenceOnValidText() {
     var rng = Random(state: 2)
     for round in 0..<1500 {

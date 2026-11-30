@@ -63,6 +63,19 @@ struct DecodeEquivalenceTests {
     }
   }
 
+  /// A hostile file of many short loops: each walk stops at the first task already decided, so this is one pass (a
+  /// walk of `count` hops per task took about 10^10 steps here).
+  @Test func manySelfParentedTasksAreDetachedInOnePass() {
+    let count = 100_000
+    var tasks: [String] = []
+    tasks.reserveCapacity(count + 1)
+    for number in 1...count { tasks.append("{\"id\":\"TB-\(number)\",\"title\":\"t\",\"parent\":\"TB-\(number)\"}") }
+    tasks.append("{\"id\":\"TB-\(count + 1)\",\"title\":\"child\",\"parent\":\"TB-\(count + 2)\"}")
+    let board = Board.decode(JSString("{\"tasks\":[" + tasks.joined(separator: ",") + "]}"), now: now, zone: tokyo)
+    #expect(board.tasks.count == count + 1)
+    #expect(board.tasks.allSatisfy { $0.parent == nil })
+  }
+
   @Test func duplicateIdsKeepTheFirstAndDoNotRaiseNextNumber() {
     let board = Board.decode(
       #"{"nextNumber":2,"tasks":[{"id":"TB-5","title":"first"},{"id":"TB-5","title":"second"},{"id":"TB-900","title":"x"},{"id":"TB-900","title":"y"},{"id":"TB-6","title":"z","parent":"TB-900"}]}"#,

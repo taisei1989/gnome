@@ -470,8 +470,9 @@ public struct Timeline: Hashable, Sendable, RandomAccessCollection {
     }
     var parsed: [TimelineItem] = []
     var times: [Double] = []  // `Date.parse(at)` of each parsed item, read while validating it
-    parsed.reserveCapacity(candidates.count)
-    times.reserveCapacity(candidates.count)
+    // Capped: a hostile timeline of mostly invalid entries must not reserve an item's storage for each one.
+    parsed.reserveCapacity(Swift.min(candidates.count, 256))
+    times.reserveCapacity(Swift.min(candidates.count, 256))
     var runThreads = Set<JSString>()
     for candidate in candidates {
       guard case .object = candidate, let kind = candidate[WireKey.kind]?.stringValue else { continue }

@@ -80,7 +80,8 @@ extension Board {
     else { return .empty }
     // One dictionary does the work of the duplicate check, the id lookup and the final board: an id is hashed once.
     var byID = OrderedDictionary<JSString, BoardTask>()
-    byID.reserveCapacity(rawTasks.count)
+    // Capped: a hostile file of mostly invalid entries must not reserve a task's worth of storage for each one.
+    byID.reserveCapacity(Swift.min(rawTasks.count, 4096))
     var floor = 1.0
     for raw in rawTasks {
       guard let task = BoardTask(parsing: raw, now: now, zone: zone) else { continue }
@@ -111,19 +112,29 @@ extension Board {
         parentIndex[offset] = index
       }
     }
-    var detached: [Int] = []
-    for offset in 0..<count where byID.values[offset].parent != nil {
-      // The walk must reach a task without a parent: a path without a repeat has at most `count` tasks, so more
-      // hops than that means it went round a loop.
-      var current = offset
-      var hops = 0
-      while current >= 0 && hops <= count {
+    // Whether the walk from each task reaches a task without a parent, decided once per task: every walk stops at the
+    // first task already decided (or already on its own path: a loop), so the whole repair is one pass over the
+    // board even for a hostile file of many short loops.
+    let unknown: UInt8 = 0
+    let onPath: UInt8 = 1
+    let reachesRoot: UInt8 = 2
+    let looped: UInt8 = 3
+    var state = [UInt8](repeating: unknown, count: count)
+    var path: [Int] = []
+    for start in 0..<count where state[start] == unknown {
+      var current = start
+      while current >= 0 && state[current] == unknown {
+        state[current] = onPath
+        path.append(current)
         current = parentIndex[current]
-        hops += 1
       }
-      if parentIndex[offset] < 0 || current >= 0 { detached.append(offset) }
+      let outcome = current < 0 ? reachesRoot : (state[current] == onPath ? looped : state[current])
+      for node in path { state[node] = outcome }
+      path.removeAll(keepingCapacity: true)
     }
-    for offset in detached { byID.values[offset].parent = nil }
+    for offset in 0..<count where byID.values[offset].parent != nil {
+      if parentIndex[offset] < 0 || state[offset] == looped { byID.values[offset].parent = nil }
+    }
   }
 
   /// `JSON.stringify({version: 1, nextNumber, tasks}, null, 2) + "\n"`; key order fixed.

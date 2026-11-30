@@ -731,7 +731,9 @@ private struct JSONParser {
       switch unit {
       case 0x22:
         position += 1
-        return JSString(units: Array(scratch))
+        // An exactly sized copy: `Array(scratch)` would share the scratch buffer's storage, so every later escaped
+        // string would keep (and the next reuse reallocate) the capacity of the longest one parsed so far.
+        return JSString(units: scratch.withUnsafeBufferPointer { Array($0) })
       case 0x5C:
         position += 1
         guard position < text.count else { throw failure() }
