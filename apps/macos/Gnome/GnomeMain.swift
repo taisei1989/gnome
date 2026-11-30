@@ -28,7 +28,7 @@ struct GnomeMain: App {
         // AppKit's default Quit (`NSApp.terminate`) is blocked while a modal sheet or confirmation dialog is attached
         // to a window. Dismiss any presented sheets first so Cmd+Q and the Quit menu always exit cleanly.
         CommandGroup(replacing: .appTermination) {
-          Button("\(L10n.appName)を終了") { lifecycle.terminateApp() }
+          Button(lifecycle.gnome.l10n.quitApp) { lifecycle.terminateApp() }
             .keyboardShortcut("q", modifiers: .command)
         }
       }

@@ -36,7 +36,7 @@ struct CommandButton: View {
   var isDefaultAction = false
 
   var body: some View {
-    let spec = command.spec
+    let spec = command.spec(in: gnome.language)
     Button(role: spec.isDestructive ? .destructive : nil) {
       gnome.perform(command, on: target)
     } label: {
@@ -100,7 +100,7 @@ struct IssueMenuItems: View {
 
   var body: some View {
     let rows = IssueMenuRows(surface: surface)
-    Menu(L10n.statusMenu) {
+    Menu(gnome.l10n.statusMenu) {
       ForEach(rows.statuses, id: \.self) { command in
         CommandButton(gnome: gnome, command: command, target: target, bindsShortcut: false, isAvailable: isAvailable)
       }
@@ -152,7 +152,8 @@ struct GnomeCommands: Commands {
     }
     SidebarCommands()
     TextEditingCommands()
-    CommandMenu(L10n.issueMenu) {  // NEW menu; every item re-exposes an existing action (docs/spec/05 section 2.3)
+    // NEW menu; every item re-exposes an existing action (docs/spec/05 section 2.3)
+    CommandMenu(gnome.l10n.issueMenu) {
       IssueMenuItems(gnome: gnome, surface: .menuBar, isAvailable: boardWindow != nil)
     }
   }

@@ -56,6 +56,7 @@ struct InspectorHeader: View {
   let issue: InspectorFacts
 
   var body: some View {
+    let l10n = gnome.l10n
     HStack(spacing: 6) {
       if let parent = issue.parent {
         Button {
@@ -65,13 +66,13 @@ struct InspectorHeader: View {
         }
         .buttonStyle(.borderless)
         .foregroundStyle(GnomeColor.secondary.color)  // 12 pt secondary, text on hover is the system's
-        .accessibilityLabel(Text(verbatim: L10n.parentCrumb(parent.idText, parent.title)))
+        .accessibilityLabel(Text(verbatim: l10n.parentCrumb(parent.idText, parent.title)))
         Text(verbatim: L10n.parentSeparator).foregroundStyle(GnomeColor.tertiary.color)
       }
       Text(verbatim: issue.idText).fixedSize()
       Spacer(minLength: 0)
       CommandButton(gnome: gnome, command: .closeInspector).labelStyle(.iconOnly).buttonStyle(.icon)
-        .help(AppCommand.closeInspector.spec.title)
+        .help(AppCommand.closeInspector.spec(in: gnome.language).title)
     }
     .textRole(.meta).foregroundStyle(GnomeColor.secondary.color)
     .padding(Metric.inspectorHeaderInsets)
@@ -83,12 +84,13 @@ struct TitleField: View {
   let issue: InspectorFacts
 
   var body: some View {
+    let l10n = gnome.l10n
     GrowingTextView(
-      .committed(value: issue.title) { gnome.rename(issue.id, to: $0) }, placeholder: L10n.issueTitle,
+      .committed(value: issue.title) { gnome.rename(issue.id, to: $0) }, placeholder: l10n.issueTitle,
       returnKey: .commit
     )
     .textRole(.panelTitle)
-    .accessibilityLabel(Text(verbatim: L10n.titleLabel))
+    .accessibilityLabel(Text(verbatim: l10n.titleLabel))
   }
 }
 
@@ -113,7 +115,7 @@ struct DescriptionSection: View {
     if let request = editing {
       GrowingTextView(
         .committed(value: issue.description) { gnome.setDescription(issue.id, $0) },
-        placeholder: L10n.addDescription, returnKey: .newline, escapeKey: .endEditing,
+        placeholder: gnome.l10n.addDescription, returnKey: .newline, escapeKey: .endEditing,
         minHeight: Metric.descriptionEditorMinHeight, textColor: .muted
       )
       .focus(request)
@@ -135,9 +137,10 @@ struct DescriptionReadView: View {
   let edit: (_ caret: Int?) -> Void
 
   var body: some View {
+    let l10n = gnome.l10n
     VStack(alignment: .leading, spacing: 0) {
       if issue.descriptionIsBlank {
-        Text(verbatim: L10n.addDescription).foregroundStyle(GnomeColor.tertiary.color)
+        Text(verbatim: l10n.addDescription).foregroundStyle(GnomeColor.tertiary.color)
           .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
           .onTapGesture { edit(nil) }
       } else {
@@ -155,7 +158,7 @@ struct DescriptionReadView: View {
             }
             .toggleStyle(.checkbox)
             .padding(.leading, Presentation.checklistIndent(indent))
-            .accessibilityLabel(Text(verbatim: text.isEmpty ? L10n.checklistItemFallback : text))
+            .accessibilityLabel(Text(verbatim: text.isEmpty ? l10n.checklistItemFallback : text))
           }
         }
       }
@@ -166,7 +169,7 @@ struct DescriptionReadView: View {
       edit(nil)
       return .handled
     }
-    .accessibilityLabel(Text(verbatim: L10n.descriptionLabel))
+    .accessibilityLabel(Text(verbatim: l10n.descriptionLabel))
   }
 
   private func checkbox(line: Int, checked: Bool, text: String) -> Binding<Bool> {
@@ -186,6 +189,7 @@ struct PropertiesSection: View {
   let issue: InspectorFacts
 
   var body: some View {
+    let l10n = gnome.l10n
     VStack(alignment: .leading, spacing: 10) {
       // CHANGE: a native pop-up menu with icons + checkmark replaces <select> + an absolutely placed icon. The write
       // goes through the command table, like the Issue menu's status rows.
@@ -194,14 +198,14 @@ struct PropertiesSection: View {
       ) {
         ForEach(StatusID.allCases) { status in
           Label {
-            Text(verbatim: status.label)
+            Text(verbatim: l10n.status(status))
           } icon: {
             status.glyph.menuImage
           }
           .tag(status)
         }
       } label: {
-        Text(verbatim: L10n.statusLabel)
+        Text(verbatim: l10n.statusLabel)
       }
       .pickerStyle(.menu).labelsHidden().fixedSize()
       DueRow(issue: issue)
@@ -214,15 +218,15 @@ struct PropertiesSection: View {
 }
 
 /// CHANGE (docs/adr/0002-ui-map.md row 29): one chip that opens a popover editor instead of two inline inputs. The
-/// semantics are kept exactly: picking a date sets a date-only due; "時刻を指定" reveals a time picker and the due
-/// becomes date+time only once a time is chosen; turning it off returns to date-only; 期限を外す clears. Overdue
-/// colours the chip with --danger. Locale ja_JP, 24-hour.
+/// semantics are kept exactly: picking a date sets a date-only due; "時刻を指定" / "Include time" reveals a time picker
+/// and the due becomes date+time only once a time is chosen; turning it off returns to date-only; removing clears.
 struct DueRow: View {
   @Environment(Gnome.self) private var gnome
   let issue: InspectorFacts
   @State private var editing = false
 
   var body: some View {
+    let l10n = gnome.l10n
     HStack(spacing: 4) {
       GnomeGlyph.calendar.image(size: Metric.glyphAgent).foregroundStyle(GnomeColor.tertiary.color)
         .frame(width: Metric.propertyIconColumn).accessibilityHidden(true)
@@ -230,18 +234,20 @@ struct DueRow: View {
         editing = true
       } label: {
         if let due = issue.due {
-          let overdue = Presentation.dueMark(due, status: issue.status, now: gnome.clock.now).isOverdue
+          let overdue = Presentation.dueMark(
+            due, status: issue.status, now: gnome.clock.now, language: gnome.language
+          ).isOverdue
           Text(verbatim: Presentation.dueFull(due))
             .foregroundStyle((overdue ? GnomeColor.danger : GnomeColor.text).color)
         } else {
-          Text(verbatim: L10n.addDue).foregroundStyle(GnomeColor.tertiary.color)
+          Text(verbatim: l10n.addDue).foregroundStyle(GnomeColor.tertiary.color)
         }
       }
-      .buttonStyle(.row).fixedSize().accessibilityLabel(Text(verbatim: L10n.due))
+      .buttonStyle(.row).fixedSize().accessibilityLabel(Text(verbatim: l10n.due))
       .popover(isPresented: $editing, arrowEdge: .bottom) { DueEditor(issue: issue) }
       if issue.due != nil {
-        Button(L10n.removeDue, systemImage: "xmark") { gnome.setDue(issue.id, nil) }
-          .labelStyle(.iconOnly).buttonStyle(.icon).help(L10n.removeDue)
+        Button(l10n.removeDue, systemImage: "xmark") { gnome.setDue(issue.id, nil) }
+          .labelStyle(.iconOnly).buttonStyle(.icon).help(l10n.removeDue)
       }
     }
     .frame(minHeight: Metric.controlHeight)
@@ -257,19 +263,20 @@ struct DueEditor: View {
   private var hasTime: Bool { issue.due?.time != nil }
 
   var body: some View {
+    let l10n = gnome.l10n
     VStack(alignment: .leading, spacing: 12) {
-      DatePicker(L10n.due, selection: dayBinding, displayedComponents: .date).datePickerStyle(.graphical).labelsHidden()
+      DatePicker(l10n.due, selection: dayBinding, displayedComponents: .date).datePickerStyle(.graphical).labelsHidden()
       // A closure, never a method reference (rule A14).
       Toggle(
-        L10n.specifyTime,
+        l10n.specifyTime,
         isOn: Binding(get: { timeShown || hasTime }, set: { setTimeShown($0) }))
       if timeShown || hasTime {
-        DatePicker(L10n.dueTime, selection: timeBinding, displayedComponents: .hourAndMinute)
+        DatePicker(l10n.dueTime, selection: timeBinding, displayedComponents: .hourAndMinute)
       }
-      Button(L10n.removeDue, role: .destructive) { gnome.setDue(issue.id, nil) }.disabled(issue.due == nil)
+      Button(l10n.removeDue, role: .destructive) { gnome.setDue(issue.id, nil) }.disabled(issue.due == nil)
     }
     .padding(16)
-    .environment(\.locale, Locale(identifier: "ja_JP"))
+    .environment(\.locale, gnome.locale)
   }
 
   /// The day the pickers edit: the stored due's, else today (the due is not written until a day is picked).
@@ -318,23 +325,24 @@ struct TagEditor: View {
   @State private var draft = ""
 
   var body: some View {
+    let l10n = gnome.l10n
     HStack(alignment: .firstTextBaseline, spacing: 4) {
       GnomeGlyph.tag.image(size: Metric.glyphAgent).foregroundStyle(GnomeColor.tertiary.color)
         .frame(width: Metric.propertyIconColumn).accessibilityHidden(true)
       FlowLayout {
         ForEach(issue.tags, id: \.self) { tag in
-          Chip(removeLabel: L10n.removeTag(tag.label)) {
+          Chip(removeLabel: l10n.removeTag(tag.label)) {
             TagDot(index: tag.paletteIndex)
             Text(verbatim: tag.label).textRole(.chip)
           } remove: {
             gnome.removeTag(issue.id, tag.label)
           }
         }
-        TextField(L10n.addTag, text: $draft)
+        TextField(l10n.addTag, text: $draft)
           .textFieldStyle(.plain).frame(minWidth: Metric.tagInputMinWidth)
           .onSubmit { commit() }
           .onChange(of: draft) { if draft.hasSuffix(",") { commit() } }
-          .accessibilityLabel(Text(verbatim: L10n.tagLabel))
+          .accessibilityLabel(Text(verbatim: l10n.tagLabel))
       }
     }
   }
@@ -351,16 +359,17 @@ struct LinkList: View {
   @State private var draft = ""
 
   var body: some View {
+    let l10n = gnome.l10n
     VStack(alignment: .leading, spacing: 6) {
       ForEach(issue.links) { row in LinkRowView(issueID: issue.id, row: row) }
       HStack(spacing: 4) {
         GnomeGlyph.link.image(size: Metric.glyphAgent).foregroundStyle(GnomeColor.tertiary.color)
           .frame(width: Metric.propertyIconColumn).accessibilityHidden(true)
-        TextField(L10n.addURL, text: $draft)
+        TextField(l10n.addURL, text: $draft)
           .textFieldStyle(.plain)
           // Cleared ONLY on success (reference): an invalid URL keeps the text and toasts the core message.
           .onSubmit { gnome.addLink(issue.id, typed: draft) { ok in if ok { draft = "" } } }
-          .accessibilityLabel(Text(verbatim: L10n.linkLabel))
+          .accessibilityLabel(Text(verbatim: l10n.linkLabel))
       }
     }
   }
@@ -372,6 +381,7 @@ struct LinkRowView: View {
   let row: LinkRow
 
   var body: some View {
+    let l10n = gnome.l10n
     HStack(spacing: 8) {
       FaviconTile(png: gnome.favicons[row.host], host: row.host, size: Metric.faviconRow)
       // Only https is clickable (reference); SwiftUI's Link opens the default browser.
@@ -383,12 +393,12 @@ struct LinkRowView: View {
         Text(verbatim: row.label).lineLimit(1).help(row.url)
       }
       if let help = row.errorHelp {
-        Text(verbatim: L10n.fetchFailed).textRole(.meta).foregroundStyle(GnomeColor.warn.color).help(help)
+        Text(verbatim: l10n.fetchFailed).textRole(.meta).foregroundStyle(GnomeColor.warn.color).help(help)
           .accessibilityHint(Text(verbatim: help))
       }
       Spacer(minLength: 0)
-      Button(L10n.removeLink, systemImage: "xmark") { gnome.removeLink(issueID, url: row.url) }
-        .labelStyle(.iconOnly).buttonStyle(.icon).help(L10n.removeLink)
+      Button(l10n.removeLink, systemImage: "xmark") { gnome.removeLink(issueID, url: row.url) }
+        .labelStyle(.iconOnly).buttonStyle(.icon).help(l10n.removeLink)
     }
     .padding(.leading, 10).padding(.trailing, 4).frame(minHeight: Metric.linkRowHeight)
     .contentBox(radius: Radius.row)
@@ -409,17 +419,18 @@ struct SubIssuesSection: View {
   }
 
   var body: some View {
+    let l10n = gnome.l10n
     VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 8) {
-        Text(verbatim: L10n.subIssues).textRole(.bodySemibold)
+        Text(verbatim: l10n.subIssues).textRole(.bodySemibold)
         if let progress = issue.subIssueProgress {
           Text(verbatim: L10n.fraction(progress.done, progress.total)).textRole(.meta)
             .foregroundStyle(GnomeColor.secondary.color)
-            .accessibilityLabel(Text(verbatim: L10n.subIssueProgress(progress.done, progress.total)))
+            .accessibilityLabel(Text(verbatim: l10n.subIssueProgress(progress.done, progress.total)))
         }
         Spacer(minLength: 0)
-        Button(L10n.addSubIssue, systemImage: "plus") { adding = true }
-          .labelStyle(.iconOnly).buttonStyle(.icon).help(L10n.addSubIssue)
+        Button(l10n.addSubIssue, systemImage: "plus") { adding = true }
+          .labelStyle(.iconOnly).buttonStyle(.icon).help(l10n.addSubIssue)
       }
       ForEach(issue.subIssues) { sub in
         Button {
@@ -450,9 +461,10 @@ struct SubIssueAddRow: View {
   @FocusState private var focused: Bool
 
   var body: some View {
+    let l10n = gnome.l10n
     HStack(spacing: 10) {
       StatusID.todo.glyphView.accessibilityHidden(true)
-      TextField(L10n.subIssuePlaceholder, text: $draft)
+      TextField(l10n.subIssuePlaceholder, text: $draft)
         .textFieldStyle(.plain).focused($focused)
         .onSubmit {
           let typed = draft
@@ -460,7 +472,7 @@ struct SubIssueAddRow: View {
           gnome.addSubIssue(under: parent, title: typed) { ok in if !ok && draft.isEmpty { draft = typed } }
         }
         .onExitCommand(perform: close)
-        .accessibilityLabel(Text(verbatim: L10n.subIssueTitle))
+        .accessibilityLabel(Text(verbatim: l10n.subIssueTitle))
     }
     .padding(.horizontal, 8).frame(minHeight: Metric.subRowHeight)
     .contentBox(radius: Radius.row, focused: focused)
@@ -472,11 +484,12 @@ struct SubIssueAddRow: View {
 // MARK: - Activity + composer
 
 struct ActivitySection: View {
+  @Environment(Gnome.self) private var gnome
   let issue: InspectorFacts
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
-      Text(verbatim: L10n.activity).textRole(.bodySemibold).padding(.bottom, 4)
+      Text(verbatim: gnome.l10n.activity).textRole(.bodySemibold).padding(.bottom, 4)
       ForEach(issue.timeline) { ActivityRow(row: $0) }
       Composer(issueID: issue.id).padding(.top, 12)
     }
@@ -489,16 +502,17 @@ struct ActivityRow: View {
   let row: TimelineRow
 
   var body: some View {
+    let l10n = gnome.l10n
     switch row {
     case .created(_, let time):
-      simple(label: L10n.created, time: time) {
+      simple(label: l10n.created, time: time) {
         Circle().fill(GnomeColor.tertiary.color).frame(width: Metric.timelineDot, height: Metric.timelineDot)
       }
     case .reopened(_, let time):
-      simple(label: L10n.reopened, time: time) { StatusID.todo.glyphView }
+      simple(label: l10n.reopened, time: time) { StatusID.todo.glyphView }
     case .completed(_, let time, let report):
       VStack(alignment: .leading, spacing: 0) {
-        simple(label: L10n.completed, time: time) { StatusID.done.glyphView }
+        simple(label: l10n.completed, time: time) { StatusID.done.glyphView }
         if !report.isEmpty {
           ReadOnlyLines(rows: report)
             .padding(Metric.timelineCardPadding)
@@ -516,8 +530,8 @@ struct ActivityRow: View {
         Text(verbatim: label).lineLimit(1).help(label)
         Spacer(minLength: 0)
         if let threadURL, let url = URL(string: threadURL) {
-          Button(L10n.openInT3) {
-            openURL(url) { accepted in if !accepted { gnome.attention.show(L10n.couldNotOpenT3) } }
+          Button(l10n.openInT3) {
+            openURL(url) { accepted in if !accepted { gnome.attention.show(l10n.couldNotOpenT3) } }
           }
           .buttonStyle(.inlineLink)
         }
@@ -581,17 +595,18 @@ struct Composer: View {
   @State private var activity = GrowingTextView.Activity()
 
   var body: some View {
+    let l10n = gnome.l10n
     HStack(alignment: .bottom, spacing: 8) {
       GrowingTextView(
-        .draft($draft), placeholder: L10n.commentPlaceholder, returnKey: .newline, escapeKey: .blurIfNotBlank,
+        .draft($draft), placeholder: l10n.commentPlaceholder, returnKey: .newline, escapeKey: .blurIfNotBlank,
         maxHeight: Metric.composerMaxTextHeight
       )
       .activity($activity)
       .textRole(.prose)
       .frame(maxWidth: .infinity)
-      .accessibilityLabel(Text(verbatim: L10n.commentLabel))
-      Button(L10n.sendComment, systemImage: "arrow.up", action: send)
-        .labelStyle(.iconOnly).buttonStyle(.send).help(L10n.sendComment)
+      .accessibilityLabel(Text(verbatim: l10n.commentLabel))
+      Button(l10n.sendComment, systemImage: "arrow.up", action: send)
+        .labelStyle(.iconOnly).buttonStyle(.send).help(l10n.sendComment)
         .disabled(Gnome.isBlank(draft))
         .keyboardShortcut(
           activity.isFocused && !activity.isComposing ? KeyboardShortcut(.return, modifiers: .command) : nil)
@@ -612,13 +627,14 @@ struct InspectorFooter: View {
   let issue: InspectorFacts
 
   var body: some View {
+    let l10n = gnome.l10n
     HStack(spacing: 12) {
-      // Both come from the command table; the footer wears the reference's verbatim labels (no menu ellipsis).
-      CommandButton(gnome: gnome, command: .runWithAgent, target: issue.id, title: L10n.runWithAgent, glyph: .agent)
+      // Both come from the command table; the footer wears the surface labels (no menu ellipsis).
+      CommandButton(gnome: gnome, command: .runWithAgent, target: issue.id, title: l10n.runWithAgent, glyph: .agent)
         .buttonStyle(.bordered)
       Spacer(minLength: 0)
       // CHANGE: confirmation is the window's system dialog (one dialog for every delete entry point).
-      CommandButton(gnome: gnome, command: .deleteIssue, target: issue.id, title: L10n.delete)
+      CommandButton(gnome: gnome, command: .deleteIssue, target: issue.id, title: l10n.delete)
         .buttonStyle(.bordered)
         .foregroundStyle(GnomeColor.danger.color)  // `.btn.danger`
     }

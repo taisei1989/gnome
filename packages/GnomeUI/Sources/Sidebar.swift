@@ -9,6 +9,7 @@ struct Sidebar: View {
   @Environment(Gnome.self) private var gnome
 
   var body: some View {
+    let l10n = gnome.l10n
     List(selection: selection) {
       Label {
         Text(verbatim: L10n.appName).fontWeight(.semibold)
@@ -16,7 +17,7 @@ struct Sidebar: View {
         GnomeGlyph.workspaceMark.image(size: Metric.glyphWorkspaceMark)
       }
       .selectionDisabled()
-      let issues = gnome.index.sidebarIssues
+      let issues = gnome.index.sidebarIssues(in: gnome.language)
       Label {
         Text(verbatim: issues.title)
       } icon: {
@@ -50,15 +51,15 @@ struct Sidebar: View {
           Button {
             gnome.presentUpdatePrompt()
           } label: {
-            Label(L10n.updateAvailable(offer.version), systemImage: "arrow.down.circle")
+            Label(l10n.updateAvailable(offer.version), systemImage: "arrow.down.circle")
               .foregroundStyle(GnomeColor.accent.color)
           }
           .buttonStyle(.borderless)
           .padding(Metric.sidebarFooterInsets)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .accessibilityHint(Text(verbatim: L10n.updateReleaseNotes))
+          .accessibilityHint(Text(verbatim: l10n.updateReleaseNotes))
         }
-        SettingsLink { Label(L10n.settings, systemImage: "gearshape") }
+        SettingsLink { Label(l10n.settings, systemImage: "gearshape") }
           .buttonStyle(.borderless)
           .padding(Metric.sidebarFooterInsets)
           .frame(maxWidth: .infinity, alignment: .leading)

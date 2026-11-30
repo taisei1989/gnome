@@ -210,7 +210,7 @@ struct InspectorProjectionTests {
     #expect(facts.links.map(\.label) == ["A page", "plain.example"])
     #expect(facts.links.map(\.isClickable) == [true, false])  // only https is clickable
     #expect(facts.links[0].errorHelp == nil)
-    #expect(facts.links[1].errorHelp == L10n.linkErrorHelp("fetch_failed"))
+    #expect(facts.links[1].errorHelp == L10n(.ja).linkErrorHelp("fetch_failed"))
 
     // the run's provider is unknown to an empty cache: raw ids, no logo key
     let kinds = facts.timeline.map { row -> String in
@@ -238,6 +238,8 @@ struct InspectorProjectionTests {
     // the parent shows its children and their progress
     gnome.open(IssueID(parent))
     #expect(gnome.inspector?.subIssues.map(\.title) == ["Child", "Sibling"])
+    #expect(gnome.inspector?.subIssues.map(\.accessibilityLabel) == ["Child, TB-2, 完了", "Sibling, TB-3, 完了"])
+    gnome.preferences.language = .en
     #expect(gnome.inspector?.subIssues.map(\.accessibilityLabel) == ["Child, TB-2, Done", "Sibling, TB-3, Done"])
     #expect(gnome.inspector?.subIssueProgress == ChecklistFraction(done: 2, total: 2))
   }

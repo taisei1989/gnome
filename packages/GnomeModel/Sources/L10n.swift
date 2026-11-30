@@ -1,186 +1,310 @@
-// The ONE string table (rule A6): every user-visible string, verbatim from docs/spec/02 section A.13 (mixed EN/JA on
-// purpose; rule R13: do not translate, rephrase or add strings without listing them here). `NEW` marks the few strings
-// native surfaces need that the reference did not have; each is listed in docs/adr/0002-ui-map.md section 5.
+// The ONE string table (rule A6): every user-visible string in Japanese and English.
+//
+// Copy principles (Linear-informed UX writing):
+//   1. Sentence case & radical conciseness: direct, scannable labels with zero filler.
+//   2. Direct verb–noun actions & consistent domain taxonomy: `issue` / `sub-issue` / `tag` in English,
+//      `イシュー` / `サブイシュー` / `タグ` in Japanese (no EN/JA mixing).
+//   3. Calm, utilitarian status & error copy: clear state labels and actionable next steps.
 //
 // MARK: Usage
 //
-//   Text(verbatim: L10n.newIssue)                       // views never write a literal (repo-checks banned)
-//   Button(L10n.cancel, role: .cancel) { ... }          // an `L10n` value is a String, which SwiftUI takes verbatim
-//   Text(verbatim: L10n.addToColumn(.todo))             // "Todoにissueを追加"
-//   .help(L10n.linkErrorHelp(code))                     // exhaustive over the persisted codes (rule I5)
+//   let l10n = gnome.l10n
+//   Text(verbatim: l10n.newIssue)                       // views never write a literal (repo-checks banned)
+//   Button(l10n.cancel, role: .cancel) { ... }          // an `L10n` value is a String, which SwiftUI takes verbatim
+//   Text(verbatim: l10n.addToColumn(.todo))             // "未着手にイシューを追加" / "Add issue to Todo"
+//   .help(l10n.linkErrorHelp(code))                     // exhaustive over the persisted codes (rule I5)
 
+public import Foundation
 internal import GnomeInstall
 internal import GnomeIntegrations
+internal import JSCompat
+internal import TaskboardCore
 
-nonisolated public enum L10n {
-  // Shell / sidebar / toolbar
-  public static let appName = "Gnome"
-  public static let issues = "Issues"
-  public static let settings = "設定"
-  public static let searchPrompt = "Search issues"
-  public static let newIssue = "New issue"
-  public static let clearTagFilter = "タグの絞り込みを解除"
-  public static func addToColumn(_ status: StatusID) -> String { status.label + "にissueを追加" }
-  public static func agentRuns(_ count: Int) -> String { "エージェント実行 \(count)件" }
+/// The concrete UI language used for all user-visible strings and locale-aware controls.
+nonisolated public enum AppLanguage: String, CaseIterable, Hashable, Sendable {
+  case ja
+  case en
 
-  // Inspector
-  public static let close = "閉じる (Esc)"
-  public static let issueTitle = "Issue title"
-  public static let addDescription = "説明を追加…"
-  public static let titleLabel = "タイトル"
-  public static let descriptionLabel = "説明"
-  public static let statusLabel = "Status"
-  public static let addTag = "タグを追加"
-  public static let tagLabel = "タグ"
-  public static let addURL = "URLを追加"
-  public static let linkLabel = "リンク"
-  public static func removeTag(_ tag: String) -> String { "\(tag) を外す" }
-  public static let removeLink = "リンクを削除"
-  public static let fetchFailed = "取得失敗"
-  public static let runWithAgent = "エージェントで実行"
-  public static let delete = "Delete"
-  public static let deleteConfirm = "削除しますか?"
-  public static let cancel = "キャンセル"
-  public static let deleteConfirmAction = "削除する"
-  public static let openInT3 = "T3 Code で開く"
-  public static let couldNotOpenT3 = "T3 Code を開けませんでした"
-  public static func parentCrumb(_ id: String, _ title: String) -> String { "親イシュー \(id) \(title)" }
-  public static let due = "期限"
-  public static let dueTime = "期限の時刻"
-  public static let removeDue = "期限を外す"
-  public static let today = "今日"
-  public static let tomorrow = "明日"
-  public static let overdue = "期限切れ"
-  /// `期限 {full}` / `期限切れ {full}` (the card's due item, VoiceOver).
-  public static func dueAccessibility(full: String, overdue isOverdue: Bool) -> String {
-    (isOverdue ? overdue : due) + " " + full
+  public var locale: Locale {
+    switch self {
+    case .ja: Locale(identifier: "ja_JP")
+    case .en: Locale(identifier: "en_US")
+    }
   }
-  public static let addDue = "期限を追加"  // NEW: label of the empty due chip (was an empty date input)
-  public static let specifyTime = "時刻を指定"  // NEW: toggle inside the due popover (was the time input)
-  public static let subIssues = "サブイシュー"
-  public static let addSubIssue = "サブイシューを追加"
-  public static let subIssueTitle = "サブイシューのタイトル"
-  public static let subIssuePlaceholder = "タイトル"
-  public static func subIssueProgress(_ done: Int, _ total: Int) -> String { "完了 \(done) / \(total)" }
-  public static let activity = "アクティビティ"
-  public static let created = "作成"
-  public static let completed = "完了"
-  public static let reopened = "再開"
-  public static let commentPlaceholder = "コメントを残す…"
-  public static let commentLabel = "コメント"
-  public static let sendComment = "コメントを送信"
-  public static let checklistItemFallback = "項目"
-  public static func checklistProgress(_ done: Int, _ total: Int) -> String { "チェックリスト \(done)/\(total)" }
-  public static func moveTo(_ status: StatusID) -> String { status.label + "に移動" }  // NEW: VoiceOver / context
-  public static let statusMenu = "ステータス"  // NEW: Issue menu / context submenu
-  public static let issueMenu = "Issue"  // NEW: menu-bar menu title
-  public static let runWithAgentMenu = "エージェントで実行…"  // NEW: menu item (the ellipsis = opens a dialog)
-  public static let deleteMenu = "Delete…"  // NEW
+
+  /// Resolves system preferred languages (`Locale.preferredLanguages`) to the first supported language, defaulting to `.en`.
+  public static func resolve(preferredLanguages: [String]) -> AppLanguage {
+    resolveWithTag(preferredLanguages: preferredLanguages).language
+  }
+
+  /// Resolves system preferred languages while preserving the user's current regional locale (region, hour-cycle)
+  /// whenever `currentLocale` matches the resolved language; otherwise uses the matched BCP-47 tag or language default.
+  public static func resolveLocale(
+    preferredLanguages: [String], currentLocale: Locale = .autoupdatingCurrent
+  ) -> Locale {
+    let resolved = resolveWithTag(preferredLanguages: preferredLanguages)
+    let currentCode = currentLocale.language.languageCode?.identifier.lowercased()
+    if currentCode == resolved.language.rawValue { return currentLocale }
+    return resolved.matchedTag.map(Locale.init(identifier:)) ?? resolved.language.locale
+  }
+
+  private static func resolveWithTag(preferredLanguages: [String]) -> (language: AppLanguage, matchedTag: String?) {
+    for raw in preferredLanguages {
+      let code = raw.lowercased()
+      if code == "ja" || code.hasPrefix("ja-") || code.hasPrefix("ja_") { return (.ja, raw) }
+      if code == "en" || code.hasPrefix("en-") || code.hasPrefix("en_") { return (.en, raw) }
+    }
+    return (.en, nil)
+  }
+}
+
+nonisolated public struct L10n: Hashable, Sendable {
+  public let language: AppLanguage
+
+  public init(_ language: AppLanguage = .ja) {
+    self.language = language
+  }
+
+  private func pick(ja: String, en: String) -> String {
+    switch language {
+    case .ja: ja
+    case .en: en
+    }
+  }
+
+  // Language-independent product / formatting constants
+  public static let appName = "Gnome"
   public static let parentSeparator = "›"
+  public static let copyLabelClaude = "Claude Code"
+  public static let copyLabelCodex = "Codex"
+  public static let copyLabelJSON = "JSON"
+  /// Native language names so users can always recognize their own language in Settings.
+  public static let languageJapanese = "日本語"
+  public static let languageEnglish = "English"
   /// "{done}/{total}" for card checklist progress and the sub-issue count (tabular digits via the role).
   public static func fraction(_ done: Int, _ total: Int) -> String { "\(done)/\(total)" }
-  public static func subIssueRow(_ title: String, _ id: String, _ status: StatusID) -> String {
-    "\(title), \(id), \(status.label)"
+
+  // Status labels
+  public func status(_ status: StatusID) -> String {
+    switch status {
+    case .backlog: pick(ja: "バックログ", en: "Backlog")
+    case .todo: pick(ja: "未着手", en: "Todo")
+    case .inProgress: pick(ja: "進行中", en: "In Progress")
+    case .done: pick(ja: "完了", en: "Done")
+    }
   }
-  public static func linkErrorSummaryLine(_ code: String, _ count: Int) -> String {
+
+  // Shell / sidebar / toolbar
+  public var quitApp: String { pick(ja: "\(Self.appName) を終了", en: "Quit \(Self.appName)") }
+  public var issues: String { pick(ja: "イシュー", en: "Issues") }
+  public var settings: String { pick(ja: "設定", en: "Settings") }
+  public var searchPrompt: String { pick(ja: "イシューを検索", en: "Search issues") }
+  public var newIssue: String { pick(ja: "新しいイシュー", en: "New issue") }
+  public var clearTagFilter: String { pick(ja: "タグの絞り込みを解除", en: "Clear tag filter") }
+  public func addToColumn(_ status: StatusID) -> String {
+    let name = self.status(status)
+    return pick(ja: "\(name)にイシューを追加", en: "Add issue to \(name)")
+  }
+  public func agentRuns(_ count: Int) -> String {
+    pick(ja: "エージェント実行 \(count)件", en: count == 1 ? "1 agent run" : "\(count) agent runs")
+  }
+
+  // Inspector
+  public var close: String { pick(ja: "閉じる (Esc)", en: "Close (Esc)") }
+  public var issueTitle: String { pick(ja: "イシューのタイトル", en: "Issue title") }
+  public var addDescription: String { pick(ja: "説明を追加…", en: "Add description…") }
+  public var titleLabel: String { pick(ja: "タイトル", en: "Title") }
+  public var descriptionLabel: String { pick(ja: "説明", en: "Description") }
+  public var statusLabel: String { pick(ja: "ステータス", en: "Status") }
+  public var addTag: String { pick(ja: "タグを追加", en: "Add tag") }
+  public var tagLabel: String { pick(ja: "タグ", en: "Tag") }
+  public var addURL: String { pick(ja: "URLを追加", en: "Add URL") }
+  public var linkLabel: String { pick(ja: "リンク", en: "Link") }
+  public func removeTag(_ tag: String) -> String { pick(ja: "\(tag) を外す", en: "Remove \(tag)") }
+  public var removeLink: String { pick(ja: "リンクを削除", en: "Remove link") }
+  public var fetchFailed: String { pick(ja: "取得失敗", en: "Failed to load") }
+  public var runWithAgent: String { pick(ja: "エージェントで実行", en: "Run with an agent") }
+  public var delete: String { pick(ja: "削除", en: "Delete") }
+  public var deleteConfirm: String { pick(ja: "このイシューを削除しますか？", en: "Delete this issue?") }
+  public var cancel: String { pick(ja: "キャンセル", en: "Cancel") }
+  public var deleteConfirmAction: String { pick(ja: "削除", en: "Delete") }
+  public var openInT3: String { pick(ja: "T3 Code で開く", en: "Open in T3 Code") }
+  public var couldNotOpenT3: String { pick(ja: "T3 Code を開けませんでした", en: "Could not open T3 Code") }
+  public func parentCrumb(_ id: String, _ title: String) -> String {
+    pick(ja: "親イシュー \(id) \(title)", en: "Parent issue \(id) \(title)")
+  }
+  public var due: String { pick(ja: "期限", en: "Due date") }
+  public var dueTime: String { pick(ja: "時刻", en: "Due time") }
+  public var removeDue: String { pick(ja: "期限を外す", en: "Remove due date") }
+  public var today: String { pick(ja: "今日", en: "Today") }
+  public var tomorrow: String { pick(ja: "明日", en: "Tomorrow") }
+  public var overdue: String { pick(ja: "期限切れ", en: "Overdue") }
+  /// `期限 {full}` / `期限切れ {full}` (or `Due date {full}` / `Overdue {full}`) for VoiceOver.
+  public func dueAccessibility(full: String, overdue isOverdue: Bool) -> String {
+    (isOverdue ? overdue : due) + " " + full
+  }
+  public var addDue: String { pick(ja: "期限を設定", en: "Set due date") }
+  public var specifyTime: String { pick(ja: "時刻を指定", en: "Include time") }
+  public var subIssues: String { pick(ja: "サブイシュー", en: "Sub-issues") }
+  public var addSubIssue: String { pick(ja: "サブイシューを追加", en: "Add sub-issue") }
+  public var subIssueTitle: String { pick(ja: "サブイシューのタイトル", en: "Sub-issue title") }
+  public var subIssuePlaceholder: String { pick(ja: "タイトル", en: "Issue title") }
+  public func subIssueProgress(_ done: Int, _ total: Int) -> String {
+    pick(ja: "完了 \(done) / \(total)", en: "\(done) of \(total) completed")
+  }
+  public var activity: String { pick(ja: "アクティビティ", en: "Activity") }
+  public var created: String { pick(ja: "作成", en: "Created") }
+  public var completed: String { pick(ja: "完了", en: "Completed") }
+  public var reopened: String { pick(ja: "再開", en: "Reopened") }
+  public var commentPlaceholder: String { pick(ja: "コメントを入力…", en: "Leave a comment…") }
+  public var commentLabel: String { pick(ja: "コメント", en: "Comment") }
+  public var sendComment: String { pick(ja: "コメントを送信", en: "Send comment") }
+  public var checklistItemFallback: String { pick(ja: "項目", en: "Item") }
+  public func checklistProgress(_ done: Int, _ total: Int) -> String {
+    pick(ja: "チェックリスト \(done)/\(total)", en: "Checklist \(done)/\(total)")
+  }
+  public func moveTo(_ status: StatusID) -> String {
+    let name = self.status(status)
+    return pick(ja: "\(name)に移動", en: "Move to \(name)")
+  }
+  public var statusMenu: String { pick(ja: "ステータス", en: "Status") }
+  public var issueMenu: String { pick(ja: "イシュー", en: "Issue") }
+  public var runWithAgentMenu: String { pick(ja: "エージェントで実行…", en: "Run with an agent…") }
+  public var deleteMenu: String { pick(ja: "削除…", en: "Delete…") }
+  public func subIssueRow(_ title: String, _ id: String, _ status: StatusID) -> String {
+    "\(title), \(id), \(self.status(status))"
+  }
+  public func linkErrorSummaryLine(_ code: String, _ count: Int) -> String {
     "\(code) ×\(count) \(linkErrorHelp(code))"
   }
 
   // New issue sheet
-  public static let createIssue = "Create issue"
+  public var createIssue: String { pick(ja: "イシューを作成", en: "Create issue") }
 
   // Run sheet
-  public static let connectingT3 = "T3 Code に接続しています…"
-  public static let agentInstruction = "エージェントへの指示"
-  public static let project = "プロジェクト"
-  public static let provider = "プロバイダー"
-  public static let model = "モデル"
-  public static let effort = "Effort"
-  public static let on = "オン"
-  public static let off = "オフ"
-  public static let run = "実行"
-  public static let starting = "開始中…"
-  public static let reload = "再読み込み"
-  public static let instructionRequired = "指示を入力してください"
-  public static let noRunTarget = "T3 Code に使えるプロジェクトまたはプロバイダーがありません"
-  public static let runStarted = "T3 Code でスレッドを開始しました"
-  public static func runNotRecorded(_ message: String) -> String {
-    "スレッドは開始しましたが、チケットに記録できませんでした: \(message)"
+  public var connectingT3: String { pick(ja: "T3 Code に接続中…", en: "Connecting to T3 Code…") }
+  public var agentInstruction: String { pick(ja: "エージェントへの指示", en: "Agent instructions") }
+  public var project: String { pick(ja: "プロジェクト", en: "Project") }
+  public var provider: String { pick(ja: "プロバイダー", en: "Provider") }
+  public var model: String { pick(ja: "モデル", en: "Model") }
+  public var effort: String { pick(ja: "推論の強度", en: "Effort") }
+  public var on: String { pick(ja: "オン", en: "On") }
+  public var off: String { pick(ja: "オフ", en: "Off") }
+  public var run: String { pick(ja: "実行", en: "Run") }
+  public var starting: String { pick(ja: "開始中…", en: "Starting…") }
+  public var reload: String { pick(ja: "再読み込み", en: "Reload") }
+  public var instructionRequired: String { pick(ja: "指示を入力してください", en: "Enter instructions for the agent") }
+  public var noRunTarget: String {
+    pick(
+      ja: "T3 Code で利用できるプロジェクトまたはプロバイダーがありません",
+      en: "No available projects or providers in T3 Code")
+  }
+  public var runStarted: String { pick(ja: "T3 Code でスレッドを開始しました", en: "Started thread in T3 Code") }
+  public func runNotRecorded(_ message: String) -> String {
+    pick(
+      ja: "スレッドを開始しましたが、イシューに記録できませんでした: \(message)",
+      en: "Thread started, but could not be recorded on the issue: \(message)")
   }
 
   // Toasts / gate
-  public static let refetchingLinks = "リンク情報を再取得しています"
-  public static func cannotAccessFiles(_ reason: String) -> String { "ファイルにアクセスできません: \(reason)" }
-  public static let retry = "再試行"
-  public static let copy = "コピー"
-  public static let copied = "コピーしました"
-  public static let copyFailed = "コピーできません"
+  public var refetchingLinks: String { pick(ja: "リンク情報を再取得しています…", en: "Refreshing link metadata…") }
+  public func cannotAccessFiles(_ reason: String) -> String {
+    pick(ja: "ファイルにアクセスできません: \(reason)", en: "Unable to access files: \(reason)")
+  }
+  public var retry: String { pick(ja: "再試行", en: "Retry") }
+  public var copy: String { pick(ja: "コピー", en: "Copy") }
+  public var copied: String { pick(ja: "コピーしました", en: "Copied") }
+  public var copyFailed: String { pick(ja: "コピーできません", en: "Copy failed") }
 
   // Settings
-  public static let general = "一般"
-  public static let integrations = "連携"
-  public static let mcp = "MCP"
-  public static let theme = "テーマ"
-  public static let system = "システム"
-  public static let dark = "ダーク"
-  public static let light = "ライト"
-  public static let appIcon = "アプリアイコン"
-  public static let notifications = "通知"
-  public static let granted = "許可済み"
-  public static let notGranted = "未許可"
-  public static let allow = "許可"
-  public static let denied = "拒否済み"
-  public static let managePermissions = "権限を管理"
-  public static let checking = "確認中…"
-  public static let connected = "接続済み"
-  public static let notConnected = "未接続"
-  public static let connect = "接続"
-  public static func connectedAs(_ account: String) -> String { "接続済み (\(account))" }
-  public static let reconnectNeeded = "再接続が必要です"
-  public static let refetchLinks = "リンク情報を再取得"
-  public static let disconnect = "切断"  // NEW
-  public static let slackToken = "User OAuth Token"  // NEW
-  public static let saveToken = "保存"  // NEW
-  public static let createSlackApp = "Slack アプリを作成"  // NEW
-  public static let googleClientID = "クライアント ID"  // NEW
-  public static let googleClientSecret = "クライアントシークレット"  // NEW
-  public static let createGoogleClient = "Google Cloud で OAuth クライアントを作成"  // NEW
+  public var general: String { pick(ja: "一般", en: "General") }
+  public var integrations: String { pick(ja: "連携", en: "Integrations") }
+  public var mcp: String { "MCP" }
+  public var theme: String { pick(ja: "テーマ", en: "Theme") }
+  public var languageLabel: String { pick(ja: "言語", en: "Language") }
+  public var system: String { pick(ja: "システム", en: "System") }
+  public var dark: String { pick(ja: "ダーク", en: "Dark") }
+  public var light: String { pick(ja: "ライト", en: "Light") }
+  public var appIcon: String { pick(ja: "アプリアイコン", en: "App icon") }
+  public var notifications: String { pick(ja: "通知", en: "Notifications") }
+  public var granted: String { pick(ja: "許可済み", en: "Allowed") }
+  public var notGranted: String { pick(ja: "未許可", en: "Not allowed") }
+  public var allow: String { pick(ja: "許可", en: "Allow") }
+  public var denied: String { pick(ja: "拒否済み", en: "Denied") }
+  public var managePermissions: String { pick(ja: "権限を管理", en: "Manage permissions") }
+  public var checking: String { pick(ja: "確認中…", en: "Checking…") }
+  public var connected: String { pick(ja: "接続済み", en: "Connected") }
+  public var notConnected: String { pick(ja: "未接続", en: "Not connected") }
+  public var connect: String { pick(ja: "接続", en: "Connect") }
+  public func connectedAs(_ account: String) -> String {
+    pick(ja: "接続済み (\(account))", en: "Connected (\(account))")
+  }
+  public var reconnectNeeded: String { pick(ja: "再接続が必要", en: "Reconnect required") }
+  public var refetchLinks: String { pick(ja: "リンク情報を再取得", en: "Refresh link metadata") }
+  public var disconnect: String { pick(ja: "切断", en: "Disconnect") }
+  public var slackToken: String { pick(ja: "ユーザー OAuth トークン", en: "User OAuth token") }
+  public var saveToken: String { pick(ja: "保存", en: "Save") }
+  public var createSlackApp: String { pick(ja: "Slack アプリを作成", en: "Create Slack app") }
+  public var googleClientID: String { pick(ja: "クライアント ID", en: "Client ID") }
+  public var googleClientSecret: String { pick(ja: "クライアント シークレット", en: "Client secret") }
+  public var createGoogleClient: String {
+    pick(ja: "Google Cloud で OAuth クライアントを作成", en: "Create OAuth client in Google Cloud")
+  }
+  public func helperInstallFailed(_ detail: String) -> String {
+    pick(ja: "MCPサーバーの書き出しに失敗しました: \(detail)", en: "Failed to install MCP server: \(detail)")
+  }
 
-  // Settings > MCP: the names of the copy boxes (product names, not translated) and the helper install failure, which the
-  // reference worded `${label}の書き出しに失敗しました: ${msg}` with the label `MCPサーバー`.
-  public static let copyLabelClaude = "Claude Code"  // NEW
-  public static let copyLabelCodex = "Codex"  // NEW
-  public static let copyLabelJSON = "JSON"  // NEW
-  public static func helperInstallFailed(_ detail: String) -> String { "MCPサーバーの書き出しに失敗しました: \(detail)" }
-
-  // Settings > 一般 > アップデート, the Gnome menu and the release-notes sheet (ADR 0003). NEW: product strings, not reference
-  // text; every one is listed in the ADR's string table. The failure texts are exhaustive over `UpdateErrorCode` below.
-  public static let updates = "アップデート"  // NEW: the Settings section header
-  public static let currentVersion = "現在のバージョン"  // NEW
-  public static let checkForUpdates = "アップデートを確認"  // NEW: the Settings button
-  public static let checkForUpdatesMenu = "アップデートを確認…"  // NEW: the Gnome menu item (the ellipsis: it may open a sheet)
-  public static let installUpdate = "アップデートして再起動"  // NEW
-  public static let autoCheckForUpdates = "自動的に確認する"  // NEW
-  public static let updateNotChecked = "まだ確認していません"  // NEW
-  public static func updateUpToDate(_ version: String) -> String { "最新です (\(version))" }  // NEW
-  /// NEW: the status line and the sidebar row.
-  public static func updateAvailable(_ version: String) -> String { "新しいバージョン \(version)" }
-  public static func updateAvailableToast(_ version: String) -> String { "新しいバージョン \(version) があります" }  // NEW
-  public static let updateDownloading = "ダウンロード中…"  // NEW
-  public static let updateVerifying = "検証中…"  // NEW
-  public static let updateRestarting = "再起動しています…"  // NEW
-  public static let updateReleaseNotes = "リリースノート"  // NEW
-  public static let updateNoNotes = "リリースノートはありません"  // NEW
-  public static func updatePublished(_ day: String) -> String { "\(day) 公開" }  // NEW
-  public static func updatePromptTitle(_ version: String) -> String { "Gnome \(version) にアップデートしますか?" }  // NEW
-  public static let updatePromptMessage = "ダウンロードして検証したあと、Gnome を終了して入れ替え、自動的に開き直します。"  // NEW
-  public static let updateBlockedDebug = "開発ビルドではアップデートをインストールできません。"  // NEW
-  public static let updateBlockedNotInApplications =
-    "Gnome を「アプリケーション」フォルダに移すとアップデートできます。"  // NEW
-  public static let updateBlockedNotWritable = "インストール先のフォルダに書き込めないため、アップデートできません。"  // NEW
+  // Settings > General > Updates (ADR 0003)
+  public var updates: String { pick(ja: "アップデート", en: "Updates") }
+  public var currentVersion: String { pick(ja: "現在のバージョン", en: "Current version") }
+  public var checkForUpdates: String { pick(ja: "アップデートを確認", en: "Check for updates") }
+  public var checkForUpdatesMenu: String { pick(ja: "アップデートを確認…", en: "Check for updates…") }
+  public var installUpdate: String { pick(ja: "アップデートして再起動", en: "Update & restart") }
+  public var autoCheckForUpdates: String { pick(ja: "自動的に確認する", en: "Check automatically") }
+  public var updateNotChecked: String { pick(ja: "未確認", en: "Not checked yet") }
+  public func updateUpToDate(_ version: String) -> String {
+    pick(ja: "最新です (\(version))", en: "Up to date (\(version))")
+  }
+  public func updateAvailable(_ version: String) -> String {
+    pick(ja: "新しいバージョン \(version)", en: "Version \(version) available")
+  }
+  public func updateAvailableToast(_ version: String) -> String {
+    pick(ja: "新しいバージョン \(version) があります", en: "Gnome \(version) is available")
+  }
+  public var updateDownloading: String { pick(ja: "ダウンロード中…", en: "Downloading…") }
+  public var updateVerifying: String { pick(ja: "検証中…", en: "Verifying…") }
+  public var updateRestarting: String { pick(ja: "再起動中…", en: "Restarting…") }
+  public var updateReleaseNotes: String { pick(ja: "リリースノート", en: "Release notes") }
+  public var updateNoNotes: String { pick(ja: "リリースノートはありません", en: "No release notes") }
+  public func updatePublished(_ day: String) -> String {
+    pick(ja: "\(day) 公開", en: "Published \(day)")
+  }
+  public func updatePromptTitle(_ version: String) -> String {
+    pick(ja: "Gnome \(version) にアップデートしますか？", en: "Update to Gnome \(version)?")
+  }
+  public var updatePromptMessage: String {
+    pick(
+      ja: "アップデートをダウンロードして検証したあと、Gnome を自動で再起動します。",
+      en: "Gnome will download, verify, and install the update, then relaunch automatically.")
+  }
+  public var updateBlockedDebug: String {
+    pick(
+      ja: "開発ビルドではアップデートをインストールできません。",
+      en: "Updates cannot be installed in development builds.")
+  }
+  public var updateBlockedNotInApplications: String {
+    pick(
+      ja: "Gnome を「アプリケーション」フォルダに移すとアップデートできます。",
+      en: "Move Gnome to the Applications folder to install updates.")
+  }
+  public var updateBlockedNotWritable: String {
+    pick(
+      ja: "インストール先のフォルダに書き込めないため、アップデートできません。",
+      en: "Cannot update because the installation folder is not writable.")
+  }
 
   /// Why a bundle cannot install an update; internal because `UpdateEligibility.Reason` is a GnomeInstall type.
-  static func updateBlocked(_ reason: UpdateEligibility.Reason) -> String {
+  func updateBlocked(_ reason: UpdateEligibility.Reason) -> String {
     switch reason {
     case .debugBuild: updateBlockedDebug
     case .notInApplications: updateBlockedNotInApplications
@@ -188,46 +312,214 @@ nonisolated public enum L10n {
     }
   }
 
-  /// The status line of a failed check or install. Parses the code with `UpdateErrorCode(rawValue:)` and then an EXHAUSTIVE
-  /// switch (like `linkErrorHelp`): a new code without a text does not compile.
-  public static func updateFailure(_ code: String) -> String {
-    guard let known = UpdateErrorCode(rawValue: code) else { return "アップデートに失敗しました。" }
+  /// The status line of a failed check or install. Exhaustive over `UpdateErrorCode`.
+  public func updateFailure(_ code: String) -> String {
+    guard let known = UpdateErrorCode(rawValue: code) else {
+      return pick(ja: "アップデートに失敗しました。", en: "Update failed.")
+    }
     switch known {
-    case .ghNotFound: return "gh が見つかりません。brew install gh を実行してください。"
-    case .ghNotLoggedIn: return "gh にログインしていません。gh auth login を実行してください。"
-    case .noRelease: return "公開されているリリースが見つかりません。"
-    case .network: return "GitHub に接続できません。ネットワークを確認してください。"
-    case .checksumMismatch: return "ダウンロードしたファイルの検証に失敗しました。"
-    case .invalidBundle: return "ダウンロードしたアプリが正しくありません。"
-    case .notInstalled: return updateBlockedNotInApplications
-    case .applyFailed: return "アップデートを適用できませんでした。"
+    case .ghNotFound:
+      return pick(
+        ja: "gh が見つかりません。brew install gh を実行してください。",
+        en: "gh CLI not found. Run brew install gh.")
+    case .ghNotLoggedIn:
+      return pick(
+        ja: "gh にログインしていません。gh auth login を実行してください。",
+        en: "Not signed in to gh. Run gh auth login.")
+    case .noRelease:
+      return pick(ja: "公開されているリリースが見つかりません。", en: "No published releases found.")
+    case .network:
+      return pick(
+        ja: "GitHub に接続できません。ネットワークを確認してください。",
+        en: "Could not connect to GitHub. Check your network.")
+    case .checksumMismatch:
+      return pick(
+        ja: "ダウンロードしたファイルの検証に失敗しました。",
+        en: "Failed to verify the downloaded file.")
+    case .invalidBundle:
+      return pick(
+        ja: "ダウンロードしたアプリが正しくありません。",
+        en: "The downloaded app bundle is invalid.")
+    case .notInstalled:
+      return updateBlockedNotInApplications
+    case .applyFailed:
+      return pick(ja: "アップデートを適用できませんでした。", en: "Could not apply the update.")
     }
   }
 
-  /// `ERROR_HELP` (docs/spec/03 section J) + the round-2 codes, shown as the "取得失敗" tooltip and in the Settings
-  /// error summary. Parses the persisted string with `LinkErrorCode(rawValue:)`, falling back to `failed`, then an
-  /// EXHAUSTIVE switch: a new `LinkErrorCode` without a help text does not compile (rule I5).
-  public static func linkErrorHelp(_ code: String) -> String {
+  /// Exhaustive over `LinkErrorCode` (rule I5); unknown codes fall back to `.failed`.
+  public func linkErrorHelp(_ code: String) -> String {
     switch LinkErrorCode(rawValue: code) ?? .failed {
-    case .noChildprocess: "このリンクの取得にはMacアプリ(フルアクセス)が必要です。"
-    case .noMCP: "Claudeのコネクタを利用できません。"
-    case .serverNotConnected: "コネクタが未接続です。claude.ai の設定 → コネクタで追加してください。"
-    case .needsReauth: "認証が切れています。設定の連携で再接続してください。"  // CHANGE: no claude.ai wording
-    case .notInManifest: "このコネクタの利用が許可されていません。設定の連携で許可してください。"
-    case .approvalRequired: "コネクタの利用に承認が必要です。設定の連携で「接続」を押してください。"
-    case .ghNotLoggedIn: "gh にログインしていません。gh auth login を実行してください。"
-    case .ghNotFound: "GitHubで見つかりません。権限がない可能性があります。"
-    case .ghFailed: "gh の実行に失敗しました。"
-    case .noTitle: "タイトルを取得できませんでした。"
-    case .fetchFailed: "ページを取得できませんでした。"
-    case .badURL: "このURLは取得に対応していません。"
-    case .unsupported: "このURLの形式には対応していません。"
-    case .failed: "取得に失敗しました。"
-    case .notionNotConnected: "Notion が未接続です。設定の連携で接続してください。"  // NEW
-    case .slackNotConnected: "Slack が未接続です。設定の連携でトークンを保存してください。"  // NEW
-    case .slackNotFound: "Slackで見つかりません。チャンネルに参加しているか確認してください。"  // NEW
-    case .googleNotConnected: "Google が未接続です。設定の連携で接続してください。"  // NEW
-    case .googleNotFound: "Googleで見つかりません。アクセス権があるか確認してください。"  // NEW
+    case .noChildprocess:
+      pick(
+        ja: "このリンクの取得にはMacアプリ（フルアクセス）が必要です。",
+        en: "The macOS app with full access is required to fetch this link.")
+    case .noMCP:
+      pick(ja: "Claude のコネクタを利用できません。", en: "Claude connectors are not available.")
+    case .serverNotConnected:
+      pick(
+        ja: "コネクタが未接続です。claude.ai の設定 → コネクタから追加してください。",
+        en: "Connector is not connected. Add it in claude.ai Settings → Connectors.")
+    case .needsReauth:
+      pick(
+        ja: "認証の有効期限が切れています。設定の「連携」から再接続してください。",
+        en: "Authorization expired. Reconnect in Settings → Integrations.")
+    case .notInManifest:
+      pick(
+        ja: "このコネクタの利用が許可されていません。設定の「連携」から許可してください。",
+        en: "This connector is not allowed. Enable it in Settings → Integrations.")
+    case .approvalRequired:
+      pick(
+        ja: "コネクタの利用に承認が必要です。設定の「連携」で「接続」を押してください。",
+        en: "Approval required. Click Connect in Settings → Integrations.")
+    case .ghNotLoggedIn:
+      pick(
+        ja: "gh にログインしていません。gh auth login を実行してください。",
+        en: "Not signed in to gh. Run gh auth login.")
+    case .ghNotFound:
+      pick(
+        ja: "GitHub で見つかりません。アクセス権限がない可能性があります。",
+        en: "Not found on GitHub. You may not have access.")
+    case .ghFailed:
+      pick(ja: "gh の実行に失敗しました。", en: "Failed to run gh CLI.")
+    case .noTitle:
+      pick(ja: "タイトルを取得できませんでした。", en: "Could not fetch page title.")
+    case .fetchFailed:
+      pick(ja: "ページを取得できませんでした。", en: "Could not load page.")
+    case .badURL:
+      pick(ja: "この URL は取得に対応していません。", en: "This URL is not supported.")
+    case .unsupported:
+      pick(ja: "この URL の形式には対応していません。", en: "This URL format is not supported.")
+    case .failed:
+      pick(ja: "リンク情報の取得に失敗しました。", en: "Failed to fetch link metadata.")
+    case .notionNotConnected:
+      pick(
+        ja: "Notion が未接続です。設定の「連携」から接続してください。",
+        en: "Notion is not connected. Connect it in Settings → Integrations.")
+    case .slackNotConnected:
+      pick(
+        ja: "Slack が未接続です。設定の「連携」でトークンを保存してください。",
+        en: "Slack is not connected. Save a token in Settings → Integrations.")
+    case .slackNotFound:
+      pick(
+        ja: "Slack で見つかりません。チャンネルに参加しているか確認してください。",
+        en: "Not found in Slack. Make sure you have joined the channel.")
+    case .googleNotConnected:
+      pick(
+        ja: "Google が未接続です。設定の「連携」から接続してください。",
+        en: "Google is not connected. Connect it in Settings → Integrations.")
+    case .googleNotFound:
+      pick(
+        ja: "Google Drive で見つかりません。アクセス権があるか確認してください。",
+        en: "Not found in Google Drive. Check that you have access.")
+    }
+  }
+
+  /// Localized app-layer message for a `ConnectError`; `nil` for `.cancelled`.
+  func connectError(_ error: ConnectError) -> String? {
+    switch error {
+    case .cancelled:
+      nil
+    case .discoveryFailed:
+      pick(
+        ja: "Notion に接続できませんでした。ネットワークを確認してください。",
+        en: "Could not connect to Notion. Check your network.")
+    case .registrationFailed:
+      pick(
+        ja: "Notion にこのアプリを登録できませんでした。",
+        en: "Could not register this app with Notion.")
+    case .authorizationDenied:
+      pick(ja: "Notion での許可が得られませんでした。", en: "Notion authorization was denied.")
+    case .googleAuthorizationDenied:
+      pick(ja: "Google への接続が許可されませんでした。", en: "Google authorization was denied.")
+    case .googleTokenExchangeFailed:
+      pick(ja: "Google の認証を完了できませんでした。", en: "Could not complete Google authorization.")
+    case .invalidClient:
+      pick(
+        ja: "クライアント ID またはクライアント シークレットを確認してください。",
+        en: "Check your client ID and client secret.")
+    case .tokenExchangeFailed:
+      pick(ja: "Notion の認証を完了できませんでした。", en: "Could not complete Notion authentication.")
+    case .invalidToken:
+      pick(
+        ja: "トークンが正しくありません。ユーザー OAuth トークンを確認してください。",
+        en: "Invalid token. Check your User OAuth token.")
+    case .network(let detail):
+      pick(ja: "ネットワークエラー: \(detail)", en: "Network error: \(detail)")
+    case .keychain(let status):
+      pick(ja: "キーチェーンに保存できませんでした (\(status))", en: "Could not save to Keychain (\(status))")
+    }
+  }
+
+  /// Localized app-layer message for a `BridgeError` (T3 Code bridge). Preserves unknown CLI output verbatim.
+  func bridgeError(_ error: BridgeError) -> String {
+    let raw = error.message
+    guard language == .en else { return raw }
+    switch raw {
+    case "T3 Code が起動していません。アプリを開いてからやり直してください。":
+      return "T3 Code is not running. Open the app and try again."
+    case "T3 Code の応答がありませんでした":
+      return "No response from T3 Code."
+    case "T3 Code の応答を解釈できませんでした":
+      return "Could not parse the response from T3 Code."
+    case "t3 コマンドが見つかりません。":
+      return "t3 CLI not found."
+    case "t3 auth session issue の出力を解釈できませんでした":
+      return "Could not parse output from t3 auth session issue."
+    default:
+      if raw.hasPrefix("t3 を実行できません: ") {
+        return "Could not run t3: " + raw.dropFirst("t3 を実行できません: ".count)
+      }
+      if raw.hasPrefix("t3 が終了コード "), raw.hasSuffix(" で終了しました") {
+        let code = raw.dropFirst("t3 が終了コード ".count).dropLast(" で終了しました".count)
+        return "t3 exited with status \(code)."
+      }
+      if raw.hasPrefix("T3 Code が HTTP "), raw.hasSuffix(" を返しました") {
+        let status = raw.dropFirst("T3 Code が HTTP ".count).dropLast(" を返しました".count)
+        return "T3 Code returned HTTP \(status)."
+      }
+      if raw.hasPrefix("t3 の出力に threadId がありません: ") {
+        return "t3 output did not include a threadId: " + raw.dropFirst("t3 の出力に threadId がありません: ".count)
+      }
+      return raw
+    }
+  }
+
+  /// Localized app-layer message for a `TaskboardError` (MCP wire messages remain frozen in `TaskboardError.message`).
+  func taskboardError(_ error: TaskboardError) -> String {
+    switch error {
+    case .titleEmpty:
+      pick(ja: "タイトルを入力してください。", en: "Title must not be empty.")
+    case .invalidLink(let raw):
+      pick(
+        ja: "無効なリンクです（http/https の URL のみ対応）: \(raw.string)", en: "Invalid link (only http/https URLs): \(raw.string)")
+    case .invalidDue(let raw):
+      pick(ja: "期限の形式が正しくありません: \(raw.string)", en: "Invalid due date format: \(raw.string)")
+    case .taskNotFound(let id):
+      pick(ja: "イシュー \(id.string) が見つかりません。", en: "Issue \(id.string) not found.")
+    case .linkNotFound(let id, let url):
+      pick(ja: "\(id.string) にリンクが見つかりません: \(url.string)", en: "Link not found on \(id.string): \(url.string)")
+    case .invalidRun:
+      pick(ja: "実行記録の形式が正しくありません。", en: "Invalid run record.")
+    case .commentEmpty:
+      pick(ja: "コメントを入力してください。", en: "Comment must not be empty.")
+    case .taskIdInUse(let id):
+      pick(ja: "イシュー ID \(id.string) はすでに使用されています。", en: "Issue ID \(id.string) is already in use.")
+    case .alreadyCompleted(let id):
+      pick(ja: "\(id.string) は別の完了レポート付きで完了済みです。", en: "\(id.string) is already completed with a different report.")
+    case .checklistItemChanged(let id, let line):
+      pick(
+        ja: "\(id.string) のチェックリスト（\(line + 1)行目）が他の操作で変更されました。",
+        en: "Checklist item on \(id.string) (line \(line + 1)) was modified elsewhere.")
+    case .boardLocked(let path):
+      pick(ja: "ボードは別のプロセスでロックされています (\(path.string))", en: "Board is locked by another process (\(path.string)).")
+    case .mcpDisabled:
+      pick(ja: "Gnome の設定で MCP がオフになっています。", en: "MCP is turned off in Gnome Settings.")
+    case .fileSystem(let detail):
+      cannotAccessFiles(detail.string)
+    case .argumentRequired, .argumentNotString, .argumentNotStringOrNull, .argumentNotBoolean, .argumentNotStringArray,
+      .invalidStatus, .sourceTooLong, .noticeNotString, .noticeEmpty, .noticeTooLong:
+      error.message.string
     }
   }
 }

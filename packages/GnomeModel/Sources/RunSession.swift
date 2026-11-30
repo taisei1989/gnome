@@ -44,18 +44,58 @@ public final class RunSession {
   public let taskID: IssueID
   /// Header "TB-12".
   public let taskIDText: String
-  public private(set) var phase: Phase = .loading
+  /// Derived from `storedPhase`, `catalog`/`selection` and `preferences.resolvedLanguage` so switching languages
+  /// while the sheet is open updates validation errors and option labels immediately.
+  public var phase: Phase {
+    if let previewPhase { return previewPhase }
+    let language = preferences.resolvedLanguage
+    let l10n = L10n(language)
+    let currentForm = catalog.flatMap { cat in
+      selection.flatMap { RunSession.form(catalog: cat, selection: $0, language: language) }
+    }
+    switch storedPhase {
+    case .loading:
+      return .loading
+    case .ready:
+      return currentForm.map(Phase.ready) ?? .loading
+    case .starting:
+      return currentForm.map(Phase.starting) ?? .loading
+    case .failed(let failure, let hasForm):
+      let message =
+        switch failure {
+        case .noRunTarget: l10n.noRunTarget
+        case .instructionRequired: l10n.instructionRequired
+        case .bridge(let error): l10n.bridgeError(error)
+        }
+      return .failed(message: message, form: hasForm ? currentForm : nil)
+    }
+  }
   /// Pre-filled with `ticketPrompt(task)`. The draft is owned here (not by the view) because `start()` reads it after
   /// the view may be gone.
   public var message: String
 
+  private enum StoredFailure: Equatable {
+    case noRunTarget
+    case instructionRequired
+    case bridge(BridgeError)
+  }
+
+  private enum StoredPhase: Equatable {
+    case loading
+    case ready
+    case starting
+    case failed(StoredFailure, hasForm: Bool)
+  }
+
+  private var storedPhase: StoredPhase = .loading
+  private var previewPhase: Phase?
   /// Weak: the session is owned by `Gnome.sheet`, and a model-owned task may outlive the model (tests tear one down).
   @ObservationIgnored private weak var owner: Gnome?
   private let preferences: Preferences
   /// The catalog the form is built from, and the selection that is always valid for it (`reconcileRun`'s output, so
   /// its `optionOrder` is filled). Both nil exactly when there is no form.
-  @ObservationIgnored private var catalog: T3Catalog?
-  @ObservationIgnored private var selection: RunSelection?
+  private var catalog: T3Catalog?
+  private var selection: RunSelection?
 
   init(task: BoardTask, owner: Gnome) {
     taskID = IssueID(task.id)
@@ -73,7 +113,7 @@ public final class RunSession {
     taskID = IssueID(text: text)
     taskIDText = text
     self.message = message
-    self.phase = phase
+    previewPhase = phase
     self.owner = owner
     preferences = owner.preferences
   }
@@ -90,34 +130,38 @@ public final class RunSession {
         guard owner.isPresenting(self), !isStarting else { return }
         applyCatalog(fresh)
       } catch {
-        if owner.isPresenting(self), phase == .loading { phase = .failed(message: error.message, form: nil) }
+        if owner.isPresenting(self), storedPhase == .loading {
+          storedPhase = .failed(.bridge(error), hasForm: false)
+        }
       }
     }
   }
 
   /// `.failed` with no form to `.loading`, then refresh.
   public func reload() {
-    guard case .failed(_, nil) = phase else { return }
-    phase = .loading
+    guard case .failed(_, false) = storedPhase else { return }
+    storedPhase = .loading
     refreshCatalog()
   }
+
+  private var l10n: L10n { L10n(preferences.resolvedLanguage) }
 
   /// `applyCatalog`: the saved (or current) selection goes through `reconcileRun`. Nothing usable: no run target.
   /// Otherwise the form is replaced in place (a phase that is already showing one keeps its phase and its message).
   private func applyCatalog(_ fresh: T3Catalog) {
     guard let next = reconcileRun(fresh, wanted: selection ?? preferences.savedRunSelection),
-      let form = RunSession.form(catalog: fresh, selection: next)
+      RunSession.form(catalog: fresh, selection: next, language: preferences.resolvedLanguage) != nil
     else {
       catalog = nil
       selection = nil
-      phase = .failed(message: L10n.noRunTarget, form: nil)
+      storedPhase = .failed(.noRunTarget, hasForm: false)
       return
     }
     catalog = fresh
     selection = next
-    switch phase {
-    case .loading, .ready, .failed(_, nil): phase = .ready(form)
-    case .failed(let message, _?): phase = .failed(message: message, form: form)
+    switch storedPhase {
+    case .loading, .ready, .failed(_, false): storedPhase = .ready
+    case .failed(let failure, true): storedPhase = .failed(failure, hasForm: true)
     case .starting: break  // never reached: a catalog is not applied while starting
     }
   }
@@ -155,12 +199,12 @@ public final class RunSession {
     guard !isStarting, let catalog, var wanted = selection else { return }
     edit(&wanted)
     guard let next = reconcileRun(catalog, wanted: wanted),
-      let form = RunSession.form(catalog: catalog, selection: next)
+      RunSession.form(catalog: catalog, selection: next, language: preferences.resolvedLanguage) != nil
     else { return }
     selection = next
-    switch phase {
-    case .failed(let message, _?): phase = .failed(message: message, form: form)
-    default: phase = .ready(form)
+    switch storedPhase {
+    case .failed(let failure, true): storedPhase = .failed(failure, hasForm: true)
+    default: storedPhase = .ready
     }
   }
 
@@ -170,23 +214,19 @@ public final class RunSession {
       .first { $0.id.string == selection.modelId }
   }
 
-  private var isStarting: Bool {
-    if case .starting = phase { true } else { false }
-  }
+  private var isStarting: Bool { storedPhase == .starting }
 
   // MARK: Start
 
   /// `.ready`, or `.failed` with a form (an earlier validation or start failure). An empty (trimmed) message:
-  /// `.failed(指示を入力してください, form)`. Then on a model task: bridge.start, save the selection ("gnome-agent-run"),
+  /// `.failed(instructionRequired, form)`. Then on a model task: bridge.start, save the selection ("gnome-agent-run"),
   /// `.recordRun` (addRun + backlog/todo to in_progress, one write), close the sheet if it is still this session, toast
-  /// "T3 Code でスレッドを開始しました". A record failure: close + toast `runNotRecorded`. A start failure:
-  /// `.failed(msg, form)` if still open, else a toast.
+  /// `runStarted`. A record failure: close + toast `runNotRecorded`. A start failure: `.failed(msg, form)` if still
+  /// open, else a toast.
   public func start() {
-    let form: RunForm
-    switch phase {
-    case .ready(let ready): form = ready
-    case .failed(_, let kept?): form = kept
-    case .loading, .starting, .failed(_, nil): return
+    switch storedPhase {
+    case .ready, .failed(_, true): break
+    case .loading, .starting, .failed(_, false): return
     }
     guard let selection else { return }
     guard let owner else { return }
@@ -196,10 +236,10 @@ public final class RunSession {
     }
     let text = JSString(message).trim()
     guard !text.isEmpty else {
-      phase = .failed(message: L10n.instructionRequired, form: form)
+      storedPhase = .failed(.instructionRequired, hasForm: true)
       return
     }
-    phase = .starting(form)
+    storedPhase = .starting
     let request = StartRequest(
       selection: selection, title: task.id.raw.string + " " + task.title.value.string, message: text.string)
     owner.spawn { [self] in await run(request) }
@@ -213,10 +253,10 @@ public final class RunSession {
     do throws(BridgeError) {
       started = try await services.bridge.start(request)
     } catch {
-      if owner.isPresenting(self), let form = formInStartingPhase {
-        phase = .failed(message: error.message, form: form)
+      if owner.isPresenting(self), storedPhase == .starting {
+        storedPhase = .failed(.bridge(error), hasForm: true)
       } else {
-        owner.attention.show(error.message)
+        owner.attention.show(l10n.bridgeError(error))
       }
       return
     }
@@ -226,22 +266,19 @@ public final class RunSession {
     do throws(TaskboardError) {
       _ = try await services.store.apply(.recordRun(taskID.raw, record))
       owner.dismissSheet(ifCurrent: sheetID)
-      owner.attention.show(L10n.runStarted)
+      owner.attention.show(l10n.runStarted)
     } catch {
       owner.dismissSheet(ifCurrent: sheetID)
-      owner.attention.show(L10n.runNotRecorded(error.message.string))
+      owner.attention.show(l10n.runNotRecorded(l10n.taskboardError(error)))
     }
-  }
-
-  private var formInStartingPhase: RunForm? {
-    if case .starting(let form) = phase { form } else { nil }
   }
 
   // MARK: Form projection
 
   /// The display projection of (catalog, selection): project, provider, model and option controls. Nil only when the
   /// selection does not name a project, provider and model of the catalog (`reconcileRun` never produces that).
-  static func form(catalog: T3Catalog, selection: RunSelection) -> RunForm? {
+  static func form(catalog: T3Catalog, selection: RunSelection, language: AppLanguage = .ja) -> RunForm? {
+    let l10n = L10n(language)
     guard let project = catalog.projects.first(where: { $0.id.string == selection.projectId }),
       let provider = catalog.providers.first(where: { $0.id.string == selection.providerId }),
       let model = provider.models.first(where: { $0.id.string == selection.modelId })
@@ -253,17 +290,19 @@ public final class RunSession {
           id: $0.id.string, name: $0.name.string, logoKey: T3CatalogNames.logoKey(id: $0.id, driver: $0.driver))
       },
       models: provider.models.map { RunForm.Choice(id: $0.id.string, label: $0.label.string) },
-      options: model.options.compactMap { control(for: $0, chosen: selection.options[$0.id.string]) },
+      options: model.options.compactMap { control(for: $0, chosen: selection.options[$0.id.string], l10n: l10n) },
       projectID: project.id.string, providerID: provider.id.string, modelID: model.id.string,
       projectRoot: project.root.string)
   }
 
   /// One control per option with MORE THAN ONE value (a single-value option is hidden but still sent: it is in
   /// `selection.options`); an all-boolean option is a Toggle, anything else a menu.
-  private static func control(for option: T3Catalog.Option, chosen: RunOptionChoice?) -> RunForm.OptionControl? {
+  private static func control(
+    for option: T3Catalog.Option, chosen: RunOptionChoice?, l10n: L10n
+  ) -> RunForm.OptionControl? {
     guard option.values.count > 1 else { return nil }
     let id = option.id.string
-    let label = optionLabel(id)
+    let label = optionLabel(id, l10n: l10n)
     let current = chosen.map(RunSession.value) ?? option.default
     if option.values.allSatisfy({ if case .bool = $0 { true } else { false } }) {
       if case .bool(let on) = current { return .toggle(id: id, label: label, isOn: on) }
@@ -271,7 +310,7 @@ public final class RunSession {
     }
     return .menu(
       id: id, label: label,
-      values: option.values.map { RunForm.Choice(id: valueText($0), label: valueLabel($0)) },
+      values: option.values.map { RunForm.Choice(id: valueText($0), label: valueLabel($0, l10n: l10n)) },
       selected: valueText(current))
   }
 
@@ -283,8 +322,8 @@ public final class RunSession {
   }
 
   /// `OPTION_LABELS[id] ?? id`: `effort`, `reasoningEffort` and `thought_level` are all "Effort".
-  private static func optionLabel(_ id: String) -> String {
-    ["effort", "reasoningEffort", "thought_level"].contains(id) ? L10n.effort : id
+  private static func optionLabel(_ id: String, l10n: L10n) -> String {
+    ["effort", "reasoningEffort", "thought_level"].contains(id) ? l10n.effort : id
   }
 
   /// `String(value)`: what a menu choice carries and `setOption` maps back.
@@ -295,11 +334,11 @@ public final class RunSession {
     }
   }
 
-  /// `true -> オン`, `false -> オフ`, else `String(value)`.
-  private static func valueLabel(_ value: RunOptionValue) -> String {
+  /// `true -> オン`/`On`, `false -> オフ`/`Off`, else `String(value)`.
+  private static func valueLabel(_ value: RunOptionValue, l10n: L10n) -> String {
     switch value {
     case .string(let text): text.string
-    case .bool(let flag): flag ? L10n.on : L10n.off
+    case .bool(let flag): flag ? l10n.on : l10n.off
     }
   }
 }

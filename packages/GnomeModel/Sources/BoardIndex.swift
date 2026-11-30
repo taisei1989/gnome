@@ -31,10 +31,11 @@ nonisolated public struct BoardIndex: Sendable {
   let board: Board
   public var total: Int { isPreview ? previewTotal : board.tasks.count }
   private var previewTotal = 0
-  /// "Issues" with the unfiltered total.
-  public var sidebarIssues: SidebarRow {
-    SidebarRow(item: .issues, title: L10n.issues, count: total, paletteIndex: nil)
+  /// "Issues" / "イシュー" with the unfiltered total.
+  public func sidebarIssues(in language: AppLanguage = .ja) -> SidebarRow {
+    SidebarRow(item: .issues, title: L10n(language).issues, count: total, paletteIndex: nil)
   }
+  public var sidebarIssues: SidebarRow { sidebarIssues(in: .ja) }
   /// Tag rows: count descending, then a locale-aware compare (the core only counts).
   public let sidebarTags: [SidebarRow]
   /// Link error code to count, over all links in the error state (`l.error ?? "failed"`).

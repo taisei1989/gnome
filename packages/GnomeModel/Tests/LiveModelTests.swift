@@ -71,7 +71,7 @@ struct LiveModelTests {
     #expect(await eventually { harness.gnome.connection == .ready })
     harness.gnome.presentNewIssue()
     harness.gnome.createIssue(title: "   ", description: "", status: .todo)
-    #expect(await eventually { harness.gnome.attention.toast?.text == "title must not be empty" })
+    #expect(await eventually { harness.gnome.attention.toast?.text == L10n(.ja).taskboardError(.titleEmpty) })
     #expect(harness.gnome.sheet != nil)
     #expect(harness.gnome.selection == nil)
   }

@@ -139,7 +139,7 @@ extension Gnome {
       // The attempts are forgotten BEFORE the reset is written: the snapshot that follows the write is what re-enqueues
       // every link, and it must find nothing marked as tried.
       await services.enricher.forgetAttempts()
-      self.attention.show(L10n.refetchingLinks)
+      self.attention.show(self.l10n.refetchingLinks)
       self.write(.resetLinkMeta)
     }
   }

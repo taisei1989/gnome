@@ -25,24 +25,25 @@ struct UpdatePromptView: View {
   @Environment(Gnome.self) private var gnome
 
   var body: some View {
+    let l10n = gnome.l10n
     let facts = gnome.updateFacts
     VStack(alignment: .leading, spacing: 0) {
       if let offer = facts.offer {
         VStack(alignment: .leading, spacing: 8) {
-          Text(verbatim: L10n.updatePromptTitle(offer.version)).textRole(.sheetTitle)
+          Text(verbatim: l10n.updatePromptTitle(offer.version)).textRole(.sheetTitle)
           if let published = offer.published {
-            Text(verbatim: L10n.updatePublished(published)).textRole(.meta).foregroundStyle(GnomeColor.secondary.color)
+            Text(verbatim: l10n.updatePublished(published)).textRole(.meta).foregroundStyle(GnomeColor.secondary.color)
           }
-          Text(verbatim: L10n.updateReleaseNotes).textRole(.bodyMedium).padding(.top, 4)
-          ReleaseNotesBox(notes: offer.notes)
-          Text(verbatim: facts.installBlockedReason ?? L10n.updatePromptMessage).textRole(.meta)
+          Text(verbatim: l10n.updateReleaseNotes).textRole(.bodyMedium).padding(.top, 4)
+          ReleaseNotesBox(notes: offer.notes, l10n: l10n)
+          Text(verbatim: facts.installBlockedReason ?? l10n.updatePromptMessage).textRole(.meta)
             .foregroundStyle((facts.installBlockedReason == nil ? GnomeColor.secondary : GnomeColor.warn).color)
             .fixedSize(horizontal: false, vertical: true)
         }
         .padding(Metric.sheetHeaderInsets)
         HStack(spacing: 8) {
           Spacer(minLength: 0)
-          Button(L10n.cancel, role: .cancel) { gnome.dismissSheet() }.keyboardShortcut(.cancelAction)
+          Button(l10n.cancel, role: .cancel) { gnome.dismissSheet() }.keyboardShortcut(.cancelAction)
           CommandButton(gnome: gnome, command: .installUpdate, isDefaultAction: true)
             .labelStyle(.titleOnly).buttonStyle(.glassProminent)
         }
@@ -58,10 +59,11 @@ struct UpdatePromptView: View {
 /// The release body as plain text (Markdown source, selectable) in a scrolling content box.
 struct ReleaseNotesBox: View {
   let notes: String
+  var l10n = L10n(.ja)
 
   var body: some View {
     ScrollView {
-      Text(verbatim: notes.isEmpty ? L10n.updateNoNotes : notes).textRole(.body)
+      Text(verbatim: notes.isEmpty ? l10n.updateNoNotes : notes).textRole(.body)
         .foregroundStyle((notes.isEmpty ? GnomeColor.secondary : GnomeColor.muted).color)
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -82,18 +84,19 @@ struct NewIssueSheetView: View {
   @State private var descriptionFocus: GrowingTextView.FocusRequest?
 
   var body: some View {
+    let l10n = gnome.l10n
     let composing = titleActivity.isComposing || descriptionActivity.isComposing
     VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: 8) {
         GrowingTextView(
-          .draft($title), placeholder: L10n.issueTitle, returnKey: .focusNext, maxHeight: Metric.newIssueTitleMaxHeight
+          .draft($title), placeholder: l10n.issueTitle, returnKey: .focusNext, maxHeight: Metric.newIssueTitleMaxHeight
         )
         .focus(.init(token: 1))  // the title is focused on open (reference: blur everything, then focus `#n-title`)
         .onFocusNext { descriptionFocus = .init(token: (descriptionFocus?.token ?? 0) + 1) }
         .activity($titleActivity)
         .textRole(.newIssueTitle)
         GrowingTextView(
-          .draft($description), placeholder: L10n.addDescription, returnKey: .newline,
+          .draft($description), placeholder: l10n.addDescription, returnKey: .newline,
           minHeight: Metric.newIssueDescriptionMinHeight, maxHeight: Metric.newIssueDescriptionMaxHeight,
           textColor: .muted
         )
@@ -104,10 +107,10 @@ struct NewIssueSheetView: View {
       .padding(Metric.sheetFieldInsets)
       Spacer(minLength: 0)
       HStack(spacing: 8) {
-        StatusPicker(selection: $state.status)
+        StatusPicker(selection: $state.status, l10n: l10n)
         Spacer(minLength: 0)
-        Button(L10n.cancel, role: .cancel) { gnome.dismissSheet() }.keyboardShortcut(.cancelAction)
-        Button(L10n.createIssue) { gnome.createIssue(title: title, description: description, status: state.status) }
+        Button(l10n.cancel, role: .cancel) { gnome.dismissSheet() }.keyboardShortcut(.cancelAction)
+        Button(l10n.createIssue) { gnome.createIssue(title: title, description: description, status: state.status) }
           .buttonStyle(.glassProminent)
           .keyboardShortcut(composing ? nil : KeyboardShortcut(.return, modifiers: .command))
       }
@@ -122,19 +125,20 @@ struct NewIssueSheetView: View {
 
 struct StatusPicker: View {
   @Binding var selection: StatusID
+  var l10n = L10n(.ja)
 
   var body: some View {
     Picker(selection: $selection) {
       ForEach(StatusID.allCases) { status in
         Label {
-          Text(verbatim: status.label)
+          Text(verbatim: l10n.status(status))
         } icon: {
           status.glyph.menuImage
         }
         .tag(status)
       }
     } label: {
-      Text(verbatim: L10n.statusLabel)
+      Text(verbatim: l10n.statusLabel)
     }
     .pickerStyle(.menu).labelsHidden().fixedSize()
   }
@@ -148,9 +152,10 @@ struct RunSheetView: View {
   @State private var messageActivity = GrowingTextView.Activity()
 
   var body: some View {
+    let l10n = gnome.l10n
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 8) {
-        Text(verbatim: L10n.runWithAgent).textRole(.sheetTitle)
+        Text(verbatim: l10n.runWithAgent).textRole(.sheetTitle)
         Text(verbatim: session.taskIDText).textRole(.metaMedium).foregroundStyle(GnomeColor.secondary.color)
       }
       .padding(Metric.sheetHeaderInsets)
@@ -164,23 +169,24 @@ struct RunSheetView: View {
   }
 
   @ViewBuilder private var content: some View {
+    let l10n = gnome.l10n
     switch session.phase {
     case .loading:
       VStack {
         Spacer(minLength: 0)
-        ProgressView { Text(verbatim: L10n.connectingT3) }.frame(maxWidth: .infinity).padding(32)
+        ProgressView { Text(verbatim: l10n.connectingT3) }.frame(maxWidth: .infinity).padding(32)
         Spacer(minLength: 0)
       }
     case .ready(let form), .starting(let form):
       ScrollView {
-        RunFormView(session: session, form: form, activity: $messageActivity)
+        RunFormView(session: session, form: form, activity: $messageActivity, l10n: l10n)
           .disabled(session.phase == .starting(form))
       }
     case .failed(let message, let form):
       if let form {
         ScrollView {
           VStack(alignment: .leading, spacing: 0) {
-            RunFormView(session: session, form: form, activity: $messageActivity)
+            RunFormView(session: session, form: form, activity: $messageActivity, l10n: l10n)
             RunErrorBox(message: message)
           }
         }
@@ -195,17 +201,18 @@ struct RunSheetView: View {
   }
 
   @ViewBuilder private var footer: some View {
+    let l10n = gnome.l10n
     HStack(spacing: 8) {
       Spacer(minLength: 0)
-      Button(L10n.cancel, role: .cancel) { gnome.dismissSheet() }.keyboardShortcut(.cancelAction)
+      Button(l10n.cancel, role: .cancel) { gnome.dismissSheet() }.keyboardShortcut(.cancelAction)
       switch session.phase {
       case .failed(_, nil):
-        Button(L10n.reload) { session.reload() }.buttonStyle(.glassProminent)
+        Button(l10n.reload) { session.reload() }.buttonStyle(.glassProminent)
       case .loading:
         EmptyView()
       case .ready, .starting, .failed:
         let starting = if case .starting = session.phase { true } else { false }
-        Button(starting ? L10n.starting : L10n.run) { session.start() }
+        Button(starting ? l10n.starting : l10n.run) { session.start() }
           .buttonStyle(.glassProminent)
           .disabled(starting)
           .keyboardShortcut(messageActivity.isComposing ? nil : KeyboardShortcut(.return, modifiers: .command))
@@ -219,6 +226,7 @@ struct RunFormView: View {
   @Bindable var session: RunSession
   let form: RunForm
   @Binding var activity: GrowingTextView.Activity
+  var l10n = L10n(.ja)
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
@@ -231,11 +239,11 @@ struct RunFormView: View {
       .textRole(.prose)
       .padding(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
       .contentBox(radius: Radius.control, focused: activity.isFocused)
-      .accessibilityLabel(Text(verbatim: L10n.agentInstruction))
+      .accessibilityLabel(Text(verbatim: l10n.agentInstruction))
       Grid(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 12) {
         GridRow {
-          field(L10n.project) {
-            Picker(L10n.project, selection: Binding(get: { form.projectID }, set: { session.chooseProject($0) })) {
+          field(l10n.project) {
+            Picker(l10n.project, selection: Binding(get: { form.projectID }, set: { session.chooseProject($0) })) {
               ForEach(form.projects) { Text(verbatim: $0.label).tag($0.id) }
             }
             Text(verbatim: form.projectRoot).textRole(.monoHint).foregroundStyle(GnomeColor.tertiary.color)
@@ -244,8 +252,8 @@ struct RunFormView: View {
           .gridCellColumns(2)
         }
         GridRow {
-          field(L10n.provider) {
-            Picker(L10n.provider, selection: Binding(get: { form.providerID }, set: { session.chooseProvider($0) })) {
+          field(l10n.provider) {
+            Picker(l10n.provider, selection: Binding(get: { form.providerID }, set: { session.chooseProvider($0) })) {
               ForEach(form.providers) { provider in
                 Label {
                   Text(verbatim: provider.name)
@@ -256,8 +264,8 @@ struct RunFormView: View {
               }
             }
           }
-          field(L10n.model) {
-            Picker(L10n.model, selection: Binding(get: { form.modelID }, set: { session.chooseModel($0) })) {
+          field(l10n.model) {
+            Picker(l10n.model, selection: Binding(get: { form.modelID }, set: { session.chooseModel($0) })) {
               ForEach(form.models) { Text(verbatim: $0.label).tag($0.id) }
             }
           }

@@ -52,7 +52,25 @@ public final class Gnome {
 
   public private(set) var index: BoardIndex = .empty
   /// Written by `receive` (`.ready`) and by the boot probe (`.failed`, `.connecting`).
-  public private(set) var connection: Connection = .connecting
+  public var connection: Connection {
+    switch storedConnection {
+    case .connecting:
+      return .connecting
+    case .ready:
+      return .ready
+    case .failed(let error):
+      // `BoardUnavailable` already wraps `reason` with `l10n.cannotAccessFiles(reason)`, so `.fileSystem` passes its
+      // underlying diagnostic verbatim while other core errors are localized through `l10n.taskboardError`.
+      if case .fileSystem(let detail) = error { return .failed(reason: detail.string) }
+      return .failed(reason: l10n.taskboardError(error))
+    }
+  }
+  private enum StoredConnection: Equatable {
+    case connecting
+    case ready
+    case failed(TaskboardError)
+  }
+  private var storedConnection: StoredConnection = .connecting
   /// host -> PNG. Written only by the favicon stream.
   public private(set) var favicons: [String: Data] = [:]
   /// nil = config.json unreadable: the Settings MCP switch is hidden (reference rule).
@@ -83,12 +101,20 @@ public final class Gnome {
   /// The update flow (ADR 0003). Written only by the intents in Update.swift, and by the fixture initializer.
   public internal(set) var update: UpdateState = .idle
 
+  /// The resolved UI language (`preferences.resolvedLanguage`). Views reading `gnome.l10n` or `gnome.language`
+  /// automatically update when the user changes the language in Settings.
+  public var language: AppLanguage { preferences.resolvedLanguage }
+  /// The resolved locale for SwiftUI controls (preserves regional formatting when `.system` is selected).
+  public var locale: Locale { preferences.resolvedLocale }
+  /// The string table for the active language.
+  public var l10n: L10n { L10n(language) }
+
   /// The open issue as the inspector renders it; nil when nothing is selected or the id does not (yet) resolve.
   public var inspector: InspectorFacts? {
     guard let selection else { return nil }
     if let preview { return preview.inspector(for: selection) }  // fixture model (Fixtures.swift): no core involved
     guard let task = index.task(selection) else { return nil }
-    return InspectorFacts(task: task, index: index, catalog: catalogNames, zone: zone)
+    return InspectorFacts(task: task, index: index, catalog: catalogNames, zone: zone, language: language)
   }
   public var filter: BoardFilter { BoardFilter(tag: tagFilter, query: query) }
   public var sidebarSelection: SidebarItem { tagFilter.map(SidebarItem.tag) ?? .issues }
@@ -106,9 +132,9 @@ public final class Gnome {
   let services: AppServices?
   /// The process zone: formats the timeline's `M/d HH:mm`. Injected in tests.
   let zone: any JSTimeZone
-  /// Non-nil only in a fixture model (`Gnome.preview(_:)`, Fixtures.swift): the presentation values the views run on.
-  /// Written by `movePreview` (the one intent a fixture model honours) and the preview initializer.
-  private(set) var preview: PreviewBoard?
+  /// Fixture projections, initialized together and moved together by `movePreview`.
+  private var previewBoards: [AppLanguage: PreviewBoard]?
+  var preview: PreviewBoard? { previewBoards?[language] }
   /// Latest snapshot that arrived during a drag, with the UNION of every held event's `added` (a newer held board must
   /// not swallow an older one's external additions); applied by `dragEnded()`.
   @ObservationIgnored private var heldWhileDragging: (board: Board, added: [BoardTask])?
@@ -143,7 +169,7 @@ public final class Gnome {
     self.zone = zone ?? services?.zone ?? SystemTimeZone()
     attention = Attention(
       notifier: notifier ?? services?.notifier ?? UnavailableNotifier(), timing: timing, spawn: { Gnome.spawn($0) })
-    integrations = IntegrationsModel(services: services, spawn: { Gnome.spawn($0) })
+    integrations = IntegrationsModel(services: services, preferences: preferences, spawn: { Gnome.spawn($0) })
   }
 
   isolated deinit {
@@ -151,28 +177,32 @@ public final class Gnome {
     dragWatchdog?.cancel()
   }
 
-  /// A fixture model: no services, `index` built from hand-made presentation values (Fixtures.swift). For snapshot
-  /// tests and the shell's inspect-only `GNOME_FIXTURE=1` mode; never for the product.
-  public static func preview(_ board: PreviewBoard = .seed, preferences: Preferences = Preferences()) -> Gnome {
+  /// The inspect-only fixture follows the language preference. An explicit board supplies exact values for snapshots.
+  public static func preview(_ board: PreviewBoard? = nil, preferences: Preferences = Preferences()) -> Gnome {
+    let language = preferences.resolvedLanguage
+    let initial = board ?? .seed(language: language)
+    let boards = Dictionary(
+      uniqueKeysWithValues: AppLanguage.allCases.map { ($0, $0 == language ? initial : board ?? .seed(language: $0)) })
     let gnome = Gnome(
-      services: nil, clock: LocalClock(fixed: board.now), preferences: preferences, notifier: UnavailableNotifier())
-    gnome.preview = board
-    gnome.index = BoardIndex(preview: board)
-    gnome.connection = .ready
-    gnome.favicons = board.favicons
-    gnome.mcpEnabled = board.mcpEnabled
-    gnome.integrations.applyPreview(board)
-    gnome.update = board.update
+      services: nil, clock: LocalClock(fixed: initial.now), preferences: preferences, notifier: UnavailableNotifier())
+    gnome.previewBoards = boards
+    gnome.index = BoardIndex(preview: initial)
+    gnome.storedConnection = .ready
+    gnome.favicons = initial.favicons
+    gnome.mcpEnabled = initial.mcpEnabled
+    gnome.integrations.applyPreview(boards, notifications: initial.notifications)
+    gnome.update = initial.update
     return gnome
   }
 
   /// The one intent a fixture model honours: a card moves to the top of its new column (what `setStatus` does to the
   /// real board), so drag and drop and the status picker can be exercised before the store is wired.
   func movePreview(_ id: IssueID, to status: StatusID) {
-    guard let board = preview else { return }
-    let moved = board.moving(id, to: status)
-    preview = moved
-    index = BoardIndex(preview: moved)
+    guard let previewBoards else { return }
+    let moved = previewBoards.mapValues { $0.moving(id, to: status) }
+    guard let active = moved[language] else { return }
+    self.previewBoards = moved
+    index = BoardIndex(preview: active)
   }
 
   /// The real app model: the real store, integrations and Keychain, `UserDefaults` preferences, the system clock.
@@ -232,8 +262,8 @@ public final class Gnome {
 
   /// `.failed` to `.connecting`, then `readBoard` again.
   public func retryConnection() {
-    guard services != nil, case .failed = connection else { return }
-    connection = .connecting
+    guard services != nil, case .failed = storedConnection else { return }
+    storedConnection = .connecting
     spawn { await self.probeBoard() }
   }
 
@@ -244,9 +274,9 @@ public final class Gnome {
     guard let services else { return }
     do throws(TaskboardError) {
       let board = try await services.store.readBoard()
-      if connection != .ready { receive(.board(board, origin: .external, added: [])) }
+      if storedConnection != .ready { receive(.board(board, origin: .external, added: [])) }
     } catch {
-      if connection != .ready { connection = .failed(reason: error.message.string) }
+      if storedConnection != .ready { storedConnection = .failed(error) }
     }
   }
 
@@ -261,7 +291,7 @@ public final class Gnome {
     guard let installer = services?.installer, let helper = services?.helperPath else { return }
     spawn {
       if let failure = await Gnome.install(installer, helper: helper) {
-        self.attention.show(L10n.helperInstallFailed(failure))
+        self.attention.show(self.l10n.helperInstallFailed(failure))
       }
     }
   }
@@ -296,8 +326,8 @@ public final class Gnome {
       Gnome.log.info(
         "snapshot origin=\(originText, privacy: .public) tasks=\(board.tasks.count) added=\(added.count) windowActive=\(self.attention.isWindowActive)"
       )
-      if index.board != board || connection != .ready { index = BoardIndex(board: board) }
-      if connection != .ready { connection = .ready }
+      if index.board != board || storedConnection != .ready { index = BoardIndex(board: board) }
+      if storedConnection != .ready { storedConnection = .ready }
       // Tag names CAN come back (ids cannot), so a vanished tag filter is cleared on the transition, not derived at
       // read time: otherwise an agent re-adding the tag would silently re-filter the board.
       if let tag = tagFilter, !index.hasTag(tag) { tagFilter = nil }
@@ -450,7 +480,7 @@ public final class Gnome {
       do throws(TaskboardError) {
         try await services.store.setMCPEnabled(on)
       } catch {
-        self.attention.show(error.message.string)
+        self.attention.show(self.l10n.taskboardError(error))
       }
       await self.readConfig()
     }
@@ -513,7 +543,7 @@ public final class Gnome {
         success?(result)
         then?(true)
       } catch {
-        self.attention.show(error.message.string)
+        self.attention.show(self.l10n.taskboardError(error))
         then?(false)
       }
     }
