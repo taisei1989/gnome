@@ -272,3 +272,26 @@ struct SetContextToolTests {
     #expect(!ToolName.setContext.isReadOnly)
   }
 }
+
+@Suite("context.json that is not a regular file")
+struct NonRegularContextToolTests {
+  private func fifo(_ directory: String) { _ = mkfifo(directory + "/context.json", 0o600) }
+
+  @Test(.timeLimit(.minutes(1)))
+  func aFifoAtContextJsonDoesNotHangListTasks() async throws {
+    let h = Harness(configure: fifo)
+    defer { h.cleanup() }
+    let replies = try await h.run(call(1, "list_tasks"))
+    let result = try payload(1, in: replies)
+    #expect(result["total"]?.numberValue == 0)
+    #expect(result["context"] == nil)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func aFifoAtContextJsonMakesSetContextFailInsteadOfHanging() async throws {
+    let h = Harness(configure: fifo)
+    defer { h.cleanup() }
+    let replies = try await h.run(setContext(1, "a", "b"))
+    #expect(try errorText(1, in: replies) == TaskboardError.contextUnavailable.message.string)
+  }
+}

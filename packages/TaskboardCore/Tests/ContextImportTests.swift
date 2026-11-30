@@ -59,3 +59,38 @@ struct ContextImportTests {
     #expect(ContextText.render(.empty).isEmpty)
   }
 }
+
+@Suite("Context text round trip")
+struct ContextTextRoundTripTests {
+  private func roundTrip(_ pairs: [(String, String)]) -> [[String]] {
+    let text = ContextText.render(pairs.map { (key: JSString($0.0), value: JSString($0.1)) })
+    return ContextText.parse(text).map { [$0.key.string, $0.value.string] }
+  }
+
+  @Test(arguments: [
+    "intro\n## note\nmore",
+    "### x\n# y",
+    "x\n  ## indented heading",
+    "#hashtag stays\n#### four",
+    "\\## already escaped\n\\\\# twice",
+    "```swift\nlet a = 1\n```",
+    "before\n```\nfenced\n```\nafter",
+    "```",
+  ])
+  func aValueSurvivesRenderThenParse(value: String) {
+    #expect(
+      roundTrip([("a", "first"), ("b", value), ("c", "last")]) == [["a", "first"], ["b", value], ["c", "last"]])
+    #expect(roundTrip([("b", value)]) == [["b", value]])
+  }
+
+  @Test func aFullyFencedAnswerStillParses() {
+    let answer = "```markdown\n## role\ndev\n## focus\n```swift\ncode\n```\nend\n```\n"
+    let parsed = ContextText.parse(JSString(answer)).map { [$0.key.string, $0.value.string] }
+    #expect(parsed == [["role", "dev"], ["focus", "```swift\ncode\n```\nend"]])
+  }
+
+  @Test func aModelsEscapedHeadingLineBecomesValueText() {
+    let parsed = ContextText.parse("## a\n\\## not a key\nz").map { [$0.key.string, $0.value.string] }
+    #expect(parsed == [["a", "## not a key\nz"]])
+  }
+}

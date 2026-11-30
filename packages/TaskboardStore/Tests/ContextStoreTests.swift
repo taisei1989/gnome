@@ -184,3 +184,52 @@ struct ContextWritersTests {
     #expect(leftovers(s.names()).isEmpty)
   }
 }
+
+@Suite("context.json safety")
+struct ContextSafetyTests {
+  @Test func contextJsonIsWrittenOwnerOnlyAndTheBoardKeepsItsMode() async throws {
+    let s = Scratch()
+    let store = s.store()
+    let previous = umask(0o022)
+    defer { umask(previous) }
+    try await store.applyContext(set("a", "1"))
+    _ = try await store.apply(.addTask(NewTask(title: "x")))
+    func mode(_ name: String) throws -> Int {
+      let attributes = try FileManager.default.attributesOfItem(atPath: s.directory + "/" + name)
+      return (attributes[.posixPermissions] as? Int) ?? -1
+    }
+    #expect(try mode("context.json") == 0o600)
+    #expect(try mode("board.json") == 0o644)
+  }
+
+  @Test func aBoardFileNamedContextJsonIsNeverOverwrittenByAContextWrite() async throws {
+    let s = Scratch()
+    let clash = StoreLocation(boardFile: s.directory + "/context.json")
+    #expect(clash.contextFile == clash.boardFile)
+    let store = TaskboardStore(location: clash)
+    _ = try await store.apply(.addTask(NewTask(title: "keep me")))
+    let before = s.read("context.json")
+    #expect(before?.contains("keep me") == true)
+    await #expect(throws: TaskboardError.contextUnavailable) { try await store.context() }
+    await #expect(throws: TaskboardError.contextUnavailable) { try await store.applyContext(set("a", "1")) }
+    #expect(s.read("context.json") == before)
+  }
+
+  @Test func aHardLinkToTheBoardIsRefusedToo() async throws {
+    let s = Scratch()
+    let store = s.store()
+    _ = try await store.apply(.addTask(NewTask(title: "keep me")))
+    link(s.board, s.directory + "/context.json")
+    let before = s.read("board.json")
+    await #expect(throws: TaskboardError.contextUnavailable) { try await store.applyContext(set("a", "1")) }
+    #expect(s.read("board.json") == before)
+  }
+
+  @Test(.timeLimit(.minutes(1))) func aFifoIsUnavailableAndNeverBlocks() async throws {
+    let s = Scratch()
+    let store = s.store()
+    #expect(mkfifo(s.directory + "/context.json", 0o600) == 0)
+    await #expect(throws: TaskboardError.contextUnavailable) { try await store.context() }
+    await #expect(throws: TaskboardError.contextUnavailable) { try await store.applyContext(set("a", "1")) }
+  }
+}

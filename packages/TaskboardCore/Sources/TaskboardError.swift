@@ -52,6 +52,8 @@ public enum TaskboardError: Error, Sendable, Hashable {
   case contextTooLarge
   /// context.json exists but is not a valid context: no write touches it until the owner fixes or deletes it.
   case contextCorrupt
+  /// context.json cannot be used: its path is the board file's, or it is not a regular file.
+  case contextUnavailable
   // Protocol
   case boardLocked(lockPath: JSString)
   case mcpDisabled
@@ -94,6 +96,7 @@ public enum TaskboardError: Error, Sendable, Hashable {
       "Context is too large: values total at most " + JSNumber.toString(Double(UserContext.maxTotalValueLength))
         + " characters"
     case .contextCorrupt: "context.json is not valid; fix or delete it"
+    case .contextUnavailable: "context.json is unavailable here: it is the board file or not a regular file"
     case .boardLocked(let p): "Board is locked by another process (" + p + ")"
     case .mcpDisabled: "Gnome の設定で MCP がオフになっています"
     case .fileSystem(let text): text

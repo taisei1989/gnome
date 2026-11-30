@@ -332,9 +332,15 @@ public enum Verdict {
     let entries = registry.entries(for: scenario.name)
     // `replace` entries first, so a `replies` script of another entry resolves `n` to the replaced line.
     var replaced: [Int: String] = [:]
+    var replacedBy: [Int: String] = [:]
     for entry in entries {
       for (index, line) in entry.replace.sorted(by: { $0.key < $1.key }) {
         if golden.indices.contains(index) {
+          if let first = replacedBy[index] {
+            problems.append(
+              "\(entry.id): \(scenario.name) replaces golden reply \(index), which \(first) already replaces")
+          }
+          replacedBy[index] = replacedBy[index] ?? entry.id
           replaced[index] = line
         } else {
           problems.append("\(entry.id): \(scenario.name) replaces golden reply \(index), which does not exist")

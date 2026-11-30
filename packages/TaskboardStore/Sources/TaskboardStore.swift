@@ -256,7 +256,21 @@ public actor TaskboardStore {
   /// sees the old or the new context, never a torn one. A missing file is `.missing`; a file that is not a valid context is
   /// `.corrupt` (never repaired, never thrown: the caller decides what to show). OS errors surface as `.fileSystem`.
   public func context() throws(TaskboardError) -> ContextFile {
-    ContextFile.decode(try readText(location.contextFile))
+    ContextFile.decode(try readContextText())
+  }
+
+  /// context.json's text. Never the board file (`TASKBOARD_FILE=/x/context.json` makes the two paths one, and a context
+  /// write would replace the board) and never a FIFO or device (a blocking open would hang every `list_tasks`).
+  private func readContextText() throws(TaskboardError) -> JSString? {
+    guard location.contextFile != location.boardFile else { throw .contextUnavailable }
+    var board = stat()
+    var context = stat()
+    if stat(location.boardFile, &board) == 0, stat(location.contextFile, &context) == 0,
+      board.st_dev == context.st_dev, board.st_ino == context.st_ino
+    {
+      throw .contextUnavailable
+    }
+    return try readBytes(location.contextFile, regularOnly: true).map { JSString(utf8Decoding: $0) }
   }
 
   /// THE way to change context.json (`ContextChange` is closed, like `BoardCommand`). The app and `gnome-mcp` both
@@ -269,12 +283,14 @@ public actor TaskboardStore {
   public func applyContext(_ change: ContextChange) async throws(TaskboardError) -> UserContext {
     await contextGate.acquire()
     defer { contextGate.release() }
+    _ = try readContextText()  // refuse before creating anything
     try makeDirectories(location.directory)
     let lock = DirLock(path: location.contextLock)
     try await lock.acquire(timing: timing, random: random, timer: timer)
     defer { lock.release() }
-    let next = try ContextFile.decode(try readText(location.contextFile)).applying(change, now: isoNow().raw)
-    try atomicWrite(location.contextFile, next.encodedForDisk(), random: random)
+    let next = try ContextFile.decode(try readContextText()).applying(change, now: isoNow().raw)
+    // Personal data: owner-only, unlike the board files.
+    try atomicWrite(location.contextFile, next.encodedForDisk().utf8Bytes, mode: 0o600, random: random)
     return next
   }
 

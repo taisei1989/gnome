@@ -41,8 +41,12 @@ struct ContextPane: View {
               .fixedSize(horizontal: false, vertical: true)
           }
           Spacer(minLength: 0)
-          Button(l10n.contextImport) { model.importPasted(pasted) { ok in if ok { pasted = "" } } }
-            .disabled(pasted.allSatisfy(\.isWhitespace) || !facts.isWritable)
+          Button(l10n.contextImport) {
+            let sent = pasted
+            // Text typed while the write ran stays: clear the draft only if it is still what was sent.
+            model.importPasted(sent) { ok in if ok && pasted == sent { pasted = "" } }
+          }
+          .disabled(pasted.allSatisfy(\.isWhitespace) || !facts.isWritable)
         }
       }
       Section(l10n.contextEntries) {
@@ -63,11 +67,12 @@ struct ContextPane: View {
           HStack {
             Spacer(minLength: 0)
             Button(l10n.contextAdd) {
-              model.set(key: newKey, value: newValue) { ok in
-                if ok {
-                  newKey = ""
-                  newValue = ""
-                }
+              let sentKey = newKey
+              let sentValue = newValue
+              model.set(key: sentKey, value: sentValue) { ok in
+                guard ok else { return }
+                if newKey == sentKey { newKey = "" }
+                if newValue == sentValue { newValue = "" }
               }
             }
             .disabled(newKey.allSatisfy(\.isWhitespace) || newValue.allSatisfy(\.isWhitespace) || !facts.isWritable)
