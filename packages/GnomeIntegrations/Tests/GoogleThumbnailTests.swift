@@ -346,8 +346,8 @@ extension GoogleFlowTests {
       """
     try rig.secrets.write(Data(stored.utf8), for: .googleCredential)
     #expect(await rig.connector.status() == .needsReauth, "no recorded scope: a reconnect is offered")
-    rig.google.serveThumbnail()
-    #expect(await rig.connector.thumbnail(for: FakeGoogle.docURL) == snapshot.image)
+    #expect(await rig.connector.thumbnail(for: FakeGoogle.docURL) == nil, "no thumbnail before drive.readonly is known")
+    #expect(try await rig.connector.title(for: FakeGoogle.docURL) == "Quarterly plan")
     let refresh = try #require(rig.google.server.requests(path: "/token").first).form
     #expect(refresh["grant_type"] == "refresh_token" && refresh["client_id"] == snapshot.clientID)
     #expect(refresh["client_secret"] == snapshot.clientSecret)
@@ -378,6 +378,21 @@ extension GoogleFlowTests {
       try await rig.connector.connect(clientID: nil, clientSecret: nil, authorize: rig.browser)
         == .connected(account: "me@example.com"))
     #expect(try rig.decodedCredential().grantedScopes == [GoogleConnector.scope])
+  }
+
+  @Test func aCredentialWithoutDriveReadAsksNoThumbnail() async throws {
+    let rig = Rig()
+    let snapshot = rig.google.snapshot
+    let stored = """
+      {"clientID":"\(snapshot.clientID)","clientSecret":"\(snapshot.clientSecret)",\
+      "tokens":{"accessToken":"at-1","refreshToken":"\(snapshot.refreshToken)"},\
+      "redirectURI":"http://127.0.0.1:1/","account":"me@example.com","needsReauth":false,\
+      "grantedScopes":["https://www.googleapis.com/auth/drive.metadata.readonly"]}
+      """
+    try rig.secrets.write(Data(stored.utf8), for: .googleCredential)
+    #expect(await rig.connector.thumbnail(for: FakeGoogle.docURL) == nil)
+    #expect(
+      rig.google.server.requests.isEmpty, "a token that cannot read content gets no thumbnailLink: nothing is asked")
   }
 
   @Test func anExchangeThatGrantsDriveReadIsConnectedAndRecordsTheScopes() async throws {

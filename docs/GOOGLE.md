@@ -51,8 +51,9 @@ memory for the session (at most 50), never in `board.json` or on disk.
 
 **Connected before previews existed?** The earlier token only had `drive.metadata.readonly`, so it gets titles but no
 previews. Gnome records the scopes Google grants (the `scope` of every token answer), and a connection that has not recorded
-`drive.readonly` shows 再接続が必要です, while its titles keep working. Press 接続 (or Google でログイン in a local build):
-the stored client is reused, so there is nothing to paste, and Google asks for the new scope once. The row also shows 切断,
+`drive.readonly` shows 再接続が必要です, while its titles keep working. Press 接続: the stored client is reused, so there is
+nothing to paste, and Google asks for the new scope once. (A local build's Google でログイン signs in with the build's own
+client instead, which replaces the stored one.) The row also shows 切断,
 in both builds. The same happens when you untick the Drive permission on Google's consent screen.
 
 ## Previews

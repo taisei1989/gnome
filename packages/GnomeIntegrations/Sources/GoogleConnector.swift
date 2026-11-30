@@ -439,7 +439,7 @@ public actor GoogleConnector: GoogleTitleResolver, GoogleThumbnailResolver {
   public func thumbnail(for url: HTTPURL) async -> Data? {
     guard let file = GoogleDriveURL.file(in: url) else { return nil }
     loadIfNeeded()
-    guard let current = credential, !current.needsReauth else { return nil }
+    guard let current = credential, !current.needsReauth, current.grantsDriveRead else { return nil }
     guard
       let metadata = try? await authorized({ [self] token in
         try await driveGET(

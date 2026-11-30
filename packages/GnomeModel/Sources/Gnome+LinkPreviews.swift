@@ -28,17 +28,18 @@ extension Gnome {
     let wanted = task.links.filter { LinkSource($0) == .google && !previewsAttempted.contains($0.url.href.string) }
       .map(\.url)
     guard !wanted.isEmpty else { return }
-    spawn { await self.loadLinkPreviews(wanted, for: selection, services: services) }
+    let epoch = previewEpoch
+    spawn { await self.loadLinkPreviews(wanted, for: selection, epoch: epoch, services: services) }
   }
 
   /// Not connected (or needing a reconnect) loads nothing and marks nothing as tried, so connecting later loads them. The
   /// load belongs to the issue that was open when it started: once another is open, or none, it stops before claiming the
-  /// next link (the links it left are tried when their issue is opened again).
-  private func loadLinkPreviews(_ urls: [HTTPURL], for opened: IssueID, services: AppServices) async {
-    let epoch = previewEpoch
-    guard case .connected = await services.google.status(), epoch == previewEpoch else { return }
+  /// next link (the links it left are tried when their issue is opened again). The epoch is the one current when the load was
+  /// queued: a load queued before a clear (a disconnect) never runs under the epoch the clear started.
+  private func loadLinkPreviews(_ urls: [HTTPURL], for opened: IssueID, epoch: Int, services: AppServices) async {
+    guard epoch == previewEpoch, case .connected = await services.google.status(), epoch == previewEpoch else { return }
     for url in urls {
-      guard selection == opened else { return }
+      guard selection == opened, index.task(opened) != nil else { return }
       let key = url.href.string
       guard previewsAttempted.insert(key).inserted else { continue }
       let image = await services.thumbnails.thumbnail(for: url)
