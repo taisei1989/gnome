@@ -154,6 +154,7 @@ public actor NotionConnector: NotionTitleResolver {
   private let scheme: String
   private let transport: OAuthTransport
   private let session: URLSession
+  private let timeouts: Timeouts
 
   private var credential: NotionCredential?
   private var loaded = false
@@ -167,13 +168,25 @@ public actor NotionConnector: NotionTitleResolver {
     self.init(secrets: secrets, session: session, endpoint: Self.mcpEndpoint, callbackScheme: Self.callbackScheme)
   }
 
-  /// Tests point the connector at a fake server and may use another scheme.
-  init(secrets: any SecretStore, session: URLSession, endpoint: URL, callbackScheme: String) {
+  /// Seconds each kind of request may take.
+  struct Timeouts: Sendable {
+    var oauth: TimeInterval = 20
+    var workspaceName: TimeInterval = 8
+    var mcp: TimeInterval = 60
+  }
+
+  /// Tests point the connector at a fake server and may use another scheme. A test that is not about a timeout raises
+  /// them: the parallel pass can stall every fake request for longer than these on a 3-core runner.
+  init(
+    secrets: any SecretStore, session: URLSession, endpoint: URL, callbackScheme: String,
+    timeouts: Timeouts = Timeouts()
+  ) {
     self.secrets = secrets
     self.session = session
     self.endpoint = endpoint
+    self.timeouts = timeouts
     scheme = callbackScheme
-    transport = OAuthTransport(session: session)
+    transport = OAuthTransport(session: session, timeout: timeouts.oauth)
   }
 
   // MARK: Status
@@ -290,7 +303,8 @@ public actor NotionConnector: NotionTitleResolver {
   /// `notion-get-self` answers with the bot user, including its workspace; best effort, nil on any trouble.
   private func workspaceName(accessToken: String) async -> String? {
     let client = MCPHTTPSession(
-      endpoint: endpoint, clientName: "Gnome", requestTimeout: 8, bearer: { accessToken }, session: session)
+      endpoint: endpoint, clientName: "Gnome", requestTimeout: timeouts.workspaceName, bearer: { accessToken },
+      session: session)
     guard let result = try? await client.callTool("notion-get-self", arguments: [:]), !result.isError else {
       return nil
     }
@@ -393,7 +407,7 @@ public actor NotionConnector: NotionTitleResolver {
   private func client() -> MCPHTTPSession {
     if let mcp { return mcp }
     let created = MCPHTTPSession(
-      endpoint: endpoint, clientName: "Gnome",
+      endpoint: endpoint, clientName: "Gnome", requestTimeout: timeouts.mcp,
       bearer: { [weak self] in
         guard let self else { throw RefreshError.rejected }
         return try await self.accessToken()

@@ -19,8 +19,12 @@ struct NotionFlowTests {
     init() {
       session = FakeServer.session()
       connector = NotionConnector(
-        secrets: secrets, session: session, endpoint: notion.mcpURL, callbackScheme: NotionConnector.callbackScheme)
+        secrets: secrets, session: session, endpoint: notion.mcpURL, callbackScheme: NotionConnector.callbackScheme,
+        timeouts: Self.timeouts)
     }
+
+    /// Far beyond any stall of the parallel pass: these tests are not about a timeout.
+    static let timeouts = NotionConnector.Timeouts(oauth: 300, workspaceName: 300, mcp: 300)
 
     /// The fake browser: validates the authorization request, then returns the callback URL. A private-use redirect is
     /// returned as is; a loopback redirect is requested for real (the listener answers with a 302 to the app scheme).
@@ -232,7 +236,8 @@ struct NotionFlowTests {
     stored.tokens.expiresAt = Date(timeIntervalSinceNow: -10)
     try rig.secrets.write(try JSONEncoder().encode(stored), for: .notionCredential)
     let fresh = NotionConnector(
-      secrets: rig.secrets, session: rig.session, endpoint: rig.notion.mcpURL, callbackScheme: "dev.gnome.app")
+      secrets: rig.secrets, session: rig.session, endpoint: rig.notion.mcpURL, callbackScheme: "dev.gnome.app",
+      timeouts: Rig.timeouts)
     let title = try await fresh.title(href: "https://www.notion.so/a")
     #expect(title == "A")
     let methods = rig.notion.server.requests.filter { $0.path == "/token" }.map { $0.form["grant_type"] }
@@ -308,7 +313,8 @@ struct NotionFlowTests {
     let rig = Rig()
     _ = try await rig.connector.connect(authorize: rig.browser)
     let relaunched = NotionConnector(
-      secrets: rig.secrets, session: rig.session, endpoint: rig.notion.mcpURL, callbackScheme: "dev.gnome.app")
+      secrets: rig.secrets, session: rig.session, endpoint: rig.notion.mcpURL, callbackScheme: "dev.gnome.app",
+      timeouts: Rig.timeouts)
     #expect(await relaunched.status() == .connected(account: "Acme workspace"))
   }
 
