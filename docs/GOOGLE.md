@@ -13,18 +13,20 @@ their title without connecting.
 
 ## Signing in
 
-**Settings > 連携 > Google > Google でログイン.** One click: the system sheet opens Google's consent screen, you approve, and
-the row shows 接続済み (your email). Links that failed before are retried immediately, and Google links already stored as
-titled are looked up once more: an earlier public-page fallback may have stored a sign-in or error page's title.
+Gnome talks to Google through an OAuth client that **you** own, in a Google Cloud project of your own. A published Gnome
+release carries no client, so nobody else's sign-in goes through your project and yours goes through no one else's. Tokens,
+the client and the account email live in the macOS Keychain only.
 
-A Gnome release carries a Google OAuth client of its own when the project owner configured one (see
-[For the owner](#for-the-owner-building-gnome-with-its-google-client)), so there is nothing to create or paste. Google
-documents that the client secret of an installed app "is obviously not treated as a secret"
-([OAuth 2.0 for installed apps](https://developers.google.com/identity/protocols/oauth2)), so the id and secret sit in the app
-bundle. Tokens, and the account email, live in the macOS Keychain only. A build without a built-in client (a fork, a dev
-build) shows client ID and secret fields instead: see [Using your own client](#using-your-own-client).
+**A release build (`make install-app`, the in-app updater).** Settings > 連携 > Google shows client ID and secret fields. Paste
+your client once (see [Creating your client](#creating-your-client)), click **接続** and approve the consent screen. The row
+then shows 接続済み (your email). The client stays in the Keychain with the tokens, so an app update keeps the connection, and
+再接続が必要です is one click on the row's 接続 (it reuses the stored client).
 
-If the row says 再接続が必要です (Google rejected the refresh token), press Google でログイン again.
+**A local build (`make app`, `make run-dev`) with `apps/macos/Config/GoogleClient.xcconfig`.** The build carries your client,
+and the row is one button, **Google でログイン**. The file is gitignored and only ever on your Mac.
+
+Links that failed before are retried as soon as you connect, and Google links already stored as titled are looked up once
+more: an earlier public-page fallback may have stored a sign-in or error page's title.
 
 ## What the app is allowed to do
 
@@ -85,52 +87,39 @@ previews. Press 切断, then sign in again to grant the new scope.
   effort). If the Keychain refuses the delete nothing is revoked, and the row stays as it was instead of showing 未接続.
   切断 does nothing while a sign-in is still in progress.
 
-## For the owner: building Gnome with its Google client
+## Creating your client
 
-A published Gnome needs one OAuth client, which every user's sign-in goes through. Create it once, in a Google Cloud project of
-your own:
+Do this once. Keep the project to yourself: in Testing status only the accounts you list can sign in through it.
 
 1. Open the [Google Cloud console](https://console.cloud.google.com/) and create a **dedicated project for Gnome**. Do not
    reuse a project that holds other OAuth clients: 切断 revokes the token at Google, and Google's revocation can revoke the
    grants given to that project, including those of other OAuth clients in it
    ([Google's revocation docs](https://developers.google.com/identity/protocols/oauth2/native-app#tokenrevoke)).
-2. **APIs & Services > Library**: enable the **Google Drive API**.
-3. **Google Auth Platform** (OAuth consent screen): choose **External** (or **Internal** for a Workspace-only audience). Under
-   **Data Access** add the scope `https://www.googleapis.com/auth/drive.readonly`. Under **Audience**, while the app is in
-   Testing, add every account that should sign in as a **test user**.
-4. **Clients > Create client**, application type **Desktop app**. Copy the **Client ID** and **Client secret**.
-5. Give the build the client:
-   - locally (`make app`, `make run-dev`): create `apps/macos/Config/GoogleClient.xcconfig` (gitignored, never commit it):
+2. **APIs & Services > Library**: enable the **Google Drive API**. It is free; the project needs no billing account.
+3. **Google Auth Platform** (OAuth consent screen): choose **Internal** if your account is in a Google Workspace, otherwise
+   **External**. Under **Data Access** add the scope `https://www.googleapis.com/auth/drive.readonly`. Under **Audience** add
+   your own account as the only **test user**, and leave the app in **Testing**: never publish it to production.
+4. **Clients > Create client**, application type **Desktop app**. Copy the **Client ID** and **Client secret** (Settings >
+   連携 > Google has a button that opens this page).
+5. Paste them into Settings > 連携 > Google, or, for local builds, create `apps/macos/Config/GoogleClient.xcconfig` (gitignored,
+   never commit it):
 
-     ```
-     GNOME_GOOGLE_CLIENT_ID = 1234-abc.apps.googleusercontent.com
-     GNOME_GOOGLE_CLIENT_SECRET = GOCSPX-...
-     ```
+   ```
+   GNOME_GOOGLE_CLIENT_ID = 1234-abc.apps.googleusercontent.com
+   GNOME_GOOGLE_CLIENT_SECRET = GOCSPX-...
+   ```
 
-   - for releases: add the repository secrets `GNOME_GOOGLE_CLIENT_ID` and `GNOME_GOOGLE_CLIENT_SECRET`. The release
-     workflow writes that xcconfig from them before `make app`, when both are set (it never echoes them). Without them the
-     release has no built-in client and shows the paste-your-own fields.
+   `Config/App.xcconfig` carries the two values into `Info.plist` as `GnomeGoogleClientID` / `GnomeGoogleClientSecret`. The
+   release workflow never writes this file, so a published release has no client.
 
-   `Config/App.xcconfig` carries the two values into `Info.plist` as `GnomeGoogleClientID` / `GnomeGoogleClientSecret`.
+What Testing status means: an External app in Testing gets refresh tokens that Google expires after **7 days**, so Gnome shows
+再接続が必要です about weekly; one click on 接続 (or Google でログイン in a local build) renews it. An Internal app has no such
+expiry. Anyone who is not a test user is refused by Google ("access blocked") even if they hold the client ID.
 
-What this means for users, given that `drive.readonly` is a restricted scope:
-
-- **Testing status**: only the test users you list (at most 100) can sign in, and Google expires refresh tokens after **7
-  days**, so Gnome shows 再接続が必要です about weekly; the user presses Google でログイン again.
-- **In production without Google's verification**: any account can sign in, behind an "unverified app" warning, and the
-  project is capped at **100 users** over its lifetime.
-- **Verified**: lifting the cap and the warning requires Google's OAuth app verification, which for a restricted scope includes
-  an annual security assessment. Plan for that before sharing Gnome widely, or use **Internal** inside a Workspace.
-
-## Using your own client
-
-A build without a built-in client (and anyone who prefers their own Google Cloud project) pastes a client instead. Follow
-steps 1 to 4 above for a project of your own (the audience can be just you, as the only test user), then in Gnome
-**Settings > 連携 > Google**: paste the client ID and secret, click **接続**, and approve the consent screen. The row has a
-button that opens the page where the client is created.
+Notes on the stored client:
 
 - 再接続が必要です keeps the row's 接続 (it reuses the stored client) and also shows the client ID and secret fields, so a
   new client can be pasted there, and 切断.
 - A credential stored by an earlier version keeps refreshing with its own client: the stored client ID and secret are what
-  every refresh sends, whichever client the app has built in.
-- To move from your own client to the app's built-in one, press 切断 first (a connected row offers only that), then Google でログイン.
+  every refresh sends, whichever client the build carries.
+- To switch to another client, press 切断 first (a connected row offers only that), then connect with the new one.

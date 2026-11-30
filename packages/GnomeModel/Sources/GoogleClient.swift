@@ -1,8 +1,8 @@
 // The Google OAuth client this build signs in with, from the app bundle: Settings > 連携 > Google is one button when there
-// is one, and the paste-your-own-client fields when there is not (a fork or a dev build).
+// is one (a local build), and the paste-your-own-client fields when there is not (every published release).
 //
-// It is a "Desktop app" client of the project that ships Gnome. Google documents that an installed application's client
-// secret "is obviously not treated as a secret", so it travels in the bundle: `apps/macos/Config/App.xcconfig` defines
+// It is the owner's own "Desktop app" client, in a local build only: a published release carries none, so nobody else signs in
+// through the owner's Google Cloud project. `apps/macos/Config/App.xcconfig` defines
 // `GNOME_GOOGLE_CLIENT_ID` / `GNOME_GOOGLE_CLIENT_SECRET` (empty in the repository, filled from the gitignored
 // `GoogleClient.xcconfig`), and Info.plist copies them to `GnomeGoogleClientID` / `GnomeGoogleClientSecret`.
 //

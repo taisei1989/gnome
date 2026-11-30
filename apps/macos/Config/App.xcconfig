@@ -11,7 +11,8 @@ LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/../Frameworks
 
 // The Google OAuth client ("Desktop app") that Settings > 連携 > Google signs in with. Empty in the committed file: a build
 // without a client offers the paste-your-own-client fields instead. GoogleClient.xcconfig (gitignored) sets both values for a
-// build that ships one; the release workflow writes it from its repository secrets. Info.plist carries them as
+// local build only: a published release never carries a client, so nobody else signs in through the owner's Google Cloud
+// project. Info.plist carries them as
 // GnomeGoogleClientID / GnomeGoogleClientSecret (docs/GOOGLE.md).
 GNOME_GOOGLE_CLIENT_ID =
 GNOME_GOOGLE_CLIENT_SECRET =

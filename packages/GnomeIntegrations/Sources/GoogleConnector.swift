@@ -1,11 +1,11 @@
-// Native Google Docs / Sheets / Slides / Drive link titles and previews: an OAuth client (the one the app ships, or a Google
-// Cloud "Desktop app" client the user pastes in Settings > 連携) and the Drive API. Google has no dynamic client registration;
-// the app's own client travels in the bundle (Google documents that an installed app's client secret is not a secret), and
-// the pasted one mirrors the Slack connector's pasted credential, with the OAuth dance Notion's connector uses.
+// Native Google Docs / Sheets / Slides / Drive link titles and previews: the user's own Google Cloud "Desktop app" OAuth
+// client (pasted in Settings > 連携, or built into a local build) and the Drive API. Google has no dynamic client
+// registration, and a published release carries no client, so no one signs in through another person's project. The pasted
+// client mirrors the Slack connector's pasted credential, with the OAuth dance Notion's connector uses.
 //
 // MARK: Usage
 //
-//   // Settings > 連携 > Google: "Google でログイン" passes the app's client; the fallback pastes one. Both are the same call.
+//   // Settings > 連携 > Google: "Google でログイン" passes a local build's client; otherwise one is pasted. Both are the same call.
 //   let status = try await google.connect(clientID: id, clientSecret: secret) { url, scheme in
 //     try await webAuth.authenticate(using: url, callback: .customScheme(scheme), ...)
 //   }                                                        // .connected(account: "me@example.com")
