@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Inspect the exact objects about to be published. CI uses --check with event object IDs."""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+PUBLIC_ROOT = "bbd7b4306e1cb453dde62d629351ea650f9c9153"
+NOREPLY = re.compile(rb"(?:[^@\s<>]+@users\.noreply\.github\.com|noreply@github\.com)", re.I)
+TRAILER = re.compile(rb"^(?:Co-authored-by|Signed-off-by):[^\n]*<([^>\n]+)>[ \t]*$", re.I | re.M)
+PRIVATE_PATH = re.compile(
+    rb"(?:^|/)(?:\.env(?:\.[^/]*)?|\.netrc|\.npmrc|\.pypirc|credentials(?:\.json)?|"
+    rb"service[-_]?account[^/]*\.json|id_(?:rsa|dsa|ecdsa|ed25519)|[^/]+\.(?:pem|key|p12|pfx|mobileprovision))$"
+    rb"|(?:^|/)(?:\.gnome-dev|\.taskboard|\.ssh|\.aws)/|^(?:docs/spec/reference|conformance/reference)/",
+    re.I,
+)
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args])
+
+
+def reject(reason):
+    raise SystemExit("Push safety: " + reason)
+
+
+def check(objects):
+    if not objects:
+        return
+    if git("rev-parse", "--is-shallow-repository").strip() != b"false":
+        reject("full history is required. Fetch with git fetch --unshallow.")
+    common = Path(os.fsdecode(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip()))
+    scanner = common / "gnome-tools/gitleaks-8.30.1"
+    if not scanner.is_file():
+        reject("run make install-push-checks to install the verified scanner.")
+
+    tips = set()
+    messages = bytearray()
+    for oid in objects:
+        if not re.fullmatch("[0-9a-f]{40}", oid):
+            reject("expected a Git object ID.")
+        while git("cat-file", "-t", oid).strip() == b"tag":
+            tag = git("cat-file", "tag", oid)
+            headers, _, message = tag.partition(b"\n\n")
+            tagger = re.search(rb"^tagger [^\n]* <([^>\n]+)> [0-9]+ [+-][0-9]{4}$", headers, re.M)
+            if not tagger or not NOREPLY.fullmatch(tagger[1]):
+                reject("the annotated tag must use a GitHub noreply email.")
+            messages.extend(message + b"\n")
+            oid = headers.splitlines()[0].removeprefix(b"object ").decode("ascii")
+        if git("cat-file", "-t", oid).strip() != b"commit":
+            reject("only commits and tags pointing to commits can be published.")
+        tips.add(oid)
+
+    if set(git("rev-list", "--max-parents=0", *tips).decode().splitlines()) != {PUBLIC_ROOT}:
+        reject("history must descend exclusively from the audited public root.")
+    metadata = git("log", "-z", "--format=%ae%x00%ce%x00%B", *tips).split(b"\0")
+    for author, committer, message in zip(metadata[::3], metadata[1::3], metadata[2::3]):
+        if not all(NOREPLY.fullmatch(email) for email in (author, committer)):
+            reject("every author and committer must use a GitHub noreply email.")
+        messages.extend(message + b"\n")
+    if any(not NOREPLY.fullmatch(email) for email in TRAILER.findall(messages)):
+        reject("commit and tag attribution trailers must use GitHub noreply emails.")
+
+    history = ["--full-history", "--diff-merges=first-parent", "--root", "--no-renames", *sorted(tips)]
+    names = git("log", "--format=", "--name-only", "-z", *history)
+    if any(PRIVATE_PATH.search(name) for name in names.split(b"\0")):
+        reject("a credential, private data or archived implementation path occurs in the history.")
+    # Keep the scanner's policy independent of the branch being inspected. Never echo a finding.
+    with tempfile.TemporaryDirectory() as tmp:
+        config = Path(tmp) / "config.toml"
+        config.write_text("[extend]\nuseDefault = true\n")
+        ignore = Path(tmp) / "ignore"
+        ignore.touch()
+        flags = ["--config", str(config), "--gitleaks-ignore-path", str(ignore),
+                 "--ignore-gitleaks-allow", "--redact=100", "--no-banner"]
+        subprocess.run([scanner, "stdin", *flags], input=messages, check=True)
+        subprocess.run([scanner, "git", *flags, "--log-opts=" + " ".join(history), "."], check=True)
+
+
+if __name__ == "__main__":
+    os.environ["GIT_NO_REPLACE_OBJECTS"] = "1"
+    if sys.argv[1:2] == ["--check"]:
+        if len(sys.argv) < 3:
+            reject("provide at least one object ID.")
+        check(sys.argv[2:])
+    else:
+        if len(sys.argv) != 3:
+            reject("expected Git pre-push arguments.")
+        objects = set()
+        for line in sys.stdin:
+            local_ref, oid, remote_ref, _ = line.split()
+            if oid != "0" * 40:
+                if not remote_ref.startswith(("refs/heads/", "refs/tags/")):
+                    reject("only branch and tag refs can be published.")
+                objects.add(oid)
+        try:
+            check(objects)
+        except subprocess.CalledProcessError:
+            reject("history inspection failed. Resolve the finding or scanner error before pushing.")

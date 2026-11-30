@@ -59,3 +59,13 @@ Third-party components and their notices are listed in [ThirdPartyNotices.txt](p
 - [AGENTS.md](AGENTS.md): the rules for humans and agents (`CLAUDE.md` imports it)
 
 Created in [T3 Code](https://t3.codes).
+
+## Publishing changes safely
+
+Run `make install-push-checks` once per clone, or use `make bootstrap`. This installs a checksum-verified Gitleaks 8.30.1 and a copy of the Git hooks shared by the clone's worktrees. Run it again after the hook changes. macOS and Linux on Intel/AMD or ARM64 are supported. Configure Git's `user.email` to the noreply address shown in your GitHub email settings, including for automated authors, committers, co-authors and annotated taggers.
+
+The pre-push hook scans the history reachable from **each outgoing ref**, including previous commits and merge changes. It rejects unrelated roots, private board and credential paths, non-noreply identities and detected secrets in patches or messages. Findings are redacted. Removing a secret in a later commit leaves it in history. If a credential has been disclosed, revoke it and remove it from the affected commits before publishing.
+
+The `push-safety` job runs on branch pushes, tag pushes and pull requests. GitHub requires its success to update `main`. GitHub push protection also blocks supported token patterns on receipt. The custom CI checks run **after** a ref is uploaded. A fresh clone without hooks, a GitHub API write, or a client that skips hooks can therefore expose data on a topic branch before CI reports it. Run the hook before the first push from a new clone.
+
+Release tags matching `v*` are created by the repository administrator and cannot be updated or deleted. The human release command sends its candidate commit through CI before updating main. The publish job requires the owner's approval in the tag-only `release` environment. Published releases are immutable.

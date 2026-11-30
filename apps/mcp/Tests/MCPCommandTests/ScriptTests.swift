@@ -88,10 +88,10 @@ private final class ReleaseRepo {
   }
 
   /// Runs the script in the sandbox. The checks default to `true` (the real ones build the whole package).
-  func release(_ arguments: [String], checks: String = "true", branch: String = "main") -> Ran {
-    run(
-      "/bin/sh", ["scripts/release.sh"] + arguments, in: work,
-      environment: ["GNOME_RELEASE_CHECK": checks, "RELEASE_BRANCH": branch])
+  func release(_ arguments: [String], checks: String = "true", branch: String = "main", path: String? = nil) -> Ran {
+    var environment = ["GNOME_RELEASE_CHECK": checks, "RELEASE_BRANCH": branch]
+    if let path { environment["PATH"] = path }
+    return run("/bin/sh", ["scripts/release.sh"] + arguments, in: work, environment: environment)
   }
 
   var remoteTags: String { git(["ls-remote", "--tags", "origin"]).out }
@@ -123,6 +123,32 @@ struct ReleaseScriptTests {
     #expect(repo.remoteHead() == repo.localHead(), "the branch was pushed with the tag")
     #expect(ran.out.contains("pushed"))
     #expect(repo.git(["status", "--porcelain"]).out.isEmpty)
+  }
+
+  @Test(arguments: [0, 1]) func githubCandidateMustPassBeforePublishing(_ outcome: Int) throws {
+    let repo = ReleaseRepo()
+    let before = repo.localHead()
+    let remote = "https://github.com/example/release-test.git"
+    repo.git(["config", "url." + repo.origin + ".insteadOf", remote])
+    repo.git(["remote", "set-url", "origin", remote])
+    let gh = repo.root + "/gh"
+    let script = """
+      #!/bin/sh
+      case "$1 $2" in
+        'run list') echo 42 ;;
+        'run watch') test "$3" = 42 || exit 2; exit \(outcome) ;;
+        *) exit 2 ;;
+      esac
+      """
+    try script.write(toFile: gh, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: gh)
+    let ran = repo.release(["--yes", "1.2.3"], path: repo.root + ":/usr/bin:/bin")
+    #expect(ran.status == Int32(outcome), "\(ran.text)")
+    #expect(
+      repo.git(["--git-dir", repo.origin, "rev-parse", "refs/heads/release-check/v1.2.3"]).out
+        == repo.git(["rev-parse", "HEAD"]).out)
+    #expect(repo.remoteHead() == (outcome == 0 ? repo.localHead() : before))
+    #expect(repo.remoteTags.contains("refs/tags/v1.2.3") == (outcome == 0))
   }
 
   @Test func aLeadingVIsAccepted() {
