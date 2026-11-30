@@ -519,7 +519,8 @@ nonisolated public struct L10n: Hashable, Sendable {
     case .fileSystem(let detail):
       cannotAccessFiles(detail.string)
     case .argumentRequired, .argumentNotString, .argumentNotStringOrNull, .argumentNotBoolean, .argumentNotStringArray,
-      .invalidStatus, .sourceTooLong, .noticeNotString, .noticeEmpty, .noticeTooLong:
+      .invalidStatus, .sourceTooLong, .noticeNotString, .noticeEmpty, .noticeTooLong, .contextKeyInvalid,
+      .contextValueTooLong, .contextFull, .contextTooLarge, .contextCorrupt:
       error.message.string
     }
   }

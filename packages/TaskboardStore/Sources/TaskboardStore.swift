@@ -2,12 +2,13 @@
 // Shared by the MCP server process and the app process; interoperates with any foreign writer that
 // follows the reference protocol (the old artifact app, the old Node server, other agents).
 //
-// Public surface: one actor, ten members. Hidden behind it: path derivation, the mkdir lock
+// Public surface: one actor, twelve members. Hidden behind it: path derivation, the mkdir lock
 // (50ms+jitter retry, 3s timeout, 10s stale), in-process FIFO serialization, read-apply-atomic
 // tmp+rename write, ENOENT/EISDIR semantics with Node-formatted error text, the notify handshake
 // (both halves), favicon cache format, and change detection.
 // NOT exposed (and not importable as a separate module): locks, raw file writes, codecs.
-// There is deliberately no `write(Board)`: the only way to change board.json is `apply`.
+// There is deliberately no `write(Board)`: the only way to change board.json is `apply`, and the only way to change
+// context.json is `applyContext`.
 //
 // MARK: Usage
 //
@@ -21,6 +22,9 @@
 //   switch try await store.postNotice(text, waitUpTo: env.notifyWait) { case .delivered: ...; case .queued: ... }
 //   // App: one stream drives the whole UI sync (watcher + 1.5s floor + own writes)
 //   for await event in store.events() { model.receive(event) }
+//   // MCP list_tasks / app: the owner's context, read fresh on every call; set_context / app import change it
+//   let file = try await store.context()
+//   let context = try await store.applyContext(.set(key: "status", value: "shipping", by: .agent(name: "claude-code")))
 //   // App: show pending agent notices, then mark them delivered under the lock
 //   try await store.deliverPendingNotices { body in await presenter.show(body) }
 
@@ -35,7 +39,8 @@ public import TaskboardCore
 /// board = $TASKBOARD_FILE (non-empty) else $HOME/<dot>taskboard/board.json; dir = dirname(board);
 /// board.lock = path.join(dir, "board.lock") (normalized); notifications.* / config.json /
 /// favicons.json = "\(dir)/<name>" (string concatenation: matters only for odd TASKBOARD_FILE values,
-/// but the lock path appears verbatim in the "Board is locked" error).
+/// but the lock path appears verbatim in the "Board is locked" error). context.json and context.lock are Gnome's own
+/// (not in the reference), named like their siblings.
 public struct StoreLocation: Sendable, Hashable {
   public let boardFile: String
   public let directory: String
@@ -44,6 +49,8 @@ public struct StoreLocation: Sendable, Hashable {
   public let notificationsLock: String
   public let configFile: String
   public let faviconsFile: String
+  public let contextFile: String
+  public let contextLock: String
 
   /// The files that sit next to `boardFile` (`TASKBOARD_FILE` verbatim, any path).
   public init(boardFile: String) {
@@ -54,6 +61,8 @@ public struct StoreLocation: Sendable, Hashable {
     notificationsLock = directory + "/notifications.lock"
     configFile = directory + "/config.json"
     faviconsFile = directory + "/favicons.json"
+    contextFile = directory + "/context.json"
+    contextLock = directory + "/context.lock"
   }
 
   /// HOME env first (Node's os.homedir()), then getpwuid.
@@ -171,6 +180,7 @@ public actor TaskboardStore {
   /// without it two `apply` calls in one process would both poll the mkdir lock.
   private let boardGate = SerialGate()
   private let noticeGate = SerialGate()
+  private let contextGate = SerialGate()
   /// One entry per live `events()` stream: its own baseline, so every subscriber sees every change exactly once.
   private var subscribers: [UUID: Subscriber] = [:]
   private var endedBeforeStart: Set<UUID> = []
@@ -240,6 +250,32 @@ public actor TaskboardStore {
   public func setMCPEnabled(_ enabled: Bool) throws(TaskboardError) {
     try makeDirectories(location.directory)
     try atomicWrite(location.configFile, BoardConfig(mcpEnabled: enabled).encodedForDisk(), random: random)
+  }
+
+  /// context.json, read on every call (no cache) and without the lock: writers replace the file atomically, so a read
+  /// sees the old or the new context, never a torn one. A missing file is `.missing`; a file that is not a valid context is
+  /// `.corrupt` (never repaired, never thrown: the caller decides what to show). OS errors surface as `.fileSystem`.
+  public func context() throws(TaskboardError) -> ContextFile {
+    ContextFile.decode(try readText(location.contextFile))
+  }
+
+  /// THE way to change context.json (`ContextChange` is closed, like `BoardCommand`). The app and `gnome-mcp` both
+  /// write it, so: in-process FIFO, `mkdir -p`, context.lock, a FRESH read, the pure change, atomic tmp+rename, and
+  /// the new context is returned. A corrupt file throws `.contextCorrupt` and is left untouched; a change that breaks a
+  /// limit throws and writes nothing. A change that alters nothing still rewrites the file, like `apply`.
+  /// context.lock is its own mkdir lock (same algorithm and constants as board.lock) so a context write never waits
+  /// for a long board write, and a stuck board lock never blocks the context.
+  @discardableResult
+  public func applyContext(_ change: ContextChange) async throws(TaskboardError) -> UserContext {
+    await contextGate.acquire()
+    defer { contextGate.release() }
+    try makeDirectories(location.directory)
+    let lock = DirLock(path: location.contextLock)
+    try await lock.acquire(timing: timing, random: random, timer: timer)
+    defer { lock.release() }
+    let next = try ContextFile.decode(try readText(location.contextFile)).applying(change, now: isoNow().raw)
+    try atomicWrite(location.contextFile, next.encodedForDisk(), random: random)
+    return next
   }
 
   /// MCP half of the handshake: validate, append under notifications.lock (keep last 50), then

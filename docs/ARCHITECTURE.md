@@ -82,6 +82,9 @@ the store or the core: `GnomeUI` imports only `GnomeModel` and `GnomeDesign`.
 - **The app never assigns the board.** It sends commands and renders what `events()` delivers.
 - **Notices.** `notify` appends to `notifications.json` and polls (200 ms, up to 4 s); the app presents and marks
   delivered. `config.json` (MCP on/off) is written by the app and read by the server on every call.
+- **User context.** `context.json` (facts about the owner, one value per key) has two writers, so it changes only through
+  `TaskboardStore.applyContext(ContextChange)`: `context.lock` -> fresh read -> `UserContext.applying` (pure, limits checked
+  on the result) -> atomic write. A file that is not a valid context is reported as `.corrupt` and never overwritten.
 - **Time.** `now` and the time zone are injected (`TimestampClock`, `JSTimeZone`): the zone is a conformance input
   (due, overdue, timeline order of zone-less dates). Waiting (lock retries, lock timeout and staleness, notify
   polling) goes through an injected `StoreTimer`, real in production, manual in unit tests.
