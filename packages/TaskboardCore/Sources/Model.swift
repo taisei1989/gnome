@@ -240,7 +240,13 @@ public struct HTTPURL: Hashable, Sendable {
 
   /// `normalizeUrl(raw)`: `new URL(raw.trim())`, protocol http:/https: only, then href.
   public init?(normalizing raw: JSString) {
-    guard let url = JSURL(raw.trim()), url.scheme == "http:" || url.scheme == "https:" else { return nil }
+    let trimmed = raw.trim()
+    if let same = JSURL.alreadyNormalizedHTTP(trimmed) {  // a link read back in href form: no WHATWG parse
+      href = same.href
+      hostname = same.hostname
+      return
+    }
+    guard let url = JSURL(trimmed), url.scheme == "http:" || url.scheme == "https:" else { return nil }
     href = url.href
     hostname = url.hostname.toLowerCase()
   }
