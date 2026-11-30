@@ -94,24 +94,32 @@ public enum JSDate {
   /// rolls over in `MakeDay`, as in `parseGeneral`: the arithmetic below is the same). Anything else is `nil`
   /// here and goes to `parseGeneral`; `DateTests` pins both paths to each other on shape-near inputs.
   static func parseCanonicalISO(_ u: [UInt16]) -> Double? {
-    guard u.count == 24, u[4] == 0x2D, u[7] == 0x2D, u[10] == 0x54, u[13] == 0x3A, u[16] == 0x3A, u[19] == 0x2E,
-      u[23] == 0x5A
-    else { return nil }
-    func digits(_ from: Int, _ count: Int) -> Int? {
-      var value = 0
-      for index in from..<from + count {
-        guard JSRegexClass.isDigit(u[index]) else { return nil }
-        value = value * 10 + Int(u[index] - 0x30)
+    guard u.count == 24 else { return nil }
+    return u.withUnsafeBufferPointer { text -> Double? in
+      guard text[4] == 0x2D, text[7] == 0x2D, text[10] == 0x54, text[13] == 0x3A, text[16] == 0x3A, text[19] == 0x2E,
+        text[23] == 0x5A
+      else { return nil }
+      // A unit minus U+0030 wraps to a large value unless it is a digit; the flag collects every non-digit.
+      var notADigit = false
+      func digit(_ index: Int) -> Int {
+        let value = text[index] &- 0x30
+        notADigit = notADigit || value > 9
+        return Int(value)
       }
-      return value
+      func pair(_ index: Int) -> Int { digit(index) * 10 + digit(index + 1) }
+      let year = pair(0) * 100 + pair(2)
+      let month = pair(5)
+      let day = pair(8)
+      let hour = pair(11)
+      let minute = pair(14)
+      let second = pair(17)
+      let millisecond = pair(20) * 10 + digit(22)
+      guard !notADigit, month >= 1, month <= 12, day >= 1, day <= 31, hour <= 23, minute <= 59, second <= 59
+      else { return nil }
+      let days = Double(daysFromCivil(year: year, month: month - 1, day: day))
+      let time = Double(hour) * 3_600_000 + Double(minute) * 60_000 + Double(second) * 1000 + Double(millisecond)
+      return timeClip(days * msPerDay + time)
     }
-    guard let year = digits(0, 4), let month = digits(5, 2), let day = digits(8, 2), let hour = digits(11, 2),
-      let minute = digits(14, 2), let second = digits(17, 2), let millisecond = digits(20, 3),
-      (1...12).contains(month), (1...31).contains(day), hour <= 23, minute <= 59, second <= 59
-    else { return nil }
-    let days = Double(daysFromCivil(year: year, month: month - 1, day: day))
-    let time = Double(hour) * 3_600_000 + Double(minute) * 60_000 + Double(second) * 1000 + Double(millisecond)
-    return timeClip(days * msPerDay + time)
   }
 
   /// The full `Date.parse`: V8's ES5 parser plus the legacy fallback, any zone.
