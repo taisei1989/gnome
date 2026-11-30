@@ -14,6 +14,47 @@
 public import JSCompat
 internal import OrderedCollections
 
+/// The property names and tags the decoder reads, converted once. A string literal used as a `JSString` is a fresh
+/// heap array on every use, which a board with thousands of timeline items pays for tens of thousands of times.
+enum WireKey {
+  static let tasks: JSString = "tasks"
+  static let nextNumber: JSString = "nextNumber"
+  static let id: JSString = "id"
+  static let title: JSString = "title"
+  static let description: JSString = "description"
+  static let status: JSString = "status"
+  static let tags: JSString = "tags"
+  static let links: JSString = "links"
+  static let timeline: JSString = "timeline"
+  static let runs: JSString = "runs"
+  static let due: JSString = "due"
+  static let source: JSString = "source"
+  static let parent: JSString = "parent"
+  static let createdAt: JSString = "createdAt"
+  static let updatedAt: JSString = "updatedAt"
+  static let url: JSString = "url"
+  static let state: JSString = "state"
+  static let error: JSString = "error"
+  static let kind: JSString = "kind"
+  static let at: JSString = "at"
+  static let report: JSString = "report"
+  static let body: JSString = "body"
+  static let threadId: JSString = "threadId"
+  static let projectId: JSString = "projectId"
+  static let providerId: JSString = "providerId"
+  static let modelId: JSString = "modelId"
+  static let options: JSString = "options"
+  static let startedAt: JSString = "startedAt"
+
+  static let ok: JSString = "ok"
+  static let pending: JSString = "pending"
+  static let run: JSString = "run"
+  static let completed: JSString = "completed"
+  static let reopened: JSString = "reopened"
+  static let comment: JSString = "comment"
+  static let t3codeScheme: JSString = "t3code://"
+}
+
 extension Board {
   /// `parseBoard(text)`: never throws. Bad JSON / non-object / `tasks` not an array -> `.empty`.
   /// Each entry goes through the task parser (invalid ones are dropped, duplicate ids: first wins):
@@ -35,7 +76,7 @@ extension Board {
   /// whose own timestamp equals an early tick of the frozen clock.
   public static func decode(_ text: JSString, now: () -> Timestamp, zone: any JSTimeZone) -> Board {
     guard let parsed = try? JSON.parse(text), case .object(let root) = parsed,
-      case .array(let rawTasks)? = root["tasks"]
+      case .array(let rawTasks)? = root[WireKey.tasks]
     else { return .empty }
     var tasks: [BoardTask] = []
     var seen = Set<JSString>()
@@ -47,7 +88,7 @@ extension Board {
     }
     let floor = tasks.reduce(1.0) { Swift.max($0, $1.id.number + 1) }
     var declared = 1.0
-    if case .number(let n)? = root["nextNumber"], JSNumber.isInteger(n), n >= 1 { declared = n }
+    if case .number(let n)? = root[WireKey.nextNumber], JSNumber.isInteger(n), n >= 1 { declared = n }
     return Board(nextNumber: Swift.max(declared, floor), tasks: resolveParents(tasks))
   }
 
@@ -123,27 +164,28 @@ extension BoardTask {
   /// `parseTask(raw)`: nil when the entry is not an object, its id does not match `^TB-\d+$` or its title is blank.
   /// `now` is called exactly once for a valid entry (the reference's `const now = nowIso()`).
   init?(parsing raw: JSONValue, now: () -> Timestamp, zone: any JSTimeZone) {
-    guard case .object = raw, let id = raw["id"]?.stringValue.flatMap({ TaskID(validating: $0) }),
-      let title = raw["title"]?.stringValue.flatMap({ Title(trimming: $0) })
+    guard case .object = raw, let id = raw[WireKey.id]?.stringValue.flatMap({ TaskID(validating: $0) }),
+      let title = raw[WireKey.title]?.stringValue.flatMap({ Title(trimming: $0) })
     else { return nil }
     func validDate(_ value: JSONValue?) -> Timestamp? {
       value?.stringValue.flatMap { Timestamp(validating: $0, in: zone) }
     }
     let fallback = now()
-    let createdAt = validDate(raw["createdAt"]) ?? fallback
+    let createdAt = validDate(raw[WireKey.createdAt]) ?? fallback
     var links: [Link] = []
-    for rawLink in raw["links"]?.arrayValue ?? [] {
+    for rawLink in raw[WireKey.links]?.arrayValue ?? [] {
       if let link = Link(parsing: rawLink), !links.contains(where: { $0.url == link.url }) { links.append(link) }
     }
     self.init(
-      id: id, title: title, description: raw["description"]?.stringValue ?? "",
-      status: raw["status"]?.stringValue.flatMap { Status(id: $0) } ?? .todo,
-      tags: TagList(normalizing: (raw["tags"]?.arrayValue ?? []).compactMap(\.stringValue)),
-      links: LinkList(links), timeline: Timeline(parsing: raw["timeline"], legacyRuns: raw["runs"], in: zone),
-      due: raw["due"]?.stringValue.flatMap { DueDate(canonicalizing: $0) },
-      source: TaskSource(stored: raw["source"]),
-      parent: raw["parent"]?.stringValue.flatMap { TaskID(validating: $0) }, createdAt: createdAt,
-      updatedAt: validDate(raw["updatedAt"]) ?? createdAt)
+      id: id, title: title, description: raw[WireKey.description]?.stringValue ?? "",
+      status: raw[WireKey.status]?.stringValue.flatMap { Status(id: $0) } ?? .todo,
+      tags: TagList(normalizing: (raw[WireKey.tags]?.arrayValue ?? []).compactMap(\.stringValue)),
+      links: LinkList(links),
+      timeline: Timeline(parsing: raw[WireKey.timeline], legacyRuns: raw[WireKey.runs], in: zone),
+      due: raw[WireKey.due]?.stringValue.flatMap { DueDate(canonicalizing: $0) },
+      source: TaskSource(stored: raw[WireKey.source]),
+      parent: raw[WireKey.parent]?.stringValue.flatMap { TaskID(validating: $0) }, createdAt: createdAt,
+      updatedAt: validDate(raw[WireKey.updatedAt]) ?? createdAt)
   }
 
   /// `jsonValue`, streamed: the same members in the same order.
@@ -207,14 +249,14 @@ extension Link {
   /// `parseLink(raw)`: an object with a usable `url`; `kind` is recomputed, `state` falls back to pending, `error`
   /// is kept only for state "error" and a string.
   init?(parsing raw: JSONValue) {
-    guard case .object = raw, let url = raw["url"]?.stringValue.flatMap({ HTTPURL(normalizing: $0) }) else {
+    guard case .object = raw, let url = raw[WireKey.url]?.stringValue.flatMap({ HTTPURL(normalizing: $0) }) else {
       return nil
     }
-    let title = raw["title"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+    let title = raw[WireKey.title]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
     let state: LinkState
-    switch raw["state"]?.stringValue {
+    switch raw[WireKey.state]?.stringValue {
     case "ok": state = .ok
-    case "error": state = .error(code: raw["error"]?.stringValue)
+    case "error": state = .error(code: raw[WireKey.error]?.stringValue)
     default: state = .pending
     }
     self.init(url: url, title: title, state: state)
@@ -231,10 +273,10 @@ extension Link {
     writer.string(kind.id)
     writer.key("state")
     switch state {
-    case .pending: writer.string("pending")
-    case .ok: writer.string("ok")
+    case .pending: writer.string(WireKey.pending)
+    case .ok: writer.string(WireKey.ok)
     case .error(let code):
-      writer.string("error")
+      writer.string(WireKey.error)
       if let code {
         writer.key("error")
         writer.string(code)
@@ -267,7 +309,7 @@ extension TimelineItem {
     switch self {
     case .run(let run):
       writer.key("kind")
-      writer.string("run")
+      writer.string(WireKey.run)
       writer.key("at")
       writer.string(run.at.raw)
       writer.key("threadId")
@@ -284,19 +326,19 @@ extension TimelineItem {
       writer.string(run.url)
     case .completed(let at, let report):
       writer.key("kind")
-      writer.string("completed")
+      writer.string(WireKey.completed)
       writer.key("at")
       writer.string(at.raw)
       writer.key("report")
       writer.string(report)
     case .reopened(let at):
       writer.key("kind")
-      writer.string("reopened")
+      writer.string(WireKey.reopened)
       writer.key("at")
       writer.string(at.raw)
     case .comment(let at, let body):
       writer.key("kind")
-      writer.string("comment")
+      writer.string(WireKey.comment)
       writer.key("at")
       writer.string(at.raw)
       writer.key("body")

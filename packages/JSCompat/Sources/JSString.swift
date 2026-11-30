@@ -35,7 +35,18 @@ public struct JSString: Hashable, Comparable, Sendable, ExpressibleByStringLiter
   public private(set) var units: [UInt16]
 
   /// A string literal / USVString-free conversion: the UTF-16 code units of `string` (ECMAScript String value).
-  public init(_ string: String) { units = Array(string.utf16) }
+  public init(_ string: String) {
+    // ASCII (every literal in the code base) widens straight from the UTF-8 bytes; walking `utf16` is several times
+    // slower and this runs on every string literal used as a `JSString`.
+    let widened = string.utf8.withContiguousStorageIfAvailable { bytes -> [UInt16]? in
+      guard bytes.allSatisfy({ $0 < 0x80 }) else { return nil }
+      return [UInt16](unsafeUninitializedCapacity: bytes.count) { buffer, count in
+        for index in 0..<bytes.count { buffer[index] = UInt16(bytes[index]) }
+        count = bytes.count
+      }
+    }
+    units = widened.flatMap { $0 } ?? Array(string.utf16)
+  }
   /// The String value with exactly these code units (any `UInt16` sequence is a valid JS string).
   public init(units: some Sequence<UInt16>) { self.units = Array(units) }
   /// Takes the array as is: no copy, unlike the generic overload, which a builder of a large text would pay for.
@@ -188,6 +199,7 @@ public struct JSString: Hashable, Comparable, Sendable, ExpressibleByStringLiter
   /// surrogates are code points of their own and pass through unchanged.
   public func toLowerCase() -> JSString {
     if units.allSatisfy({ $0 < 0x80 }) {
+      guard units.contains(where: { $0 >= 0x41 && $0 <= 0x5A }) else { return self }
       return JSString(units: units.map { $0 >= 0x41 && $0 <= 0x5A ? $0 | 0x20 : $0 })
     }
     var out: [UInt16] = []

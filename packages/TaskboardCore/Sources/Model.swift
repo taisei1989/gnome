@@ -30,12 +30,18 @@ public enum Status: CaseIterable, Sendable, Hashable {
 
   public var id: JSString {
     switch self {
-    case .backlog: "backlog"
-    case .todo: "todo"
-    case .inProgress: "in_progress"
-    case .done: "done"
+    case .backlog: Status.backlogID
+    case .todo: Status.todoID
+    case .inProgress: Status.inProgressID
+    case .done: Status.doneID
     }
   }
+
+  // Built once: `id` is read for every task on every encode and decode, and a literal is a new array per read.
+  private static let backlogID: JSString = "backlog"
+  private static let todoID: JSString = "todo"
+  private static let inProgressID: JSString = "in_progress"
+  private static let doneID: JSString = "done"
 
   public var label: JSString {
     switch self {
@@ -261,12 +267,17 @@ public enum LinkKind: Sendable, Hashable, CaseIterable {
 
   public var id: JSString {
     switch self {
-    case .github: "github"
-    case .notion: "notion"
-    case .slack: "slack"
-    case .web: "web"
+    case .github: LinkKind.githubID
+    case .notion: LinkKind.notionID
+    case .slack: LinkKind.slackID
+    case .web: LinkKind.webID
     }
   }
+
+  private static let githubID: JSString = "github"
+  private static let notionID: JSString = "notion"
+  private static let slackID: JSString = "slack"
+  private static let webID: JSString = "web"
 }
 
 /// `state` + optional `error` as ONE value: "error is present only when state == error" is a type
@@ -365,17 +376,21 @@ public struct Run: Hashable, Sendable {
   /// `at` (not `startedAt`) is the v0.2.0 field; the legacy `startedAt` is mapped by the timeline.
   public init?(parsing raw: JSONValue, in zone: any JSTimeZone) {
     guard case .object = raw else { return nil }
-    guard let threadId = NonEmpty(raw["threadId"]), let projectId = NonEmpty(raw["projectId"]),
-      let providerId = NonEmpty(raw["providerId"]), let modelId = NonEmpty(raw["modelId"]),
-      let atText = raw["at"]?.stringValue, let at = Timestamp(validating: atText, in: zone)
+    guard let threadId = NonEmpty(raw[WireKey.threadId]), let projectId = NonEmpty(raw[WireKey.projectId]),
+      let providerId = NonEmpty(raw[WireKey.providerId]), let modelId = NonEmpty(raw[WireKey.modelId]),
+      let atText = raw[WireKey.at]?.stringValue, let at = Timestamp(validating: atText, in: zone)
     else { return nil }
     self.at = at
     self.threadId = threadId
     self.projectId = projectId
     self.providerId = providerId
     self.modelId = modelId
-    options = RunOptions(filtering: raw["options"])
-    if let url = raw["url"]?.stringValue, url.startsWith("t3code://") { self.url = url } else { self.url = "" }
+    options = RunOptions(filtering: raw[WireKey.options])
+    if let url = raw[WireKey.url]?.stringValue, url.startsWith(WireKey.t3codeScheme) {
+      self.url = url
+    } else {
+      self.url = ""
+    }
   }
 }
 
@@ -428,27 +443,28 @@ public struct Timeline: Hashable, Sendable, RandomAccessCollection {
     for legacy in legacyRuns?.arrayValue ?? [] {
       // `legacyRunItems`: `{...r, kind: 'run', at: r.startedAt}` for an object; anything else becomes null.
       guard case .object(var run) = legacy else { continue }
-      run["kind"] = .string("run")
-      run["at"] = run["startedAt"]
+      run[WireKey.kind] = .string("run")
+      run[WireKey.at] = run[WireKey.startedAt]
       candidates.append(.object(run))
     }
     var parsed: [TimelineItem] = []
     var runThreads = Set<JSString>()
     for candidate in candidates {
-      guard case .object = candidate, let kind = candidate["kind"]?.stringValue else { continue }
+      guard case .object = candidate, let kind = candidate[WireKey.kind]?.stringValue else { continue }
       let item: TimelineItem?
       switch kind {
-      case "run":
+      case WireKey.run:
         item = Run(parsing: candidate, in: zone).map { .run($0) }
-      case "completed":
-        item = Timeline.timestamp(candidate["at"], in: zone).map {
-          .completed(at: $0, report: candidate["report"]?.stringValue?.trim() ?? "")
+      case WireKey.completed:
+        item = Timeline.timestamp(candidate[WireKey.at], in: zone).map {
+          .completed(at: $0, report: candidate[WireKey.report]?.stringValue?.trim() ?? "")
         }
-      case "reopened":
-        item = Timeline.timestamp(candidate["at"], in: zone).map { .reopened(at: $0) }
-      case "comment":
-        let body = candidate["body"]?.stringValue?.trim() ?? ""
-        item = body.isEmpty ? nil : Timeline.timestamp(candidate["at"], in: zone).map { .comment(at: $0, body: body) }
+      case WireKey.reopened:
+        item = Timeline.timestamp(candidate[WireKey.at], in: zone).map { .reopened(at: $0) }
+      case WireKey.comment:
+        let body = candidate[WireKey.body]?.stringValue?.trim() ?? ""
+        item =
+          body.isEmpty ? nil : Timeline.timestamp(candidate[WireKey.at], in: zone).map { .comment(at: $0, body: body) }
       default:
         item = nil
       }
