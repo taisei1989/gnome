@@ -142,6 +142,9 @@ nonisolated public enum L10n {
   public static let slackToken = "User OAuth Token"  // NEW
   public static let saveToken = "保存"  // NEW
   public static let createSlackApp = "Slack アプリを作成"  // NEW
+  public static let googleClientID = "クライアント ID"  // NEW
+  public static let googleClientSecret = "クライアントシークレット"  // NEW
+  public static let createGoogleClient = "Google Cloud で OAuth クライアントを作成"  // NEW
 
   // Settings > MCP: the names of the copy boxes (product names, not translated) and the helper install failure, which the
   // reference worded `${label}の書き出しに失敗しました: ${msg}` with the label `MCPサーバー`.
@@ -223,6 +226,8 @@ nonisolated public enum L10n {
     case .notionNotConnected: "Notion が未接続です。設定の連携で接続してください。"  // NEW
     case .slackNotConnected: "Slack が未接続です。設定の連携でトークンを保存してください。"  // NEW
     case .slackNotFound: "Slackで見つかりません。チャンネルに参加しているか確認してください。"  // NEW
+    case .googleNotConnected: "Google が未接続です。設定の連携で接続してください。"  // NEW
+    case .googleNotFound: "Googleで見つかりません。アクセス権があるか確認してください。"  // NEW
     }
   }
 }

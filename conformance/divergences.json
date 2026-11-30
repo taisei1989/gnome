@@ -132,6 +132,12 @@
       "scenario": "",
       "summary": "App only: web link titles honour the page's declared charset (Content-Type / meta charset); the reference decoded every page as UTF-8.",
       "pinnedBy": "GnomeIntegrationsTests web-title tests"
+    },
+    {
+      "id": "D15",
+      "scenario": "",
+      "summary": "App only: Google Docs/Drive link titles resolve through the Drive API when the user connects Google; once connected the Drive API is used first, even for public files, and the title is the Drive file name, without the ' - Google ドキュメント' suffix the web page gives (no connection, or a 403/404, falls back to the public page). link kind stays web.",
+      "pinnedBy": "GnomeIntegrationsTests GoogleFlowTests, GoogleDriveURLTests, LinkEnricherTests"
     }
   ]
 }

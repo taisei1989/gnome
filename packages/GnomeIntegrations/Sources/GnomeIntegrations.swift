@@ -36,6 +36,8 @@ public enum LinkErrorCode: String, Sendable, CaseIterable {
   case notionNotConnected = "notion_not_connected"
   case slackNotConnected = "slack_not_connected"
   case slackNotFound = "slack_not_found"
+  case googleNotConnected = "google_not_connected"
+  case googleNotFound = "google_not_found"
   // Reference-only codes (claude.ai connectors) are still DISPLAYED if present in old data:
   case noChildprocess = "no_childprocess"
   case noMCP = "no_mcp"
@@ -56,4 +58,25 @@ public protocol NotionTitleResolver: Sendable {
 /// "Slackメッセージ") are the behaviour to keep.
 public protocol SlackTitleResolver: Sendable {
   func title(for url: HTTPURL) async throws -> JSString
+}
+
+/// Native Google Docs / Sheets / Slides / Drive link-title resolution. Implemented by `GoogleConnector` (the user's own
+/// OAuth client, the Drive API `files.get` name); a fake in tests.
+public protocol GoogleTitleResolver: Sendable {
+  func title(for url: HTTPURL) async throws -> JSString
+}
+
+/// Which resolver a link goes to. `LinkKind` is persisted in `board.json` and frozen (R4), so a Google link stays
+/// `kind: web` on disk; the routing is derived here, from the url, and only inside the enricher.
+public enum LinkSource: Sendable, Hashable {
+  case github, notion, slack, google, web
+
+  public init(_ link: Link) {
+    switch link.kind {
+    case .github: self = .github
+    case .notion: self = .notion
+    case .slack: self = .slack
+    case .web: self = GoogleDriveURL.file(in: link.url) == nil ? .web : .google
+    }
+  }
 }

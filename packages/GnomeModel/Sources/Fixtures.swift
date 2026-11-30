@@ -33,6 +33,7 @@ nonisolated public struct PreviewBoard: Sendable {
   public var github: IntegrationsModel.Row
   public var notion: IntegrationsModel.Row
   public var slack: IntegrationsModel.Row
+  public var google: IntegrationsModel.Row
   public var notifications: NotificationAuthorization = .prompt
   /// The update flow the fixture window shows (Settings > 一般 > アップデート, the sidebar row).
   public var update: UpdateState = .upToDate(ProductVersion.text)
@@ -318,6 +319,8 @@ nonisolated extension PreviewBoard {
       notion: IntegrationsModel.Row(
         service: .notion, name: "Notion", status: L10n.notConnected, tone: .neutral, action: .connect),
       slack: IntegrationsModel.Row(
-        service: .slack, name: "Slack", status: L10n.notConnected, tone: .neutral, action: .enterToken))
+        service: .slack, name: "Slack", status: L10n.notConnected, tone: .neutral, action: .enterToken),
+      google: IntegrationsModel.Row(
+        service: .google, name: "Google", status: L10n.notConnected, tone: .neutral, action: .enterClient))
   }
 }

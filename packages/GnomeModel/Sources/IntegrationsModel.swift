@@ -21,7 +21,7 @@ public typealias BrowserAuthorizer = @MainActor @Sendable (_ url: URL, _ callbac
 
 @MainActor @Observable
 public final class IntegrationsModel {
-  public enum Service: Sendable, Hashable, CaseIterable { case github, notion, slack }
+  public enum Service: Sendable, Hashable, CaseIterable { case github, notion, slack, google }
 
   /// One row of the 連携 list: name, tone dot + status label, optional action, optional detail line.
   public struct Row: Equatable, Sendable {
@@ -37,12 +37,14 @@ public final class IntegrationsModel {
       case reconnect
       /// Slack: SecureField + 保存 + "Slack アプリを作成".
       case enterToken
-      /// Notion/Slack connected.
+      /// Google: client id + client secret fields + 接続 + "Google Cloud で OAuth クライアントを作成".
+      case enterClient
+      /// Notion/Slack/Google connected.
       case disconnect
     }
 
     public let service: Service
-    /// GitHub / Notion / Slack
+    /// GitHub / Notion / Slack / Google
     public let name: String
     /// 確認中… / 接続済み (acct) / 未接続 / 再接続が必要です / ...
     public let status: String
@@ -65,6 +67,14 @@ public final class IntegrationsModel {
       self.isBusy = isBusy
     }
 
+    /// Google shows the client ID / secret fields to connect (未接続) and also when the stored client is dead (再接続が必要
+    /// です): a new client can be pasted there, while the row's own 接続 reuses the stored one.
+    public var offersGoogleClientFields: Bool { service == .google && (action == .enterClient || action == .reconnect) }
+
+    /// 切断 is the row's action when connected; a Google row that needs reconnecting offers it too, as the way out of a
+    /// client that no longer works.
+    public var offersGoogleDisconnect: Bool { service == .google && action == .reconnect }
+
     /// The same row with a connect in flight (or not) and a detail line (the last failure's message, or none).
     func updating(isBusy: Bool, detail: String?) -> Row {
       Row(service: service, name: name, status: status, tone: tone, action: action, detail: detail, isBusy: isBusy)
@@ -81,14 +91,19 @@ public final class IntegrationsModel {
     github = board.github
     notion = board.notion
     slack = board.slack
+    google = board.google
     notifications = board.notifications
   }
 
   public private(set) var github: Row = .checking(.github, name: "GitHub")
   public private(set) var notion: Row = .checking(.notion, name: "Notion")
   public private(set) var slack: Row = .checking(.slack, name: "Slack")
+  public private(set) var google: Row = .checking(.google, name: "Google")
   public private(set) var notifications: NotificationAuthorization = .unavailable
   public var slackCreateAppURL: URL { SlackConnector.createAppURL }
+  /// Where the user creates the OAuth client (type "Desktop app") whose id and secret Google needs.
+  // SAFETY: a constant, valid URL
+  public let googleCreateClientURL = URL(string: "https://console.cloud.google.com/auth/clients/create")!
   /// x-apple.systempreferences:com.apple.Notifications-Settings.extension (opened by the view via openURL).
   public let notificationSettingsURL = URL(
     string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!  // SAFETY: a constant, valid URL
@@ -116,7 +131,7 @@ public final class IntegrationsModel {
     }
   }
 
-  /// On Settings open (reference `refreshIntegrations`): notification permission, then the three checks in parallel, each
+  /// On Settings open (reference `refreshIntegrations`): notification permission, then the four checks in parallel, each
   /// showing 確認中… until its result lands. A row with a connect in flight is left alone.
   public func refresh() {
     guard let services else { return }  // a fixture model keeps the fixture's rows
@@ -141,6 +156,13 @@ public final class IntegrationsModel {
         if !self.slack.isBusy { self.slack = Self.connectorRow(.slack, status) }
       }
     }
+    if !google.isBusy {
+      google = .checking(.google, name: "Google")
+      later {
+        let status = await services.google.status()
+        if !self.google.isBusy { self.google = Self.connectorRow(.google, status) }
+      }
+    }
   }
 
   /// One click: discovery, DCR, PKCE, the browser sheet, tokens into the Keychain, then retry Notion links. Closing the
@@ -153,7 +175,7 @@ public final class IntegrationsModel {
       do throws(ConnectError) {
         let status = try await services.notion.connect(authorize: authorize)
         self.notion = Self.connectorRow(.notion, status)
-        await services.enricher.retry(kind: .notion)
+        await services.enricher.retry(.notion)
       } catch {
         self.notion = before.updating(isBusy: false, detail: error.message)  // `.cancelled` has no message: unchanged
       }
@@ -170,7 +192,7 @@ public final class IntegrationsModel {
       do throws(ConnectError) {
         let status = try await services.slack.connect(userToken: trimmed)
         self.slack = Self.connectorRow(.slack, status)
-        await services.enricher.retry(kind: .slack)
+        await services.enricher.retry(.slack)
         then(true)
       } catch {
         self.slack = before.updating(isBusy: false, detail: error.message)
@@ -179,7 +201,32 @@ public final class IntegrationsModel {
     }
   }
 
-  /// Notion and Slack: forget the credential (a missing one is not an error). GitHub has nothing to disconnect.
+  /// The pasted OAuth client (or, with nil fields, the stored one: 再接続), the browser sheet, tokens into the Keychain, then
+  /// retry Google links. `then(true)` lets the pane clear the fields; any failure keeps them and shows its message.
+  public func connectGoogle(
+    clientID: String?, clientSecret: String?, using authorize: @escaping BrowserAuthorizer, then: Completion? = nil
+  ) {
+    guard let services, !google.isBusy else {  // fixture model, or a connect in flight
+      then?(false)
+      return
+    }
+    let before = google
+    google = before.updating(isBusy: true, detail: nil)
+    later {
+      do throws(ConnectError) {
+        let status = try await services.google.connect(
+          clientID: clientID, clientSecret: clientSecret, authorize: authorize)
+        self.google = Self.connectorRow(.google, status)
+        await services.enricher.retry(.google)
+        then?(true)
+      } catch {
+        self.google = before.updating(isBusy: false, detail: error.message)
+        then?(false)
+      }
+    }
+  }
+
+  /// Notion, Slack and Google: forget the credential (a missing one is not an error). GitHub has nothing to disconnect.
   public func disconnect(_ service: Service) {
     guard let services else { return }  // fixture model
     switch service {
@@ -193,6 +240,11 @@ public final class IntegrationsModel {
       later {
         await services.slack.disconnect()
         self.slack = Self.connectorRow(.slack, .notConnected)
+      }
+    case .google:
+      later {
+        // The status afterwards: a Keychain that refused the delete leaves the connection (and its row) in place.
+        self.google = Self.connectorRow(.google, await services.google.disconnect())
       }
     }
   }
@@ -218,11 +270,18 @@ public final class IntegrationsModel {
       service: .github, name: "GitHub", status: L10n.notConnected, tone: .warn, action: .copyCommand(command))
   }
 
-  /// The Notion or Slack row for a connector status: connected (+ account) with 切断, 未接続 with the way to connect
-  /// (Notion: the OAuth button, Slack: the token field), or 再接続が必要です.
+  /// The row of a connector for its status: connected (+ account) with 切断, 未接続 with the way to connect (Notion: the
+  /// OAuth button, Slack: the token field, Google: the client fields), or 再接続が必要です.
   static func connectorRow(_ service: Service, _ status: ConnectorStatus) -> Row {
-    let name = service == .notion ? "Notion" : "Slack"
-    let connect: Row.Action = service == .notion ? .connect : .enterToken
+    let name: String
+    let connect: Row.Action
+    let reconnect: Row.Action
+    switch service {
+    case .notion: (name, connect, reconnect) = ("Notion", .connect, .reconnect)
+    case .google: (name, connect, reconnect) = ("Google", .enterClient, .reconnect)
+    case .slack: (name, connect, reconnect) = ("Slack", .enterToken, .enterToken)
+    case .github: (name, connect, reconnect) = ("GitHub", .none, .none)  // never a connector; kept honest
+    }
     switch status {
     case .notConnected:
       return Row(service: service, name: name, status: L10n.notConnected, tone: .warn, action: connect)
@@ -231,9 +290,7 @@ public final class IntegrationsModel {
         service: service, name: name, status: account.map(L10n.connectedAs) ?? L10n.connected, tone: .ok,
         action: .disconnect)
     case .needsReauth:
-      return Row(
-        service: service, name: name, status: L10n.reconnectNeeded, tone: .bad,
-        action: service == .notion ? .reconnect : .enterToken)
+      return Row(service: service, name: name, status: L10n.reconnectNeeded, tone: .bad, action: reconnect)
     }
   }
 }

@@ -2,7 +2,7 @@
 //
 // `live()` wires the real thing, in one place: the store (location from `TASKBOARD_FILE`, so the Debug scheme points at
 // `.gnome-dev/` and never at the live board, rule R6), the T3 bridge (child processes through `ProcessRunner`, `open`
-// for the thread URL), the link enricher with the Keychain-backed Notion and Slack connectors, UNUserNotificationCenter
+// for the thread URL), the link enricher with the Keychain-backed Notion, Slack and Google connectors, UNUserNotificationCenter
 // for `notify` notices, and, in a Release build that runs on the real data directory only, the lockstep installer.
 //
 // MARK: Usage
@@ -22,6 +22,7 @@ struct AppServices: Sendable {
   let enricher: LinkEnricher
   let notion: NotionConnector
   let slack: SlackConnector
+  let google: GoogleConnector
   let processes: ProcessRunner
   let notifier: any SystemNotifier
   /// Release builds only: lockstep install of the embedded gnome-mcp (round 1). nil: never touches the install layout.
@@ -51,7 +52,8 @@ struct AppServices: Sendable {
     let secrets = KeychainSecretStore()
     let notion = NotionConnector(secrets: secrets)
     let slack = SlackConnector(secrets: secrets)
-    let enricher = LinkEnricher(store: store, processes: processes, notion: notion, slack: slack)
+    let google = GoogleConnector(secrets: secrets)
+    let enricher = LinkEnricher(store: store, processes: processes, notion: notion, slack: slack, google: google)
     let t3Home = environment["T3CODE_HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? "\(home)/.t3"
     let bridge = T3Bridge(t3Home: t3Home, processes: processes, opener: CommandURLOpener(processes: processes))
     // A bare process (a test host, a CLI) has no bundle and so no notification centre: it gets no notifier.
@@ -82,8 +84,9 @@ struct AppServices: Sendable {
       isRelease = (environment["TASKBOARD_FILE"] ?? "").isEmpty
     #endif
     return AppServices(
-      store: store, bridge: bridge, enricher: enricher, notion: notion, slack: slack, processes: processes,
-      notifier: notifier, installer: installer, helperPath: installer == nil ? nil : helper, home: home,
+      store: store, bridge: bridge, enricher: enricher, notion: notion, slack: slack, google: google,
+      processes: processes, notifier: notifier, installer: installer, helperPath: installer == nil ? nil : helper,
+      home: home,
       zone: SystemTimeZone(), updater: updater,
       updateEligibility: AppUpdater.eligibility(
         bundlePath: bundle.bundleURL.path, home: home, isReleaseBuild: isRelease && updater != nil),
