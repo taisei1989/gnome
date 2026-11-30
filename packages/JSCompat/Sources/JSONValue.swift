@@ -482,6 +482,14 @@ private struct JSONParser {
   private var position = 0
   private var keys: [JSString] = []
   private var values: [JSONValue] = []
+  /// Decoded units of a string literal that has escapes, reused so such a string costs one exactly sized copy.
+  private var scratch: [UInt16] = []
+  /// Object member names repeat (every task has an `id`, every timeline item an `at`): a direct-mapped cache hands
+  /// back the one array for equal names instead of allocating each again. Strings are values, so sharing is
+  /// invisible.
+  private var keyCache = [JSString](repeating: JSString(units: []), count: JSONParser.keyCacheSlots)
+  private static let keyCacheSlots = 128
+  private static let keyCacheMaxLength = 32
 
   private struct Frame {
     var isObject: Bool
@@ -497,6 +505,7 @@ private struct JSONParser {
     self.text = text
     keys.reserveCapacity(32)
     values.reserveCapacity(64)
+    scratch.reserveCapacity(256)
   }
 
   private func failure(_ at: Int? = nil, tooDeep: Bool = false) -> JSONParseError {
@@ -540,21 +549,28 @@ private struct JSONParser {
     values.append(value)
   }
 
+  /// Closes an object: its members leave the scratch stacks (moved, from the top down, so no reference counts
+  /// change) and become the object's array.
   private mutating func finishObject(_ frame: Frame) -> JSONValue {
     let count = keys.count - frame.keyBase
-    var members: [JSObject.Member] = []
-    members.reserveCapacity(count)
-    for offset in 0..<count {
-      members.append(JSObject.Member(key: keys[frame.keyBase + offset], value: values[frame.valueBase + offset]))
+    let members = [JSObject.Member](unsafeUninitializedCapacity: count) { buffer, initialized in
+      for offset in stride(from: count - 1, through: 0, by: -1) {
+        let value = values.removeLast()
+        buffer.initializeElement(at: offset, to: JSObject.Member(key: keys.removeLast(), value: value))
+      }
+      initialized = count
     }
-    keys.removeLast(count)
-    values.removeLast(count)
     return .object(JSObject(members: members, positions: frame.positions))
   }
 
   private mutating func finishArray(_ frame: Frame) -> JSONValue {
-    let items = Array(values[frame.valueBase...])
-    values.removeLast(items.count)
+    let count = values.count - frame.valueBase
+    let items = [JSONValue](unsafeUninitializedCapacity: count) { buffer, initialized in
+      for offset in stride(from: count - 1, through: 0, by: -1) {
+        buffer.initializeElement(at: offset, to: values.removeLast())
+      }
+      initialized = count
+    }
     return .array(items)
   }
 
@@ -644,7 +660,7 @@ private struct JSONParser {
   private mutating func parseMemberKey() throws(JSONParseError) -> JSString {
     skipWhitespace()
     guard position < text.count, text[position] == 0x22 else { throw failure() }
-    let key = try parseString()
+    let key = try parseKey()
     skipWhitespace()
     guard position < text.count, text[position] == 0x3A else { throw failure() }
     position += 1
@@ -670,8 +686,43 @@ private struct JSONParser {
     }
   }
 
+  /// A member name; `position` is at the opening quote. Plain names of up to `keyCacheMaxLength` units come from
+  /// (or go into) the key cache; everything else is `parseString`.
+  private mutating func parseKey() throws(JSONParseError) -> JSString {
+    let start = position + 1
+    var end = start
+    var hash: UInt32 = 2_166_136_261
+    while end < text.count, end - start <= JSONParser.keyCacheMaxLength {
+      let unit = text[end]
+      if unit == 0x22 {
+        let length = end - start
+        guard length > 0 else { break }
+        let slot = Int(hash % UInt32(JSONParser.keyCacheSlots))
+        let cached = keyCache[slot]
+        if cached.units.count == length {
+          let same = cached.units.withUnsafeBufferPointer { known in
+            for offset in 0..<length where known[offset] != text[start + offset] { return false }
+            return true
+          }
+          if same {
+            position = end + 1
+            return cached
+          }
+        }
+        let key = JSString(units: Array(UnsafeBufferPointer(rebasing: text[start..<end])))
+        keyCache[slot] = key
+        position = end + 1
+        return key
+      }
+      if unit == 0x5C || unit < 0x20 { break }
+      hash = (hash ^ UInt32(unit)) &* 16_777_619
+      end += 1
+    }
+    return try parseString()
+  }
+
   /// A JSON string literal; `position` is at the opening quote. A literal without escapes (nearly all of them) is
-  /// one exactly sized copy; the first backslash switches to the unit-by-unit decoder.
+  /// one exactly sized copy of the run between the quotes; the first backslash switches to the unit-by-unit decoder.
   private mutating func parseString() throws(JSONParseError) -> JSString {
     position += 1
     let start = position
@@ -686,25 +737,26 @@ private struct JSONParser {
       end += 1
     }
     position = end
-    var out = Array(UnsafeBufferPointer(rebasing: text[start..<end]))
+    scratch.removeAll(keepingCapacity: true)
+    scratch.append(contentsOf: UnsafeBufferPointer(rebasing: text[start..<end]))
     while true {
       guard position < text.count else { throw failure() }
       let unit = text[position]
       switch unit {
       case 0x22:
         position += 1
-        return JSString(units: out)
+        return JSString(units: Array(scratch))
       case 0x5C:
         position += 1
         guard position < text.count else { throw failure() }
         let escape = text[position]
         switch escape {
-        case 0x22, 0x5C, 0x2F: out.append(escape)
-        case 0x62: out.append(0x08)
-        case 0x66: out.append(0x0C)
-        case 0x6E: out.append(0x0A)
-        case 0x72: out.append(0x0D)
-        case 0x74: out.append(0x09)
+        case 0x22, 0x5C, 0x2F: scratch.append(escape)
+        case 0x62: scratch.append(0x08)
+        case 0x66: scratch.append(0x0C)
+        case 0x6E: scratch.append(0x0A)
+        case 0x72: scratch.append(0x0D)
+        case 0x74: scratch.append(0x09)
         case 0x75:
           guard position + 4 < text.count else { throw failure(text.count) }
           var value: UInt16 = 0
@@ -712,15 +764,18 @@ private struct JSONParser {
             guard let digit = JSONParser.hexValue(text[position + k]) else { throw failure(position + k) }
             value = value << 4 | digit
           }
-          out.append(value)
+          scratch.append(value)
           position += 4
         default: throw failure()
         }
         position += 1
       case 0..<0x20: throw failure()
       default:
-        out.append(unit)
-        position += 1
+        // a run without escapes is copied in one piece
+        var runEnd = position + 1
+        while runEnd < text.count, text[runEnd] != 0x22, text[runEnd] != 0x5C, text[runEnd] >= 0x20 { runEnd += 1 }
+        scratch.append(contentsOf: UnsafeBufferPointer(rebasing: text[position..<runEnd]))
+        position = runEnd
       }
     }
   }

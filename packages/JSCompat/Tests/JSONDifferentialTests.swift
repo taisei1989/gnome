@@ -237,6 +237,37 @@ struct JSONDifferentialTests {
     Self.compareParse(Array(big.utf16), "200 members with duplicates")
   }
 
+  @Test func keysAroundTheCacheLimitsMatchReference() {
+    // lengths 0...40 straddle the 32-unit cap on cached names; a tiny alphabet makes equal names, equal-length
+    // different names and slot collisions all frequent
+    var rng = Random(state: 7)
+    for round in 0..<600 {
+      var members: [String] = []
+      for _ in 0..<(1 + rng.next(30)) {
+        let length = rng.pick([0, 1, 2, 3, 5, 8, 16, 31, 32, 33, 40])
+        var key = String((0..<length).map { _ in rng.pick(Array("ab")) })
+        if rng.next(8) == 0, !key.isEmpty { key += "\\n" }  // an escaped name takes the slow path
+        members.append("\"\(key)\":\(rng.next(100))")
+      }
+      Self.compareParse(Array("{\(members.joined(separator: ","))}".utf16), "keys round \(round)")
+      Self.compareParse(
+        Array("[{\(members.joined(separator: ","))},{\(members.joined(separator: ","))}]".utf16), "twice \(round)")
+    }
+  }
+
+  @Test func escapedStringsOfEveryShapeMatchReference() {
+    var rng = Random(state: 8)
+    let pieces = [
+      "a", "bc", "\\n", "\\\"", "\\\\", "\\/", "\\u0041", "\\ud83d", "\\ude00", "\\u00e9", "日本", "\u{1F600}", " ",
+    ]
+    for round in 0..<600 {
+      var body = ""
+      for _ in 0..<rng.pick([0, 1, 3, 20, 200, 600]) { body += rng.pick(pieces) }
+      Self.compareParse(Array("\"\(body)\"".utf16), "string round \(round)")
+      Self.compareParse(Array("[\"\(body)\",\"x\",\"\(body)\"]".utf16), "strings round \(round)")
+    }
+  }
+
   @Test func objectMutationMatchesReference() {
     var rng = Random(state: 5)
     for round in 0..<400 {
