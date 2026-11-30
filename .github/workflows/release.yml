@@ -75,6 +75,9 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$VERSION"
           codesign --verify --deep --strict "$app"
           test "$("$app/Contents/Helpers/gnome-mcp" --version)" = "$VERSION"
+          # A published release never carries the owner's Google OAuth client (docs/GOOGLE.md): both keys must be empty.
+          test "$(/usr/libexec/PlistBuddy -c 'Print :GnomeGoogleClientID' "$app/Contents/Info.plist")" = ""
+          test "$(/usr/libexec/PlistBuddy -c 'Print :GnomeGoogleClientSecret' "$app/Contents/Info.plist")" = ""
       - name: Package Gnome-${{ env.VERSION }}.zip and SHA256SUMS
         run: |
           mkdir dist
