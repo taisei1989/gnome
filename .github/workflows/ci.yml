@@ -230,9 +230,9 @@ jobs:
             echo "compilation cache: ${size} MB"
             if [ "$size" -gt 1024 ]; then rm -rf "$CAS"; echo "over 1 GB: starting over"; fi
           fi
-      - name: Build Gnome.app (Release) with the embedded helper
-        run: make app
-      - name: Test (GnomeAppTests)
+      # One xcodebuild instead of `make app` then `make app-test`: the scheme builds Gnome.app and gnome-mcp for testing in
+      # Release too, so the test action makes the same bundle and skips a second package resolve and build plan.
+      - name: Build Gnome.app (Release) with the embedded helper, then GnomeAppTests
         run: make app-test
       - name: The embedded helper starts
         run: |
