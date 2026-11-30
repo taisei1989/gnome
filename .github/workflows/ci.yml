@@ -197,17 +197,8 @@ jobs:
     if: ${{ !cancelled() && (github.event_name != 'push' || github.ref == 'refs/heads/main') && needs.plan.outputs.app_verified != 'true' }}
     runs-on: macos-26
     env:
-      XCODE_FLAGS: >-
-        -skipPackageUpdates -onlyUsePackageVersionsFromResolvedFile COMPILATION_CACHE_ENABLE_CACHING=YES
-        DEBUG_INFORMATION_FORMAT=dwarf
+      XCODE_FLAGS: -skipPackageUpdates -onlyUsePackageVersionsFromResolvedFile COMPILATION_CACHE_ENABLE_CACHING=YES
       CAS: .build/xcode/CompilationCache.noindex
-      # The compilation cache, plus what a fresh runner otherwise recomputes before the first compile: the build plan, the
-      # SDK stat cache and the package manifests.
-      XCODE_CACHE: |
-        .build/xcode/CompilationCache.noindex
-        .build/xcode/Build/Intermediates.noindex/XCBuildData
-        .build/xcode/SDKStatCaches.noindex
-        ~/Library/Caches/org.swift.swiftpm/manifests
     steps:
       - uses: actions/checkout@v5
         with:
@@ -228,9 +219,9 @@ jobs:
       - id: cas
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: ${{ env.XCODE_CACHE }}
-          key: xcode-cache-${{ runner.os }}-${{ steps.xcode.outputs.build }}-${{ needs.plan.outputs.app_key || github.sha }}
-          restore-keys: xcode-cache-${{ runner.os }}-${{ steps.xcode.outputs.build }}-
+          path: ${{ env.CAS }}
+          key: xcode-cas-${{ runner.os }}-${{ steps.xcode.outputs.build }}-${{ needs.plan.outputs.app_key || github.sha }}
+          restore-keys: xcode-cas-${{ runner.os }}-${{ steps.xcode.outputs.build }}-
       # Each run adds only what changed, so the cache grows slowly; past 1 GB one run starts it over (a cold build).
       - name: Bound the compilation cache
         run: |
@@ -251,7 +242,7 @@ jobs:
       - if: ${{ !cancelled() && steps.cas.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: ${{ env.XCODE_CACHE }}
+          path: ${{ env.CAS }}
           key: ${{ steps.cas.outputs.cache-primary-key }}
 
   # Writes a marker for each job that passed on this run's inputs, also when another job failed: a failed job leaves its
