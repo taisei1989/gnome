@@ -176,6 +176,18 @@ func eventually(timeout: Duration = .seconds(60), _ condition: @MainActor () -> 
   return condition()
 }
 
+/// Runs `work` on another thread and blocks the CALLER until it is done: the main actor stays held, so nothing queued on
+/// it (the live loop that the work resumes) runs before the caller continues. Only for a test that needs that ordering;
+/// everything else awaits.
+nonisolated func blockUntilDone(_ work: @escaping @Sendable () async -> Void) {
+  let done = DispatchSemaphore(value: 0)
+  Task.detached {
+    await work()
+    done.signal()
+  }
+  done.wait()
+}
+
 /// True when `condition` still holds after the main actor has had a few turns: for "nothing changed" checks that
 /// `eventually` cannot express.
 @MainActor
