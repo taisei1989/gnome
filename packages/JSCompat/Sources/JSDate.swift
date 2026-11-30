@@ -149,6 +149,40 @@ public enum JSDate {
   public static func toISOString(_ ms: Double) -> JSString? {
     guard let t = timeClip(ms) else { return nil }
     let fields = civilFields(ofLocalTime: t)
+    if (0...9999).contains(fields.year) {
+      // Every date a clock produces: fill the 24 digits in place (the general path below formats each field as a
+      // String and concatenates them, which cost more than the whole timeline parse of a task).
+      return JSString(
+        units: [UInt16](unsafeUninitializedCapacity: 24) { buffer, count in
+          func put(_ value: Int, at index: Int, width: Int) {
+            var rest = value
+            for offset in stride(from: width - 1, through: 0, by: -1) {
+              buffer[index + offset] = UInt16(0x30 + rest % 10)
+              rest /= 10
+            }
+          }
+          put(fields.year, at: 0, width: 4)
+          buffer[4] = 0x2D
+          put(fields.month + 1, at: 5, width: 2)
+          buffer[7] = 0x2D
+          put(fields.day, at: 8, width: 2)
+          buffer[10] = 0x54
+          put(fields.hour, at: 11, width: 2)
+          buffer[13] = 0x3A
+          put(fields.minute, at: 14, width: 2)
+          buffer[16] = 0x3A
+          put(fields.second, at: 17, width: 2)
+          buffer[19] = 0x2E
+          put(fields.millisecond, at: 20, width: 3)
+          buffer[23] = 0x5A
+          count = 24
+        })
+    }
+    return toISOStringGeneral(fields)
+  }
+
+  /// The `±YYYYYY` form, and the reference spelling every other date must match.
+  static func toISOStringGeneral(_ fields: CivilFields) -> JSString {
     var out = ""
     if (0...9999).contains(fields.year) {
       out += pad(fields.year, 4)
