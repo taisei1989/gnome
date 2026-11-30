@@ -26,6 +26,7 @@ struct MainWindow: View {
     let inspectorOpen = gnome.inspector != nil
     let sheet = gnome.sheet
     let deleting = gnome.deleteRequest != nil
+    let l10n = gnome.l10n
     NavigationSplitView(columnVisibility: $columns) {
       Sidebar()
         .navigationSplitViewColumnWidth(
@@ -40,10 +41,10 @@ struct MainWindow: View {
     }
     .sheet(item: sheetBinding(sheet)) { SheetHost(sheet: $0) }
     .confirmationDialog(
-      L10n.deleteConfirm, isPresented: deleteConfirmationPresented(deleting), titleVisibility: .visible
+      l10n.deleteConfirm, isPresented: deleteConfirmationPresented(deleting), titleVisibility: .visible
     ) {
-      Button(L10n.deleteConfirmAction, role: .destructive) { gnome.confirmDelete() }
-      Button(L10n.cancel, role: .cancel) { gnome.cancelDelete() }
+      Button(l10n.deleteConfirmAction, role: .destructive) { gnome.confirmDelete() }
+      Button(l10n.cancel, role: .cancel) { gnome.cancelDelete() }
     }
     // Sheet-scoped errors show inside the sheet (each sheet hosts its own ToastHost: the window's is dimmed behind
     // it). One `attention.toast`, two hosts, derived visibility.
@@ -62,6 +63,7 @@ struct MainWindow: View {
     .onDisappear { gnome.windowActivityChanged(false) }  // closing the window: badge mode while the app keeps running
     .frame(minWidth: Metric.windowMinimum.width, minHeight: Metric.windowMinimum.height)
     .tint(GnomeColor.accent.color)
+    .environment(\.locale, gnome.locale)
   }
 
   /// Derived: never stored. `set(false)` is the only write (x / Esc / the inspector collapsing).

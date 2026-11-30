@@ -70,23 +70,50 @@ public final class IntegrationsModel {
       Row(service: service, name: name, status: status, tone: tone, action: action, detail: detail, isBusy: isBusy)
     }
 
-    static func checking(_ service: Service, name: String) -> Row {
+    static func checking(_ service: Service, name: String, language: AppLanguage = .ja) -> Row {
       Row(
-        service: service, name: name, status: L10n.checking, tone: .neutral, action: .none, detail: nil, isBusy: false)
+        service: service, name: name, status: L10n(language).checking, tone: .neutral, action: .none, detail: nil,
+        isBusy: false)
     }
+  }
+
+  private enum RowState: Equatable {
+    case checking
+    case githubConnected(account: String)
+    case githubDisconnected(command: String)
+    case connector(ConnectorStatus)
+  }
+
+  private struct StoredRow: Equatable {
+    var state: RowState = .checking
+    var isBusy = false
+    var error: ConnectError?
+
+    func updating(isBusy: Bool, error: ConnectError?) -> StoredRow {
+      StoredRow(state: state, isBusy: isBusy, error: error)
+    }
+  }
+
+  private struct PreviewRows {
+    let github: Row
+    let notion: Row
+    let slack: Row
   }
 
   /// Fixture model only (Fixtures.swift): the rows and notification state of the preview board.
   func applyPreview(_ board: PreviewBoard) {
-    github = board.github
-    notion = board.notion
-    slack = board.slack
+    previewRows = PreviewRows(github: board.github, notion: board.notion, slack: board.slack)
     notifications = board.notifications
   }
 
-  public private(set) var github: Row = .checking(.github, name: "GitHub")
-  public private(set) var notion: Row = .checking(.notion, name: "Notion")
-  public private(set) var slack: Row = .checking(.slack, name: "Slack")
+  private var githubState = StoredRow()
+  private var notionState = StoredRow()
+  private var slackState = StoredRow()
+  private var previewRows: PreviewRows?
+
+  public var github: Row { previewRows?.github ?? makeRow(.github, stored: githubState) }
+  public var notion: Row { previewRows?.notion ?? makeRow(.notion, stored: notionState) }
+  public var slack: Row { previewRows?.slack ?? makeRow(.slack, stored: slackState) }
   public private(set) var notifications: NotificationAuthorization = .unavailable
   public var slackCreateAppURL: URL { SlackConnector.createAppURL }
   /// x-apple.systempreferences:com.apple.Notifications-Settings.extension (opened by the view via openURL).
@@ -94,13 +121,15 @@ public final class IntegrationsModel {
     string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!  // SAFETY: a constant, valid URL
 
   let services: AppServices?
+  private let preferences: Preferences
   @ObservationIgnored private let spawn: Spawn
 
   /// `Gnome.spawn`, result ignored: nothing here cancels its work.
   private func later(_ work: @escaping @MainActor () async -> Void) { _ = spawn(work) }
 
-  init(services: AppServices?, spawn: @escaping Spawn) {
+  init(services: AppServices?, preferences: Preferences, spawn: @escaping Spawn) {
     self.services = services
+    self.preferences = preferences
     self.spawn = spawn
   }
 
@@ -121,24 +150,25 @@ public final class IntegrationsModel {
   public func refresh() {
     guard let services else { return }  // a fixture model keeps the fixture's rows
     later { self.notifications = await services.notifier.authorization() }
-    if !github.isBusy {
-      github = .checking(.github, name: "GitHub")
+    if !githubState.isBusy {
+      githubState = StoredRow()
       later {
-        self.github = Self.githubRow(await services.processes.run("gh", ["auth", "status"], timeout: .seconds(15)))
+        self.githubState = StoredRow(
+          state: Self.githubState(await services.processes.run("gh", ["auth", "status"], timeout: .seconds(15))))
       }
     }
-    if !notion.isBusy {
-      notion = .checking(.notion, name: "Notion")
+    if !notionState.isBusy {
+      notionState = StoredRow()
       later {
         let status = await services.notion.status()
-        if !self.notion.isBusy { self.notion = Self.connectorRow(.notion, status) }
+        if !self.notionState.isBusy { self.notionState = StoredRow(state: .connector(status)) }
       }
     }
-    if !slack.isBusy {
-      slack = .checking(.slack, name: "Slack")
+    if !slackState.isBusy {
+      slackState = StoredRow()
       later {
         let status = await services.slack.status()
-        if !self.slack.isBusy { self.slack = Self.connectorRow(.slack, status) }
+        if !self.slackState.isBusy { self.slackState = StoredRow(state: .connector(status)) }
       }
     }
   }
@@ -146,16 +176,17 @@ public final class IntegrationsModel {
   /// One click: discovery, DCR, PKCE, the browser sheet, tokens into the Keychain, then retry Notion links. Closing the
   /// sheet changes nothing; any other failure shows its message under the row. Connecting while connected re-authorizes.
   public func connectNotion(using authorize: @escaping BrowserAuthorizer) {
-    guard let services, !notion.isBusy else { return }
-    let before = notion
-    notion = before.updating(isBusy: true, detail: nil)
+    guard let services, !notionState.isBusy else { return }
+    let before = notionState
+    notionState = before.updating(isBusy: true, error: nil)
     later {
       do throws(ConnectError) {
         let status = try await services.notion.connect(authorize: authorize)
-        self.notion = Self.connectorRow(.notion, status)
+        self.notionState = StoredRow(state: .connector(status))
         await services.enricher.retry(kind: .notion)
       } catch {
-        self.notion = before.updating(isBusy: false, detail: error.message)  // `.cancelled` has no message: unchanged
+        // `.cancelled` renders no detail: unchanged
+        self.notionState = before.updating(isBusy: false, error: error)
       }
     }
   }
@@ -163,17 +194,17 @@ public final class IntegrationsModel {
   /// Validates with auth.test, stores in the Keychain, retries Slack links. `then(false)` keeps the field text.
   public func saveSlackToken(_ token: String, then: @escaping Completion) {
     let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard let services, !trimmed.isEmpty, !slack.isBusy else { return then(false) }  // fixture: no Keychain
-    let before = slack
-    slack = before.updating(isBusy: true, detail: nil)
+    guard let services, !trimmed.isEmpty, !slackState.isBusy else { return then(false) }  // fixture: no Keychain
+    let before = slackState
+    slackState = before.updating(isBusy: true, error: nil)
     later {
       do throws(ConnectError) {
         let status = try await services.slack.connect(userToken: trimmed)
-        self.slack = Self.connectorRow(.slack, status)
+        self.slackState = StoredRow(state: .connector(status))
         await services.enricher.retry(kind: .slack)
         then(true)
       } catch {
-        self.slack = before.updating(isBusy: false, detail: error.message)
+        self.slackState = before.updating(isBusy: false, error: error)
         then(false)
       }
     }
@@ -187,12 +218,12 @@ public final class IntegrationsModel {
     case .notion:
       later {
         await services.notion.disconnect()
-        self.notion = Self.connectorRow(.notion, .notConnected)
+        self.notionState = StoredRow(state: .connector(.notConnected))
       }
     case .slack:
       later {
         await services.slack.disconnect()
-        self.slack = Self.connectorRow(.slack, .notConnected)
+        self.slackState = StoredRow(state: .connector(.notConnected))
       }
     }
   }
@@ -205,34 +236,71 @@ public final class IntegrationsModel {
 
   // MARK: Rows (pure)
 
-  /// `checkGithub`: `gh auth status` output (stdout + stderr) names the account when logged in; otherwise the command
-  /// that fixes it: `brew install gh` when the output says "not found" (a missing `gh` does), else `gh auth login`.
-  static func githubRow(_ outcome: ProcessRunner.Outcome) -> Row {
+  private func makeRow(_ service: Service, stored: StoredRow) -> Row {
+    let language = preferences.resolvedLanguage
+    let l10n = L10n(language)
+    let base: Row
+    switch stored.state {
+    case .checking:
+      let name =
+        switch service {
+        case .github: "GitHub"
+        case .notion: "Notion"
+        case .slack: "Slack"
+        }
+      base = .checking(service, name: name, language: language)
+    case .githubConnected(let account):
+      base = Row(
+        service: .github, name: "GitHub", status: l10n.connectedAs(account), tone: .ok, action: .none)
+    case .githubDisconnected(let command):
+      base = Row(
+        service: .github, name: "GitHub", status: l10n.notConnected, tone: .warn, action: .copyCommand(command))
+    case .connector(let status):
+      base = Self.connectorRow(service, status, language: language)
+    }
+    return base.updating(isBusy: stored.isBusy, detail: stored.error.flatMap(l10n.connectError))
+  }
+
+  private static func githubState(_ outcome: ProcessRunner.Outcome) -> RowState {
     let output = outcome.stdout + "\n" + outcome.stderr
     if outcome.code == 0, let account = output.firstMatch(of: #/Logged in to \S+ (?:account|as) (\S+)/#)?.1 {
-      return Row(
-        service: .github, name: "GitHub", status: L10n.connectedAs(String(account)), tone: .ok, action: .none)
+      return .githubConnected(account: String(account))
     }
     let command = output.range(of: "not found", options: .caseInsensitive) != nil ? "brew install gh" : "gh auth login"
-    return Row(
-      service: .github, name: "GitHub", status: L10n.notConnected, tone: .warn, action: .copyCommand(command))
+    return .githubDisconnected(command: command)
+  }
+
+  /// `checkGithub`: `gh auth status` output (stdout + stderr) names the account when logged in; otherwise the command
+  /// that fixes it: `brew install gh` when the output says "not found" (a missing `gh` does), else `gh auth login`.
+  static func githubRow(_ outcome: ProcessRunner.Outcome, language: AppLanguage = .ja) -> Row {
+    let l10n = L10n(language)
+    switch githubState(outcome) {
+    case .githubConnected(let account):
+      return Row(service: .github, name: "GitHub", status: l10n.connectedAs(account), tone: .ok, action: .none)
+    case .githubDisconnected(let command):
+      return Row(
+        service: .github, name: "GitHub", status: l10n.notConnected, tone: .warn, action: .copyCommand(command))
+    case .checking, .connector:
+      return .checking(.github, name: "GitHub", language: language)
+    }
   }
 
   /// The Notion or Slack row for a connector status: connected (+ account) with 切断, 未接続 with the way to connect
-  /// (Notion: the OAuth button, Slack: the token field), or 再接続が必要です.
-  static func connectorRow(_ service: Service, _ status: ConnectorStatus) -> Row {
+  /// (Notion: the OAuth button, Slack: the token field), or 再接続が必要.
+  static func connectorRow(_ service: Service, _ status: ConnectorStatus, language: AppLanguage = .ja) -> Row {
+    let l10n = L10n(language)
     let name = service == .notion ? "Notion" : "Slack"
     let connect: Row.Action = service == .notion ? .connect : .enterToken
     switch status {
     case .notConnected:
-      return Row(service: service, name: name, status: L10n.notConnected, tone: .warn, action: connect)
+      return Row(service: service, name: name, status: l10n.notConnected, tone: .warn, action: connect)
     case .connected(let account):
       return Row(
-        service: service, name: name, status: account.map(L10n.connectedAs) ?? L10n.connected, tone: .ok,
+        service: service, name: name, status: account.map(l10n.connectedAs) ?? l10n.connected, tone: .ok,
         action: .disconnect)
     case .needsReauth:
       return Row(
-        service: service, name: name, status: L10n.reconnectNeeded, tone: .bad,
+        service: service, name: name, status: l10n.reconnectNeeded, tone: .bad,
         action: service == .notion ? .reconnect : .enterToken)
     }
   }

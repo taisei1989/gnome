@@ -56,7 +56,7 @@ struct RunDialogTests {
     #expect(
       form.options == [
         .menu(
-          id: "effort", label: L10n.effort,
+          id: "effort", label: L10n(.ja).effort,
           values: [RunForm.Choice(id: "low", label: "low"), RunForm.Choice(id: "high", label: "high")],
           selected: "high"),
         .toggle(id: "fast", label: "fast", isOn: false),
@@ -79,7 +79,7 @@ struct RunDialogTests {
     #expect(
       form.options == [
         .menu(
-          id: "reasoningEffort", label: L10n.effort,
+          id: "reasoningEffort", label: L10n(.ja).effort,
           values: ["low", "medium", "high"].map { RunForm.Choice(id: $0, label: $0) }, selected: "low")
       ])
   }
@@ -134,7 +134,7 @@ struct RunDialogTests {
     #expect(
       formOf(session)?.options.first
         == .menu(
-          id: "effort", label: L10n.effort,
+          id: "effort", label: L10n(.ja).effort,
           values: [RunForm.Choice(id: "low", label: "low"), RunForm.Choice(id: "high", label: "high")],
           selected: "high"))
   }
@@ -147,7 +147,7 @@ struct RunDialogTests {
     #expect(await eventually { formOf(session) != nil })
     session.message = " \n\u{FEFF} "
     session.start()
-    #expect(session.phase == .failed(message: L10n.instructionRequired, form: formOf(session)))
+    #expect(session.phase == .failed(message: L10n(.ja).instructionRequired, form: formOf(session)))
     #expect(harness.bridge.requests.isEmpty)
     // fixing the message and starting again works from the failed phase
     session.message = "do it"
@@ -182,7 +182,7 @@ struct RunDialogTests {
     #expect(request.selection.options == ["effort": .string("low"), "fast": .bool(false), "mode": .string("auto")])
     #expect(request.selection.optionOrder == ["effort", "fast", "mode"])
 
-    #expect(harness.gnome.attention.toast?.text == L10n.runStarted)
+    #expect(harness.gnome.attention.toast?.text == L10n(.ja).runStarted)
     // saved ("gnome-agent-run"), and read back by the next dialog
     let saved = try #require(harness.defaults.string(forKey: "gnome-agent-run"))
     #expect(saved.contains("\"modelId\":\"gpt-5\"") && saved.contains("\"effort\":\"low\""))
@@ -223,7 +223,7 @@ struct RunDialogTests {
     defer { harness.finish() }
     harness.gnome.presentRun(issue(1))
     let session = try openSession(harness)
-    #expect(await eventually { session.phase == .failed(message: L10n.noRunTarget, form: nil) })
+    #expect(await eventually { session.phase == .failed(message: L10n(.ja).noRunTarget, form: nil) })
   }
 
   @Test func theCachedCatalogShowsTheFormAtOnceAndIsStillRefreshed() async throws {
@@ -273,7 +273,10 @@ struct RunDialogTests {
     session.start()
     _ = try await harness.store.apply(.deleteTask("TB-1"))  // the task vanishes while T3 starts the thread
     #expect(await eventually { harness.gnome.sheet == nil })
-    #expect(await eventually { harness.gnome.attention.toast?.text == L10n.runNotRecorded("Task TB-1 not found") })
+    #expect(
+      await eventually {
+        harness.gnome.attention.toast?.text == L10n(.ja).runNotRecorded(L10n(.ja).taskboardError(.taskNotFound("TB-1")))
+      })
     // the selection was still saved: the thread did start
     #expect(harness.defaults.string(forKey: "gnome-agent-run") != nil)
   }
@@ -289,7 +292,7 @@ struct RunDialogTests {
     session.start()
     harness.gnome.dismissSheet()
     #expect(harness.gnome.sheet == nil)
-    #expect(await eventually { harness.gnome.attention.toast?.text == L10n.runStarted })
+    #expect(await eventually { harness.gnome.attention.toast?.text == L10n(.ja).runStarted })
     #expect(try await harness.task("TB-1")?.status == .inProgress)
   }
 }

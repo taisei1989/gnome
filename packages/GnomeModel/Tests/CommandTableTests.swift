@@ -27,9 +27,11 @@ struct CommandTableTests {
     #expect(AppCommand.items(on: .columnHeader) == StatusID.allCases.map { AppCommand.addIssue(in: $0) })
   }
 
-  @Test func menuTitlesAreTheVerbatimStrings() {
-    #expect(AppCommand.newIssue.spec.title == L10n.newIssue)
-    #expect(AppCommand.addIssue(in: .todo).spec.title == "Todoにissueを追加")
+  @Test func menuTitlesAreLocalizedPerLanguage() {
+    #expect(AppCommand.newIssue.spec(in: .ja).title == L10n(.ja).newIssue)
+    #expect(AppCommand.newIssue.spec(in: .en).title == L10n(.en).newIssue)
+    #expect(AppCommand.addIssue(in: .todo).spec(in: .ja).title == "未着手にイシューを追加")
+    #expect(AppCommand.addIssue(in: .todo).spec(in: .en).title == "Add issue to Todo")
     #expect(AppCommand.deleteIssue.spec.isDestructive)
   }
 

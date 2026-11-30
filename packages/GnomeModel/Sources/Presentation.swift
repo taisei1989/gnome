@@ -24,18 +24,21 @@ nonisolated public enum Presentation {
   }
 
   /// `dueLabel` (reference js:1398): days ahead = the rounded difference of local midnights; same year: M/D.
-  public static func dueMark(_ due: DueValue, status: StatusID, now: LocalMinute) -> DueMark {
+  public static func dueMark(
+    _ due: DueValue, status: StatusID, now: LocalMinute, language: AppLanguage = .ja
+  ) -> DueMark {
+    let l10n = L10n(language)
     let ahead = civilDay(due.year, due.month, due.day) - civilDay(now.year, now.month, now.day)
     let short =
       switch ahead {
-      case 0: L10n.today
-      case 1: L10n.tomorrow
+      case 0: l10n.today
+      case 1: l10n.tomorrow
       default: due.year == now.year ? "\(due.month)/\(due.day)" : "\(due.year)/\(due.month)/\(due.day)"
       }
     let overdue = due.isOverdue(status: status, now: now)
     let time = due.time.map { " " + clock($0) } ?? ""
     return DueMark(
-      text: short + time, accessibilityLabel: L10n.dueAccessibility(full: dueFull(due), overdue: overdue),
+      text: short + time, accessibilityLabel: l10n.dueAccessibility(full: dueFull(due), overdue: overdue),
       isOverdue: overdue)
   }
 
@@ -60,10 +63,15 @@ nonisolated public enum Presentation {
   }
 
   /// Card VoiceOver label (docs/spec/05 section 5.3): "title, TB-n, status, 期限/期限切れ date, チェックリスト n/m".
-  public static func cardAccessibilityLabel(_ card: CardFacts, now: LocalMinute) -> String {
-    var parts = [card.title, card.idText, card.status.label]
-    if let due = card.due { parts.append(dueMark(due, status: card.status, now: now).accessibilityLabel) }
-    if let progress = card.checklist { parts.append(L10n.checklistProgress(progress.done, progress.total)) }
+  public static func cardAccessibilityLabel(
+    _ card: CardFacts, now: LocalMinute, language: AppLanguage = .ja
+  ) -> String {
+    let l10n = L10n(language)
+    var parts = [card.title, card.idText, l10n.status(card.status)]
+    if let due = card.due {
+      parts.append(dueMark(due, status: card.status, now: now, language: language).accessibilityLabel)
+    }
+    if let progress = card.checklist { parts.append(l10n.checklistProgress(progress.done, progress.total)) }
     return parts.joined(separator: ", ")
   }
 

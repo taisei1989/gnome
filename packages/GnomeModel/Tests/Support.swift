@@ -136,7 +136,7 @@ func makeGnome(
 ) -> Gnome {
   let gnome = Gnome(
     services: services, clock: clock ?? LocalClock(fixed: noon),
-    preferences: Preferences(defaults: defaults ?? freshDefaults()), timing: timing,
+    preferences: Preferences(defaults: defaults ?? freshDefaults(), preferredLanguages: { ["ja-JP"] }), timing: timing,
     zone: JSFixedOffsetTimeZone(offsetMilliseconds: 9 * 3_600_000))
   gnome.windowActivityChanged(active)
   return gnome

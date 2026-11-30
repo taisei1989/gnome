@@ -21,17 +21,18 @@ struct BoardScreen: View {
 
   var body: some View {
     @Bindable var gnome = gnome
+    let l10n = gnome.l10n
     Group {
       switch gnome.connection {
       case .failed(let reason):
-        BoardUnavailable(reason: reason) { gnome.retryConnection() }
+        BoardUnavailable(reason: reason, l10n: l10n) { gnome.retryConnection() }
       case .connecting, .ready:
         BoardView()
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(GnomeColor.bg.color)
-    .searchable(text: $gnome.query, placement: .toolbar, prompt: Text(verbatim: L10n.searchPrompt))
+    .searchable(text: $gnome.query, placement: .toolbar, prompt: Text(verbatim: l10n.searchPrompt))
     .searchFocused($searchFocused)
     // `AppCommand.focusSearch` bumps the token (menu, `/`); the view owns the @FocusState.
     .onChange(of: gnome.searchFocusRequest) { searchFocused = true }
@@ -58,17 +59,18 @@ struct BoardScreen: View {
 /// The one surviving gate state (docs/spec/03 Non-Obvious 12): `ファイルにアクセスできません: <reason>` and 再試行.
 struct BoardUnavailable: View {
   let reason: String
+  var l10n = L10n(.ja)
   let retry: () -> Void
 
   var body: some View {
     ContentUnavailableView {
       Label {
-        Text(verbatim: L10n.cannotAccessFiles(reason))
+        Text(verbatim: l10n.cannotAccessFiles(reason))
       } icon: {
         Image(systemName: "exclamationmark.triangle")
       }
     } actions: {
-      Button(L10n.retry, action: retry)
+      Button(l10n.retry, action: retry)
     }
   }
 }
@@ -79,7 +81,7 @@ struct TagFilterChip: View {
   let tag: TagKey
 
   var body: some View {
-    Chip(removeLabel: AppCommand.clearTagFilter.spec.title) {
+    Chip(removeLabel: AppCommand.clearTagFilter.spec(in: gnome.language).title) {
       TagDot(index: gnome.index.sidebarTags.first { $0.item == .tag(tag) }?.paletteIndex ?? 0)
       Text(verbatim: tag.display).textRole(.bodyMedium)
     } remove: {
@@ -186,7 +188,7 @@ struct ColumnView: View {
       isDropTarget = $0
     }
     .accessibilityElement(children: .contain)
-    .accessibilityLabel(Text(verbatim: status.label))
+    .accessibilityLabel(Text(verbatim: gnome.l10n.status(status)))
   }
 }
 
@@ -196,13 +198,14 @@ struct ColumnHeader: View {
   let count: Int
 
   var body: some View {
+    let l10n = gnome.l10n
     HStack(spacing: 8) {
       status.glyphView.accessibilityHidden(true)
-      Text(verbatim: status.label).textRole(.bodyMedium)
+      Text(verbatim: l10n.status(status)).textRole(.bodyMedium)
       Text(count, format: .number).textRole(.meta).foregroundStyle(GnomeColor.secondary.color)
       Spacer(minLength: 0)
       CommandButton(gnome: gnome, command: .addIssue(in: status))
-        .labelStyle(.iconOnly).buttonStyle(.icon).help(AppCommand.addIssue(in: status).spec.title)
+        .labelStyle(.iconOnly).buttonStyle(.icon).help(AppCommand.addIssue(in: status).spec(in: gnome.language).title)
     }
     .padding(.leading, 8).padding(.trailing, 4)
     .frame(height: Metric.columnHeaderHeight)
@@ -214,6 +217,7 @@ struct CardView: View {
   let card: CardFacts
 
   var body: some View {
+    let l10n = gnome.l10n
     let isFresh = gnome.attention.fresh.contains(card.id)
     Button {
       gnome.open(card.id)
@@ -229,13 +233,15 @@ struct CardView: View {
     // Re-exposes existing actions only (docs/adr/0002-ui-map.md row 20); the rows come from the command table.
     .contextMenu { IssueMenuItems(gnome: gnome, target: card.id, surface: .contextMenu) }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(Text(verbatim: Presentation.cardAccessibilityLabel(card, now: gnome.clock.now)))
+    .accessibilityLabel(
+      Text(verbatim: Presentation.cardAccessibilityLabel(card, now: gnome.clock.now, language: gnome.language))
+    )
     .accessibilityAddTraits(.isButton)
     .accessibilityAction { gnome.open(card.id) }
     // Drag is not VoiceOver-operable: every other status is an action (docs/spec/05 section 5.3).
     .accessibilityActions {
       ForEach(StatusID.allCases.filter { $0 != card.status }) { status in
-        Button(L10n.moveTo(status)) { gnome.perform(.setStatus(status), on: card.id) }
+        Button(l10n.moveTo(status)) { gnome.perform(.setStatus(status), on: card.id) }
       }
     }
   }
@@ -244,6 +250,7 @@ struct CardView: View {
 /// Card body (02 `.card`): id row (id, agent glyph, meta), title, chips. Equatable input: SwiftUI skips unchanged
 /// cards on a poll.
 struct CardContent: View {
+  @Environment(Gnome.self) private var gnome
   let card: CardFacts
 
   var body: some View {
@@ -252,7 +259,7 @@ struct CardContent: View {
         Text(verbatim: card.idText).textRole(.meta).foregroundStyle(GnomeColor.tertiary.color)
         if card.runCount > 0 {
           GnomeGlyph.agent.image(size: Metric.glyphAgent).foregroundStyle(GnomeColor.secondary.color)
-            .help(L10n.agentRuns(card.runCount))
+            .help(gnome.l10n.agentRuns(card.runCount))
             .accessibilityHidden(true)
         }
         Spacer(minLength: 0)
@@ -282,6 +289,7 @@ struct CardMeta: View {
   let card: CardFacts
 
   var body: some View {
+    let l10n = gnome.l10n
     HStack(spacing: 10) {
       if let progress = card.checklist {
         HStack(spacing: 4) {
@@ -290,10 +298,10 @@ struct CardMeta: View {
         }
         .foregroundStyle(GnomeColor.tertiary.color)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: L10n.checklistProgress(progress.done, progress.total)))
+        .accessibilityLabel(Text(verbatim: l10n.checklistProgress(progress.done, progress.total)))
       }
       if let due = card.due {
-        let mark = Presentation.dueMark(due, status: card.status, now: gnome.clock.now)
+        let mark = Presentation.dueMark(due, status: card.status, now: gnome.clock.now, language: gnome.language)
         HStack(spacing: 4) {
           GnomeGlyph.calendar.image(size: Metric.glyphCardMeta)
           Text(verbatim: mark.text)

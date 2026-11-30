@@ -125,18 +125,19 @@ extension Gnome {
 
   /// The one derivation of what the update UI shows.
   public var updateFacts: UpdateFacts {
+    let l10n = self.l10n
     let offer: UpdateOfferFacts?
     let status: String
     let tone: UpdateFacts.Tone
     switch update {
-    case .idle: (offer, status, tone) = (nil, L10n.updateNotChecked, .neutral)
-    case .checking: (offer, status, tone) = (nil, L10n.checking, .neutral)
-    case .upToDate(let version): (offer, status, tone) = (nil, L10n.updateUpToDate(version), .ok)
-    case .available(let facts): (offer, status, tone) = (facts, L10n.updateAvailable(facts.version), .warn)
-    case .downloading: (offer, status, tone) = (nil, L10n.updateDownloading, .neutral)
-    case .verifying: (offer, status, tone) = (nil, L10n.updateVerifying, .neutral)
-    case .readyToRelaunch: (offer, status, tone) = (nil, L10n.updateRestarting, .neutral)
-    case .failed(let code): (offer, status, tone) = (nil, L10n.updateFailure(code), .bad)
+    case .idle: (offer, status, tone) = (nil, l10n.updateNotChecked, .neutral)
+    case .checking: (offer, status, tone) = (nil, l10n.checking, .neutral)
+    case .upToDate(let version): (offer, status, tone) = (nil, l10n.updateUpToDate(version), .ok)
+    case .available(let facts): (offer, status, tone) = (facts, l10n.updateAvailable(facts.version), .warn)
+    case .downloading: (offer, status, tone) = (nil, l10n.updateDownloading, .neutral)
+    case .verifying: (offer, status, tone) = (nil, l10n.updateVerifying, .neutral)
+    case .readyToRelaunch: (offer, status, tone) = (nil, l10n.updateRestarting, .neutral)
+    case .failed(let code): (offer, status, tone) = (nil, l10n.updateFailure(code), .bad)
     }
     let blocked = updateInstallBlockedReason
     return UpdateFacts(
@@ -147,10 +148,10 @@ extension Gnome {
   /// Why this bundle cannot install an update (L10n), nil when it can.
   var updateInstallBlockedReason: String? {
     if let preview { return preview.updateBlockedReason }
-    guard let services else { return L10n.updateBlockedDebug }
+    guard let services else { return l10n.updateBlockedDebug }
     switch services.updateEligibility {
     case .eligible: return nil
-    case .blocked(let reason): return L10n.updateBlocked(reason)
+    case .blocked(let reason): return l10n.updateBlocked(reason)
     }
   }
 
@@ -194,15 +195,15 @@ extension Gnome {
     case .success(.upToDate(let version)):
       pendingOffer = nil
       update = .upToDate(version)
-      if userInitiated { attention.show(L10n.updateUpToDate(version)) }
+      if userInitiated { attention.show(l10n.updateUpToDate(version)) }
     case .success(.available(let offer)):
       pendingOffer = offer
       update = .available(Gnome.facts(of: offer))
-      if userInitiated { attention.show(L10n.updateAvailableToast(offer.version)) }
+      if userInitiated { attention.show(l10n.updateAvailableToast(offer.version)) }
     case .failure(let error):
       pendingOffer = nil
       update = .failed(code: error.code.rawValue)
-      if userInitiated { attention.show(L10n.updateFailure(error.code.rawValue)) }
+      if userInitiated { attention.show(l10n.updateFailure(error.code.rawValue)) }
     }
     closeUpdatePromptIfStale()
   }
@@ -270,7 +271,7 @@ extension Gnome {
   private func installFailed(_ error: UpdateError) {
     pendingOffer = nil
     update = .failed(code: error.code.rawValue)
-    attention.show(L10n.updateFailure(error.code.rawValue))
+    attention.show(l10n.updateFailure(error.code.rawValue))
   }
 
   @concurrent

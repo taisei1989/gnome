@@ -14,6 +14,7 @@ struct IntegrationsPane: View {
 
   var body: some View {
     let integrations = gnome.integrations
+    let l10n = gnome.l10n
     Form {
       Section {
         IntegrationRowView(row: integrations.github)
@@ -28,19 +29,19 @@ struct IntegrationsPane: View {
         IntegrationRowView(row: integrations.slack)
         if integrations.slack.action == .enterToken {
           HStack {
-            SecureField(L10n.slackToken, text: $slackToken)
+            SecureField(l10n.slackToken, text: $slackToken)
               .onSubmit { integrations.saveSlackToken(slackToken) { ok in if ok { slackToken = "" } } }
-            Button(L10n.saveToken) { integrations.saveSlackToken(slackToken) { ok in if ok { slackToken = "" } } }
+            Button(l10n.saveToken) { integrations.saveSlackToken(slackToken) { ok in if ok { slackToken = "" } } }
               .disabled(slackToken.isEmpty)
           }
-          Button(L10n.createSlackApp) { openURL(integrations.slackCreateAppURL) }.buttonStyle(.link)
+          Button(l10n.createSlackApp) { openURL(integrations.slackCreateAppURL) }.buttonStyle(.link)
         }
       }
       Section {
-        Button(L10n.refetchLinks) { gnome.refetchLinkTitles() }
+        Button(l10n.refetchLinks) { gnome.refetchLinkTitles() }
         // Live (CHANGE): recomputed from the index, not only on re-render.
         ForEach(gnome.index.linkErrorCounts, id: \.code) { entry in
-          Text(verbatim: L10n.linkErrorSummaryLine(entry.code, entry.count))
+          Text(verbatim: l10n.linkErrorSummaryLine(entry.code, entry.count))
             .textRole(.meta).foregroundStyle(GnomeColor.secondary.color)
         }
       }
@@ -57,6 +58,7 @@ struct IntegrationRowView: View {
   var connect: (() -> Void)?
 
   var body: some View {
+    let l10n = gnome.l10n
     LabeledContent {
       HStack(spacing: 12) {
         StatusText(row.status, tone: row.tone)
@@ -66,20 +68,21 @@ struct IntegrationRowView: View {
     } label: {
       Text(verbatim: row.name).textRole(.bodyMedium)
     }
-    if case .copyCommand(let command) = row.action { CopyBox(text: command) }
+    if case .copyCommand(let command) = row.action { CopyBox(text: command, l10n: l10n) }
     if let detail = row.detail {
       Text(verbatim: detail).textRole(.meta).foregroundStyle(GnomeColor.secondary.color)
     }
   }
 
   @ViewBuilder private var action: some View {
+    let l10n = gnome.l10n
     switch row.action {
     case .none, .copyCommand, .enterToken:
       EmptyView()
-    case .connect, .reconnect:  // the status line already says 再接続が必要です; both run the same one-click flow
-      Button(L10n.connect) { connect?() }.disabled(row.isBusy)
+    case .connect, .reconnect:  // the status line already says 再接続が必要; both run the same one-click flow
+      Button(l10n.connect) { connect?() }.disabled(row.isBusy)
     case .disconnect:
-      Button(L10n.disconnect) { gnome.integrations.disconnect(row.service) }.disabled(row.isBusy)
+      Button(l10n.disconnect) { gnome.integrations.disconnect(row.service) }.disabled(row.isBusy)
     }
   }
 }

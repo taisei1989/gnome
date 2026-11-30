@@ -88,8 +88,8 @@ A rule an agent can break by copying the nearest file should be [tool].
 - **R8** Swift 6 language mode, strict concurrency, warnings are errors. No `@unchecked Sendable`,
   `nonisolated(unsafe)`, `try!`, `as!` or force unwrap outside tests without a `// SAFETY:` comment saying why.
   **[tool]** (`Package.swift`, repo-checks `unsafe`)
-- **R9** Domain errors use typed throws (`throws(TaskboardError)`); user-visible text comes from the error's
-  `message`, never from string literals at call sites. **[prose]**
+- **R9** Domain errors use typed throws (`throws(TaskboardError)`); wire errors come from `TaskboardError.message`,
+  and native app user-visible text comes from `L10n`, never from string literals at call sites. **[prose]**
 - **R10** Tests use Swift Testing (`import Testing`). A bug fix starts with a failing test; an MCP bug fix starts with
   a failing conformance scenario or vector. A test that waits for an implementation is `.disabled("pending: ...")`,
   never deleted. **[prose]**
@@ -98,12 +98,12 @@ A rule an agent can break by copying the nearest file should be [tool].
   needs the `xcodeproj` PR label. **[tool]** (repo-checks `pbxproj`, a Claude Code `deny` rule)
 - **R12** Format with the toolchain's `swift format` and `.swift-format`; the Claude Code hook formats on edit, CI runs
   `swift format lint --strict`. **[tool]**
-- **R13** UI text and tool descriptions are verbatim from the reference (mixed Japanese / English): do not translate,
-  rephrase or add strings without listing them in the one place that owns them. **[prose]**
+- **R13** MCP tool descriptions are verbatim from the reference (`ToolSpecs.swift`); native app UI strings live in
+  `L10n` (`GnomeModel`) with both Japanese and English entries — never add or hardcode strings outside the table. **[prose]**
 - **R15** Changes to the published compatibility fixtures require explicit review. **[tool]** (`oracle-pins`, `version-sync`)
-- **R16** Documentation language: code, comments, ADRs and `docs/` are English. UI strings and tool descriptions are
-  verbatim reference text. Japanese reports, PR bodies and documents for the owner follow the owner's own agent
-  instructions. **[prose]**
+- **R16** Documentation language: code, comments, ADRs and `docs/` are English. MCP tool descriptions are verbatim
+  reference text; native app UI strings are bilingual (Japanese / English) in `L10n`. Japanese reports, PR bodies and
+  documents for the owner follow the owner's own agent instructions. **[prose]**
 - **R17** App updates ([ADR 0003](docs/adr/0003-app-updates.md)). The app is found, downloaded, verified and replaced only
   through `GnomeInstall.AppUpdater` (`gh` through its `Spawner`, no stored token; SHA-256, bundle identity, `codesign` and
   the embedded helper checked before anything moves; the swap done by the STAGED bundle's own helper after the app exits,
@@ -142,10 +142,11 @@ Enforcement tags as above; "banned" means a group of repo-checks `banned` (`tool
   `#colorLiteral`, `NSColor(`, `.font(.system(size:`, `Font.custom(` or numeric `cornerRadius:` in `GnomeUI`. A new
   value is a new named token that cites its `style.css` rule; a parity test checks the table against the frozen
   `style.css`. **[tool]** (banned: `ui-literal-tokens`) **[test]**
-- **A6** Every user-visible string comes from `L10n` (`GnomeModel`), verbatim from the reference. No string literal as
-  the first argument of `Text(`, `Button(`, `Label(`, `Toggle(`, `Picker(`, `TextField(`, `Section(`, ... or of `.help(`,
-  `.accessibilityLabel(`, ...; user content is `Text(verbatim:)` or a `String` variable, never a literal (a literal is
-  parsed as Markdown). **[tool]** (banned: `ui-literal-strings`; sees a literal one line break after the parenthesis)
+- **A6** Every user-visible string comes from `L10n` (`GnomeModel`), supporting both Japanese and English. No string
+  literal as the first argument of `Text(`, `Button(`, `Label(`, `Toggle(`, `Picker(`, `TextField(`, `Section(`, ... or
+  of `.help(`, `.accessibilityLabel(`, ...; user content is `Text(verbatim:)` or a `String` variable, never a literal
+  (a literal is parsed as Markdown). **[tool]** (banned: `ui-literal-strings`; sees a literal one line break after the
+  parenthesis)
 - **A7** One intent per user verb: every surface (inspector, context menu, Issue menu, drag, VoiceOver action, keyboard)
   calls the same `Gnome` method. A menu or context item without an existing intent is a new feature and needs owner
   sign-off. **[prose]** (A19 enforces it for commands)

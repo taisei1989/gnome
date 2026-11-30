@@ -340,7 +340,9 @@ nonisolated public struct InspectorFacts: Identifiable, Hashable, Sendable {
 
   /// Built from the index (O(1) lookups; sub-issues from the children map) and the cached T3 catalog (run labels).
   /// `zone` formats the timeline's `M/d HH:mm` times (the process zone in the app, injected in tests).
-  init(task: BoardTask, index: BoardIndex, catalog: T3CatalogNames?, zone: any JSTimeZone) {
+  init(
+    task: BoardTask, index: BoardIndex, catalog: T3CatalogNames?, zone: any JSTimeZone, language: AppLanguage = .ja
+  ) {
     let issue = IssueID(task.id)
     let subs = index.subIssues(of: issue)
     id = issue
@@ -352,11 +354,11 @@ nonisolated public struct InspectorFacts: Identifiable, Hashable, Sendable {
     status = StatusID(task.status)
     due = task.due.map(DueValue.init)
     tags = task.tags.map { TagChip(label: $0.string, paletteIndex: tagPaletteIndex($0)) }
-    links = task.links.map(LinkRow.init)
+    links = task.links.map { LinkRow($0, language: language) }
     parent = index.parent(of: task).map {
       ParentCrumb(id: IssueID($0.id), idText: $0.id.raw.string, title: $0.title.value.string)
     }
-    subIssues = subs.map(SubIssueRow.init)
+    subIssues = subs.map { SubIssueRow($0, language: language) }
     subIssueProgress =
       subs.isEmpty ? nil : ChecklistFraction(done: subs.filter { $0.status == .done }.count, total: subs.count)
     timeline = InspectorFacts.timeline(of: task, catalog: catalog, zone: zone)
@@ -396,14 +398,14 @@ nonisolated public struct InspectorFacts: Identifiable, Hashable, Sendable {
 
 nonisolated extension LinkRow {
   /// `linkRowHtml`: the title or `hostPathLabel`, clickable only for https, the error help for a failed resolution.
-  init(_ link: Link) {
+  init(_ link: Link, language: AppLanguage = .ja) {
     let href = link.url.href
     url = href.string
     label = linkLabel(link).string
     host = link.url.hostname.toLowerCase().string
     isClickable = href.startsWith("https://")
     if case .error(let code) = link.state {
-      errorHelp = L10n.linkErrorHelp(code?.string ?? LinkErrorCode.failed.rawValue)
+      errorHelp = L10n(language).linkErrorHelp(code?.string ?? LinkErrorCode.failed.rawValue)
     } else {
       errorHelp = nil
     }
@@ -411,13 +413,13 @@ nonisolated extension LinkRow {
 }
 
 nonisolated extension SubIssueRow {
-  init(_ task: BoardTask) {
+  init(_ task: BoardTask, language: AppLanguage = .ja) {
     let title = task.title.value.string
     let idText = task.id.raw.string
     let status = StatusID(task.status)
     self.init(
       id: IssueID(task.id), idText: idText, title: title, status: status,
-      accessibilityLabel: L10n.subIssueRow(title, idText, status))
+      accessibilityLabel: L10n(language).subIssueRow(title, idText, status))
   }
 }
 
