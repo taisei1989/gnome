@@ -51,7 +51,7 @@ table in `tools/repo-checks/Layers.swift`: changing the graph is a reviewed chan
 | Locking, atomic writes, errno text, notify handshake, file watching | `TaskboardStore` |
 | A tool name, description, schema, argument check | `TaskboardMCP` (`ToolSpecs.swift` for the strings) |
 | `trim`, `toLowerCase`, `Date.parse`, URL normalization, number formatting | `JSCompat` |
-| Run a task in T3 Code, resolve a link title (GitHub, web, Notion, Slack), fetch a favicon, Keychain secrets | `GnomeIntegrations` |
+| Run a task in T3 Code, resolve a link title (GitHub, web, Notion, Slack, Google), fetch a favicon, Keychain secrets | `GnomeIntegrations` |
 | Put `gnome-mcp` on disk, register it with an agent, diagnose | `GnomeInstall` |
 | Find, download, verify and swap in a newer Gnome.app (`AppUpdater`; `gnome-mcp app-update`) | `GnomeInstall` (ADR 0003) |
 | Colours, type scale, metrics, button styles, glyphs, the text editor (content layer only) | `GnomeDesign` |

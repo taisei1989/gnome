@@ -245,6 +245,11 @@ nonisolated public struct L10n: Hashable, Sendable {
   public var slackToken: String { pick(ja: "ユーザー OAuth トークン", en: "User OAuth token") }
   public var saveToken: String { pick(ja: "保存", en: "Save") }
   public var createSlackApp: String { pick(ja: "Slack アプリを作成", en: "Create Slack app") }
+  public var googleClientID: String { pick(ja: "クライアント ID", en: "Client ID") }
+  public var googleClientSecret: String { pick(ja: "クライアント シークレット", en: "Client secret") }
+  public var createGoogleClient: String {
+    pick(ja: "Google Cloud で OAuth クライアントを作成", en: "Create OAuth client in Google Cloud")
+  }
   public func helperInstallFailed(_ detail: String) -> String {
     pick(ja: "MCPサーバーの書き出しに失敗しました: \(detail)", en: "Failed to install MCP server: \(detail)")
   }
@@ -399,6 +404,14 @@ nonisolated public struct L10n: Hashable, Sendable {
       pick(
         ja: "Slack で見つかりません。チャンネルに参加しているか確認してください。",
         en: "Not found in Slack. Make sure you have joined the channel.")
+    case .googleNotConnected:
+      pick(
+        ja: "Google が未接続です。設定の「連携」から接続してください。",
+        en: "Google is not connected. Connect it in Settings → Integrations.")
+    case .googleNotFound:
+      pick(
+        ja: "Google Drive で見つかりません。アクセス権があるか確認してください。",
+        en: "Not found in Google Drive. Check that you have access.")
     }
   }
 
@@ -417,6 +430,14 @@ nonisolated public struct L10n: Hashable, Sendable {
         en: "Could not register this app with Notion.")
     case .authorizationDenied:
       pick(ja: "Notion での許可が得られませんでした。", en: "Notion authorization was denied.")
+    case .googleAuthorizationDenied:
+      pick(ja: "Google への接続が許可されませんでした。", en: "Google authorization was denied.")
+    case .googleTokenExchangeFailed:
+      pick(ja: "Google の認証を完了できませんでした。", en: "Could not complete Google authorization.")
+    case .invalidClient:
+      pick(
+        ja: "クライアント ID またはクライアント シークレットを確認してください。",
+        en: "Check your client ID and client secret.")
     case .tokenExchangeFailed:
       pick(ja: "Notion の認証を完了できませんでした。", en: "Could not complete Notion authentication.")
     case .invalidToken:

@@ -1,7 +1,7 @@
 // Round 2: native Notion / Slack link titles (owner: "must work natively for personal use").
 //
-// Public surface = two actors with the same four verbs (status / connect / disconnect / title) plus the Keychain-backed
-// `SecretStore` (Keychain.swift). Everything wire-level (OAuth metadata, DCR, PKCE, token refresh, MCP Streamable HTTP
+// Public surface = two actors with the same four verbs (status / connect / disconnect / title; the third, Google, is in
+// GoogleConnector.swift) plus the Keychain-backed `SecretStore` (Keychain.swift). Everything wire-level (OAuth metadata, DCR, PKCE, token refresh, MCP Streamable HTTP
 // framing, Slack Web API envelopes) is `internal` (rule I6), so the app module cannot depend on a transport type.
 //
 // The browser is injected (`WebAuthorizer`), not owned: the UI passes SwiftUI's `\.webAuthenticationSession` action, so
@@ -44,6 +44,10 @@ public enum ConnectError: Error, Sendable, Hashable {
   case discoveryFailed, registrationFailed, authorizationDenied, tokenExchangeFailed
   /// Slack auth.test failed.
   case invalidToken
+  /// Google rejected the pasted client id / secret (or none is stored for a reconnect).
+  case invalidClient
+  /// The Google flow's own wording (`authorizationDenied` / `tokenExchangeFailed` name Notion); only `GoogleConnector` throws these.
+  case googleAuthorizationDenied, googleTokenExchangeFailed
   case network(String)
   case keychain(Int32)
 
@@ -54,7 +58,10 @@ public enum ConnectError: Error, Sendable, Hashable {
     case .registrationFailed: "Notion にこのアプリを登録できませんでした。"
     case .authorizationDenied: "Notion での許可が得られませんでした。"
     case .tokenExchangeFailed: "Notion の認証を完了できませんでした。"
+    case .googleAuthorizationDenied: "Google での許可が得られませんでした。"
+    case .googleTokenExchangeFailed: "Google の認証を完了できませんでした。"
     case .invalidToken: "トークンが正しくありません。User OAuth Token を確認してください。"
+    case .invalidClient: "クライアント ID またはクライアントシークレットが正しくありません。"
     case .network(let detail): "ネットワークエラー: \(detail)"
     case .keychain(let status): "キーチェーンに保存できませんでした (\(status))"
     }

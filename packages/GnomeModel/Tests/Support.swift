@@ -104,17 +104,18 @@ func deadSession() -> URLSession {
 @MainActor
 func makeServices(
   _ box: Sandbox, store: TaskboardStore? = nil, bridge: any T3Bridging = FakeBridge(),
-  notifier: any SystemNotifier = FakeNotifier()
+  notifier: any SystemNotifier = FakeNotifier(), secrets: any SecretStore = InMemorySecretStore()
 ) -> AppServices {
   let store = store ?? box.store()
   let processes = ProcessRunner(environment: ["HOME": box.directory, "PATH": ""], searchPrefix: [])
-  let secrets = InMemorySecretStore()
   let notion = NotionConnector(secrets: secrets, session: deadSession())
   let slack = SlackConnector(secrets: secrets, session: deadSession())
+  let google = GoogleConnector(secrets: secrets, session: deadSession())
   let enricher = LinkEnricher(
-    store: store, processes: processes, notion: notion, slack: slack, session: deadSession())
+    store: store, processes: processes, notion: notion, slack: slack, google: google, session: deadSession())
   return AppServices(
-    store: store, bridge: bridge, enricher: enricher, notion: notion, slack: slack, processes: processes,
+    store: store, bridge: bridge, enricher: enricher, notion: notion, slack: slack, google: google,
+    processes: processes,
     notifier: notifier, installer: nil, helperPath: nil, home: box.directory,
     zone: SystemTimeZone(identifier: "Asia/Tokyo"))
 }
@@ -317,7 +318,7 @@ struct Harness {
 
   init(
     bridge: FakeBridge = FakeBridge(), notifier: FakeNotifier = FakeNotifier(), timing: Attention.Timing = .reference,
-    active: Bool = true, defaults: UserDefaults = freshDefaults()
+    active: Bool = true, defaults: UserDefaults = freshDefaults(), secrets: any SecretStore = InMemorySecretStore()
   ) throws {
     box = try Sandbox()
     store = box.store()
@@ -325,7 +326,8 @@ struct Harness {
     self.notifier = notifier
     self.defaults = defaults
     gnome = makeGnome(
-      makeServices(box, store: store, bridge: bridge, notifier: notifier), defaults: defaults, timing: timing,
+      makeServices(box, store: store, bridge: bridge, notifier: notifier, secrets: secrets), defaults: defaults,
+      timing: timing,
       active: active)
   }
 
