@@ -247,6 +247,18 @@ struct IntentTests {
   }
 
   /// Polls the store's board until `condition` holds. The deadline only bounds a FAILING test (a passing one returns as
+  @Test func flushPendingWritesWaitsForInFlightRenameToLandOnDisk() async throws {
+    let harness = try Harness()
+    defer { harness.finish() }
+    let id = try await harness.seed("Before")
+    try await harness.sync()
+    harness.gnome.rename(IssueID(text: id), to: "After quit flush")
+    #expect(harness.gnome.hasPendingWrites)
+    await harness.gnome.flushPendingWrites()
+    #expect(!harness.gnome.hasPendingWrites)
+    #expect(try await harness.task(id)?.title.value.string == "After quit flush")
+  }
+
   /// soon as the write lands), so it is generous: the full suite runs in parallel under load in CI.
   private func waitForBoard(_ harness: Harness, _ condition: @escaping (Board) -> Bool) async -> Bool {
     let deadline = ContinuousClock.now + .seconds(60)

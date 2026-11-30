@@ -179,16 +179,12 @@ struct RunSheetView: View {
     case .failed(let message, let form):
       if let form {
         ScrollView {
-          VStack(alignment: .leading, spacing: 0) {
-            RunFormView(session: session, form: form, activity: $messageActivity)
-            RunErrorBox(message: message)
-          }
+          RunFormView(session: session, form: form, activity: $messageActivity)
         }
+        RunErrorBox(message: message).padding(.top, 8)
       } else {
-        VStack {
-          Spacer(minLength: 0)
-          RunErrorBox(message: message)
-          Spacer(minLength: 0)
+        ScrollView {
+          RunErrorBox(message: message).padding(.vertical, 16)
         }
       }
     }
