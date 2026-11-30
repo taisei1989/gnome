@@ -788,7 +788,7 @@ struct UpdateApplyTests {
 
 @Suite("Update launch")
 struct UpdateLaunchTests {
-  @Test func theStagedHelperIsStartedDetachedWithTheApplyArguments() throws {
+  @Test(.tags(.timing)) func theStagedHelperIsStartedDetachedWithTheApplyArguments() throws {
     let rig = UpdateRig()
     let staged = rig.staged()
     let record = rig.t.root + "/helper-run.txt"

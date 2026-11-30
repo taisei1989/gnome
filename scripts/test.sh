@@ -15,12 +15,14 @@ trap 'rm -f "$list"' EXIT
 # Builds the tests when they are stale; the passes below then skip the build planning.
 swift test list "$@" --event-stream-output-path "$list" --experimental-event-stream-version 99 >/dev/null
 
-# A suite id selects its whole subtree; a function id carries a /File.swift:line:column suffix that the filter sees too.
+# The filter matches the whole id. A suite id selects its subtree (a `.` or `/` continues it). A function id is matched
+# in full, `/File.swift:line:column` suffix included and anchored with `$`: without the suffix, tagging one overload
+# (`f(_: Int)`) would select every other overload with the same name and labels.
 timing=$(
   jq -rs '
     [ .[] | select(.kind == "test" and ((.payload._tags // []) | index(".timing"))) | .payload
-      | (if .kind == "function" then .id | sub("/[^/]*:[0-9]+:[0-9]+$"; "") else .id end)
-      | "^" + gsub("(?<c>[.()\\[\\]{}*+?^$|\\\\])"; "\\\(.c)") + "([./]|$)" ]
+      | (.id | gsub("(?<c>[.()\\[\\]{}*+?^$|\\\\])"; "\\\(.c)")) as $id
+      | if .kind == "function" then "^" + $id + "$" else "^" + $id + "([./]|$)" end ]
     | join("|")' "$list"
 )
 if [ -z "$timing" ]; then

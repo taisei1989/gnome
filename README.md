@@ -7,7 +7,7 @@ and an MCP server, `gnome-mcp`, that is a drop-in replacement for the reference 
 
 ## Quickstart
 
-Needs Xcode 26.x (Swift 6.3).
+Needs Xcode 26.x (Swift 6.3); `make test` also needs `jq` (macOS 26 ships `/usr/bin/jq`).
 
 ```sh
 make bootstrap     # toolchain check, package resolve, git hooks, .gnome-dev/

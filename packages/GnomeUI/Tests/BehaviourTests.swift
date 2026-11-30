@@ -20,7 +20,7 @@ extension GnomeUISuite {
       Snapshot.descendants(of: root, as: NSTextView.self).last
     }
 
-    @Test func switchingIssuesDiscardsTheComposerDraft() {
+    @Test(.tags(.timing)) func switchingIssuesDiscardsTheComposerDraft() {
       let gnome = Fixture.gnome(open: "TB-5")
       let host = Snapshot.Host(
         content: InspectorHost().environment(gnome).frame(width: 520, height: 900),

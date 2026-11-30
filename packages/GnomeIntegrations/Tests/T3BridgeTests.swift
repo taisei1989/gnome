@@ -379,16 +379,16 @@ struct T3BridgeTests {
   @Test(.tags(.timing)) func theBudgetEndsASlowCatalogAndStillRevokes() async throws {
     let rig = try T3Rig()
     defer { rig.remove() }
-    // The budget must comfortably cover the fake `t3 auth session issue` spawn (a 3 s budget lost that race while the
-    // whole suite ran in parallel, so no session existed to revoke); the HTTP reply is delayed far beyond the budget, so
-    // it is still the budget that ends the catalog. The `.timing` pass runs this alone, so 5 s is ample.
+    // The budget also covers issuing the session (the fake `t3 auth session issue` spawn), which can be slow on a hosted
+    // runner: a 3 s budget lost that race, so no session existed to revoke. 15 s leaves that room; the HTTP reply is
+    // delayed far beyond the budget, so it is still the budget that ends the catalog.
     rig.server.setHandler { _ in
       var reply = FakeResponse.text("{}")
       reply.initialDelay = 120
       return reply
     }
     let started = ContinuousClock.now
-    await #expect(throws: BridgeError.noResponse) { try await rig.engine(catalogBudget: .seconds(5)).catalog() }
+    await #expect(throws: BridgeError.noResponse) { try await rig.engine(catalogBudget: .seconds(15)).catalog() }
     #expect(ContinuousClock.now - started < .seconds(60))
     #expect(
       rig.calls.hasSuffix("t3 auth session revoke sess1\n"),

@@ -1,8 +1,10 @@
 // A snapshot bitmap decoded once. Reading a pixel through `NSBitmapImageRep.colorAt` allocates an `NSColor` and runs a
 // colour conversion per pixel (about 1.3 us each, in a debug build): a 1280 x 852 window scanned twice by
 // `Expect.rendered` was most of the GnomeUI suite's CPU time. A UI image holds a few thousand distinct pixel values and
-// long flat runs, so the image is stored as a palette of its distinct values plus one palette index per pixel.
-// Only Device RGB bitmaps (what `Snapshot` allocates) are decoded: `colorAt` reads other colour spaces another way.
+// long flat runs, so the image is stored as a palette of its distinct values plus one palette index per pixel. The
+// palette is converted by `colorAt(x:y:)?.usingColorSpace(.sRGB)` itself, once per distinct raw value, so the colours
+// are AppKit's own (premultiplied alpha included), never a re-implementation. That needs the four bytes of a pixel to be
+// all `colorAt` reads, so only 8-bit Device RGB bitmaps (what `Snapshot` allocates) are accepted.
 
 import AppKit
 
@@ -10,7 +12,7 @@ extension Snapshot {
   struct Pixels {
     let width: Int
     let height: Int
-    /// The distinct pixel values, each converted exactly as `colorAt(x:y:)?.usingColorSpace(.sRGB)` converted it.
+    /// The distinct pixel values, each converted by `colorAt(x:y:)?.usingColorSpace(.sRGB)` at a pixel that holds it.
     let palette: [SRGB]
     /// How many pixels hold each palette entry.
     private let counts: [Int]
@@ -21,24 +23,25 @@ extension Snapshot {
       precondition(
         !rep.isPlanar && rep.bitsPerSample == 8 && rep.bitsPerPixel == 32 && rep.samplesPerPixel == 4 && rep.hasAlpha
           && rep.colorSpace == .deviceRGB && rep.bitmapFormat.subtracting(.alphaNonpremultiplied).isEmpty
-          && rep.bytesPerRow % 4 == 0 && rep.pixelsWide > 0 && rep.pixelsHigh > 0,
+          && rep.pixelsWide > 0 && rep.pixelsHigh > 0 && rep.bytesPerRow >= rep.pixelsWide * 4
+          && rep.bytesPerPlane >= rep.bytesPerRow * rep.pixelsHigh,
         "snapshot bitmaps are 8-bit Device RGB with the alpha last: got \(rep)")
       guard let data = rep.bitmapData else { preconditionFailure("snapshot bitmap has no pixel data") }
-      let premultiplied = !rep.bitmapFormat.contains(.alphaNonpremultiplied)
       let scanned = Self.scan(data, bytesPerRow: rep.bytesPerRow, width: rep.pixelsWide, height: rep.pixelsHigh)
       width = rep.pixelsWide
       height = rep.pixelsHigh
-      palette = scanned.values.map { Self.convert($0, premultiplied: premultiplied) }
+      palette = scanned.firstPositions.map { Self.convert(rep, x: $0.x, y: $0.y) }
       counts = scanned.counts
       indices = scanned.indices
     }
 
-    /// The distinct raw RGBA values (in order of first appearance), how many pixels hold each, and every pixel's
-    /// index into them. Flat areas dominate a UI image, so only a change of value costs a dictionary lookup.
+    /// The distinct raw RGBA values (in order of first appearance, each as the pixel where it first appears), how many
+    /// pixels hold each, and every pixel's index into them. Flat areas dominate a UI image, so only a change of value
+    /// costs a dictionary lookup. Pixels are read unaligned: nothing promises `bytesPerRow` keeps rows 4-aligned.
     private static func scan(_ data: UnsafePointer<UInt8>, bytesPerRow: Int, width: Int, height: Int)
-      -> (values: [UInt32], counts: [Int], indices: [UInt32])
+      -> (firstPositions: [(x: Int, y: Int)], counts: [Int], indices: [UInt32])
     {
-      var values: [UInt32] = []
+      var firstPositions: [(x: Int, y: Int)] = []
       var counts: [Int] = []
       var lookup: [UInt32: UInt32] = [:]
       let out = UnsafeMutablePointer<UInt32>.allocate(capacity: width * height)
@@ -46,15 +49,16 @@ extension Snapshot {
       var runStart = 0
       var previousValue = UnsafeRawPointer(data).loadUnaligned(as: UInt32.self)
       var previousIndex: UInt32 = 0
-      values.append(previousValue)
+      firstPositions.append((0, 0))
       counts.append(0)
       lookup[previousValue] = 0
       var y = 0
       while y < height {
-        let row = UnsafeRawPointer(data + y * bytesPerRow).assumingMemoryBound(to: UInt32.self)
+        let row = UnsafeRawPointer(data + y * bytesPerRow)
         var x = 0
         while x < width {
-          if row[x] == previousValue {
+          let value = row.loadUnaligned(fromByteOffset: x * 4, as: UInt32.self)
+          if value == previousValue {
             x += 1
             continue
           }
@@ -62,13 +66,13 @@ extension Snapshot {
           counts[Int(previousIndex)] += position - runStart
           (out + runStart).update(repeating: previousIndex, count: position - runStart)
           runStart = position
-          previousValue = row[x]
-          if let known = lookup[previousValue] {
+          previousValue = value
+          if let known = lookup[value] {
             previousIndex = known
           } else {
-            previousIndex = UInt32(values.count)
-            lookup[previousValue] = previousIndex
-            values.append(previousValue)
+            previousIndex = UInt32(firstPositions.count)
+            lookup[value] = previousIndex
+            firstPositions.append((x, y))
             counts.append(0)
           }
           x += 1
@@ -78,26 +82,15 @@ extension Snapshot {
       let total = width * height
       counts[Int(previousIndex)] += total - runStart
       (out + runStart).update(repeating: previousIndex, count: total - runStart)
-      return (values, counts, Array(UnsafeBufferPointer(start: out, count: total)))
+      return (firstPositions, counts, Array(UnsafeBufferPointer(start: out, count: total)))
     }
 
-    /// One raw RGBA value (byte 0 is red, byte 3 alpha: little-endian load) as `colorAt` returns it, then in sRGB.
-    private static func convert(_ value: UInt32, premultiplied: Bool) -> SRGB {
-      let alpha = Double(value >> 24)
-      var red = Double(value & 0xff)
-      var green = Double((value >> 8) & 0xff)
-      var blue = Double((value >> 16) & 0xff)
-      if premultiplied {
-        // A fully transparent pixel is black (0, 0, 0, 0), as `colorAt` returns it.
-        (red, green, blue) = alpha == 0 ? (0, 0, 0) : (red / alpha, green / alpha, blue / alpha)
-      } else {
-        (red, green, blue) = (red / 255, green / 255, blue / 255)
-      }
-      let color = NSColor(deviceRed: red, green: green, blue: blue, alpha: alpha / 255)
-      guard let converted = color.usingColorSpace(.sRGB) else { return SRGB(r: 0, g: 0, b: 0, a: 0) }
+    /// The pixel at (x, y) exactly as `Shot.color` returned it before pixels were decoded once: `colorAt`, in sRGB.
+    private static func convert(_ rep: NSBitmapImageRep, x: Int, y: Int) -> SRGB {
+      guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return transparent }
       return SRGB(
-        r: Double(converted.redComponent), g: Double(converted.greenComponent), b: Double(converted.blueComponent),
-        a: Double(converted.alphaComponent))
+        r: Double(color.redComponent), g: Double(color.greenComponent), b: Double(color.blueComponent),
+        a: Double(color.alphaComponent))
     }
 
     private static let transparent = SRGB(r: 0, g: 0, b: 0, a: 0)
