@@ -194,7 +194,11 @@ nonisolated extension PreviewBoard {
 
 nonisolated extension PreviewBoard {
   /// The reference seed board plus the v0.2.0 features, at 2026-11-30 09:00 (a Monday), clock frozen.
-  public static var seed: PreviewBoard {
+  public static var seed: PreviewBoard { seed(language: .ja) }
+
+  /// Seed board with app-chrome fixture labels derived for `language`.
+  public static func seed(language: AppLanguage) -> PreviewBoard {
+    let l10n = L10n(language)
     let now = LocalMinute(year: 2026, month: 11, day: 30, hour: 9, minute: 0)
     func due(_ y: Int, _ m: Int, _ d: Int, _ time: (Int, Int)? = nil) -> DueValue {
       guard let value = DueValue(year: y, month: m, day: d, hour: time?.0, minute: time?.1) else {
@@ -259,7 +263,7 @@ nonisolated extension PreviewBoard {
       let c = card(number)
       return SubIssueRow(
         id: c.id, idText: c.idText, title: c.title, status: c.status,
-        accessibilityLabel: L10n.subIssueRow(c.title, c.idText, c.status))
+        accessibilityLabel: l10n.subIssueRow(c.title, c.idText, c.status))
     }
 
     let tb5 = card(5)
@@ -269,7 +273,7 @@ nonisolated extension PreviewBoard {
       links: tb5.links.enumerated().map { index, link in
         LinkRow(
           url: link.url, label: link.label, host: link.host, isClickable: true,
-          errorHelp: index == 2 ? L10n.linkErrorHelp("notion_not_connected") : nil)
+          errorHelp: index == 2 ? l10n.linkErrorHelp("notion_not_connected") : nil)
       }, parent: nil, subIssues: [subRow(7), subRow(8)], subIssueProgress: ChecklistFraction(done: 1, total: 2),
       timeline: [
         .created(id: "created", time: "11/29 15:40"),
@@ -317,13 +321,13 @@ nonisolated extension PreviewBoard {
           CopyCommand(id: "codex", label: "Codex", text: "codex mcp add taskboard -- ~/.taskboard/bin/gnome-mcp"),
         ]),
       github: IntegrationsModel.Row(
-        service: .github, name: "GitHub", status: L10n.connectedAs("octocat"), tone: .ok, action: .none),
+        service: .github, name: "GitHub", status: l10n.connectedAs("octocat"), tone: .ok, action: .none),
       notion: IntegrationsModel.Row(
-        service: .notion, name: "Notion", status: L10n.notConnected, tone: .neutral, action: .connect),
+        service: .notion, name: "Notion", status: l10n.notConnected, tone: .neutral, action: .connect),
       slack: IntegrationsModel.Row(
-        service: .slack, name: "Slack", status: L10n.notConnected, tone: .neutral, action: .enterToken),
+        service: .slack, name: "Slack", status: l10n.notConnected, tone: .neutral, action: .enterToken),
       google: IntegrationsModel.Row(
-        service: .google, name: "Google", status: L10n.notConnected, tone: .neutral, action: .enterClient))
+        service: .google, name: "Google", status: l10n.notConnected, tone: .neutral, action: .enterClient))
   }
 }
 

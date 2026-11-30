@@ -55,7 +55,7 @@ public actor LinkEnricher {
   private let notion: any NotionTitleResolver
   private let slack: any SlackTitleResolver
   private let google: any GoogleTitleResolver
-  private let session: URLSession
+  private let preview: PreviewClient
 
   private var lastBoard: Board?
   /// Links tried this session, by resolver (`retry(_:)` forgets one resolver's links).
@@ -77,22 +77,22 @@ public actor LinkEnricher {
 
   public init(
     store: TaskboardStore, processes: ProcessRunner, notion: any NotionTitleResolver, slack: any SlackTitleResolver,
-    google: any GoogleTitleResolver, session: URLSession = .shared
+    google: any GoogleTitleResolver
   ) {
     self.init(
-      sink: store, processes: processes, notion: notion, slack: slack, google: google, session: session)
+      sink: store, processes: processes, notion: notion, slack: slack, google: google, preview: .live)
   }
 
   init(
     sink: any LinkEnrichmentStore, processes: ProcessRunner, notion: any NotionTitleResolver,
-    slack: any SlackTitleResolver, google: any GoogleTitleResolver, session: URLSession
+    slack: any SlackTitleResolver, google: any GoogleTitleResolver, preview: PreviewClient
   ) {
     self.store = sink
     self.processes = processes
     self.notion = notion
     self.slack = slack
     self.google = google
-    self.session = session
+    self.preview = preview
   }
 
   // MARK: Feed
@@ -192,14 +192,14 @@ public actor LinkEnricher {
       let title: JSString
       switch LinkSource(link) {
       case .github:
-        let session = session
+        let preview = preview
         title = try await GitHubTitles.title(href: href, processes: processes) { (url) async throws(LinkResolveError) in
-          try await WebTitles.title(href: url, session: session)
+          try await WebTitles.title(href: url, client: preview)
         }
       case .notion: title = try await notion.title(for: link.url)
       case .slack: title = try await slack.title(for: link.url)
       case .google: title = try await google.title(for: link.url)
-      case .web: title = try await WebTitles.title(href: href, session: session)
+      case .web: title = try await WebTitles.title(href: href, client: preview)
       }
       return LinkMeta(title: title, state: .ok)
     } catch {
@@ -256,7 +256,7 @@ public actor LinkEnricher {
           continue
         }
         enqueue(.favicons) { [self] in
-          guard let png = await WebTitles.favicon(host: host, session: self.session) else { return }
+          guard let png = await WebTitles.favicon(host: host, client: self.preview) else { return }
           await self.faviconFetched(host, png)
         }
       }

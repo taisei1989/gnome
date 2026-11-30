@@ -105,7 +105,7 @@ struct CommandSurfaceTests {
     board.update = .available(UpdateOfferFacts(version: "1.0.1", notes: "n", published: nil))
     let offered = Gnome.preview(board)
     #expect(offered.isEnabled(.installUpdate) && offered.isEnabled(.checkForUpdates))
-    board.updateBlockedReason = L10n.updateBlockedDebug
+    board.updateBlockedReason = L10n(.ja).updateBlockedDebug
     #expect(!Gnome.preview(board).isEnabled(.installUpdate), "an offer that cannot install here disables the button")
     board.update = .checking
     #expect(!Gnome.preview(board).isEnabled(.checkForUpdates), "a check is out")

@@ -25,7 +25,7 @@ struct IntentTests {
       harness.gnome.toggleChecklistItem(IssueID(text: id), line: 0, text: "write", then: $0)
     }
     #expect(written == false)
-    let message = TaskboardError.checklistItemChanged(task: JSString(id), line: 0).message.string
+    let message = L10n(.ja).taskboardError(.checklistItemChanged(task: JSString(id), line: 0))
     #expect(harness.gnome.attention.toast?.text == message)
     #expect(try await harness.task(id) == before)  // description and updatedAt untouched
   }
@@ -79,7 +79,7 @@ struct IntentTests {
 
     let invalid = await harness.completion { harness.gnome.addLink(target, typed: "ftp://example.com/x", then: $0) }
     #expect(invalid == false)
-    #expect(harness.gnome.attention.toast?.text == "Invalid link (only http/https URLs): ftp://example.com/x")
+    #expect(harness.gnome.attention.toast?.text == L10n(.ja).taskboardError(.invalidLink("ftp://example.com/x")))
 
     // empty: ignored, the text stays
     let empty = await harness.completion { harness.gnome.addLink(target, typed: "   ", then: $0) }
@@ -126,7 +126,7 @@ struct IntentTests {
       harness.gnome.addSubIssue(under: IssueID(text: "TB-99"), title: "Lost", then: $0)
     }
     #expect(orphan == false)
-    #expect(harness.gnome.attention.toast?.text == "Task TB-99 not found")
+    #expect(harness.gnome.attention.toast?.text == L10n(.ja).taskboardError(.taskNotFound("TB-99")))
   }
 
   @Test func aCommentBumpsTheIssueAndABlankOneIsIgnored() async throws {
@@ -156,7 +156,7 @@ struct IntentTests {
     let id = try await harness.seed("Keep me")
     harness.gnome.rename(IssueID(text: id), to: "   ")
     #expect(await eventually { harness.gnome.attention.toast != nil })
-    #expect(harness.gnome.attention.toast?.text == "title must not be empty")
+    #expect(harness.gnome.attention.toast?.text == L10n(.ja).taskboardError(.titleEmpty))
     #expect(try await harness.task(id)?.title.value == "Keep me")
   }
 
@@ -241,7 +241,7 @@ struct IntentTests {
     _ = try await harness.store.apply(
       .setLinkMeta(JSString(id), url: href, LinkMeta(title: "Old", state: .ok)))
     harness.gnome.refetchLinkTitles()
-    #expect(await eventually { harness.gnome.attention.toast?.text == L10n.refetchingLinks })
+    #expect(await eventually { harness.gnome.attention.toast?.text == L10n(.ja).refetchingLinks })
     // `.resetLinkMeta` clears the resolved title (the unreachable network may then record an error: either way not "Old")
     #expect(await waitForBoard(harness) { $0.task(id: JSString(id))?.links.first?.title != "Old" })
   }

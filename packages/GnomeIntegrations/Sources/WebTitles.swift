@@ -1,9 +1,9 @@
-// Generic web link titles and favicons over URLSession (curl in the reference).
+// Generic web link titles and favicons over pinned public HTTPS (curl in the reference).
 //
 // MARK: Usage
 //
-//   let title = try await WebTitles.title(href: link.url.href, session: session)       // throws LinkResolveError
-//   let png = await WebTitles.favicon(host: "github.com", session: session)           // nil unless a PNG came back
+//   let title = try await WebTitles.title(href: link.url.href, client: client)       // throws LinkResolveError
+//   let png = await WebTitles.favicon(host: "github.com", client: client)           // nil unless a PNG came back
 
 internal import Foundation
 internal import JSCompat
@@ -12,30 +12,26 @@ enum WebTitles {
   /// `curl -sL --compressed --max-time 8 -A 'Mozilla/5.0 Gnome' <url> | head -c 300000`, then `htmlTitle`. The HTTP status
   /// is not looked at (an error page with a `<title>` still gives its title); no bytes at all is `fetch_failed`, bytes
   /// without a title `no_title`, a non-http(s) url `bad_url`.
-  static func title(href: JSString, session: URLSession) async throws(LinkResolveError) -> JSString {
-    try await pageTitle(href: href, session: session, accepting: { _ in true })
+  static func title(href: JSString, client: PreviewClient) async throws(LinkResolveError) -> JSString {
+    try await pageTitle(href: href, client: client, accepting: { _ in true })
   }
 
   /// The public-page fallback of a Google link: unlike `title`, a title counts only from a 2xx page that is not Google's
   /// sign-in. A private file redirects to `accounts.google.com` (200, `<title>Google Drive: Sign-in</title>`) and a
   /// missing one answers 404 with a titled error page; neither is the file's name, so both are `fetch_failed`.
-  static func googlePublicTitle(href: JSString, session: URLSession) async throws(LinkResolveError) -> JSString {
-    try await pageTitle(href: href, session: session) { response in
+  static func googlePublicTitle(href: JSString, client: PreviewClient) async throws(LinkResolveError) -> JSString {
+    try await pageTitle(href: href, client: client) { response in
       guard let response, (200...299).contains(response.statusCode) else { return false }
       return response.url?.host?.lowercased() != "accounts.google.com"
     }
   }
 
   private static func pageTitle(
-    href: JSString, session: URLSession, accepting: (HTTPURLResponse?) -> Bool
+    href: JSString, client: PreviewClient, accepting: (HTTPURLResponse?) -> Bool
   ) async throws(LinkResolveError) -> JSString {
     guard href.startsWith("http://") || href.startsWith("https://") else { throw LinkResolveError(code: .badURL) }
     guard let url = URL(string: href.string) else { throw LinkResolveError(code: .fetchFailed) }
-    var request = URLRequest(url: url)
-    request.setValue("Mozilla/5.0 Gnome", forHTTPHeaderField: "User-Agent")
-    request.httpShouldHandleCookies = false
-    request.cachePolicy = .reloadIgnoringLocalCacheData
-    let fetched = await HTTPFetch.get(request, session: session, maxBytes: 300_000, within: .seconds(8))
+    let fetched = await client.get(url, maxBytes: 300_000, within: .seconds(8))
     guard accepting(fetched.response) else { throw LinkResolveError(code: .fetchFailed) }
     let contentType = fetched.response?.value(forHTTPHeaderField: "Content-Type")
     let title = HTMLTitle.title(in: text(of: fetched.data, contentType: contentType))
@@ -100,16 +96,13 @@ enum WebTitles {
 
   /// `curl -sL --max-time 6 'https://www.google.com/s2/favicons?domain=<service>&sz=64'`: the body when it is a PNG whose
   /// base64 form fits the persisted pattern (`[A-Za-z0-9+/=]{16,100000}`).
-  static func favicon(host: JSString, session: URLSession) async -> Data? {
+  static func favicon(host: JSString, client: PreviewClient) async -> Data? {
     // Use a fixed service name. Workspace subdomains and arbitrary board hosts must stay off the icon service.
     let services: [JSString] = ["github.com", "slack.com", "notion.so", "notion.site", "notion.com"]
     guard let service = services.first(where: { host == $0 || host.endsWith("." + $0) }),
       let url = URL(string: "https://www.google.com/s2/favicons?domain=\(service.string)&sz=64")
     else { return nil }
-    var request = URLRequest(url: url)
-    request.httpShouldHandleCookies = false
-    request.cachePolicy = .reloadIgnoringLocalCacheData
-    let fetched = await HTTPFetch.get(request, session: session, maxBytes: 75_001, within: .seconds(6))
+    let fetched = await client.get(url, maxBytes: 75_001, within: .seconds(6))
     return validPNG(fetched.data) ? fetched.data : nil
   }
 

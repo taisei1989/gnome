@@ -66,8 +66,8 @@ struct EnricherRig {
       environment: ["HOME": temp.path, "PATH": "/usr/bin:/bin"], searchPrefix: [temp.file(".local/bin")])
     web.setHandler { _ in .text("<title>Web page</title>") }
     enricher = LinkEnricher(
-      store: store, processes: processes, notion: notion, slack: slack, google: google,
-      session: FakeServer.session(for: [web]))
+      sink: store, processes: processes, notion: notion, slack: slack, google: google,
+      preview: .fixture(FakeServer.session(for: [web])))
   }
 
   var webURL: String { "\(web.origin)/page" }
@@ -102,7 +102,7 @@ private func settled(_ board: Board) -> Bool {
 }
 
 // Serialized: every enricher also fetches favicons from the fixed host www.google.com, which the favicon tests fake.
-@Suite("LinkEnricher", .serialized)
+@Suite("LinkEnricher", .serialized, .tags(.timing))
 struct LinkEnricherTests {
   private static let github = "https://github.com/acme/repo"
   private static let issue = "https://github.com/acme/repo/issues/7"
@@ -342,10 +342,10 @@ extension LinkEnricherTests {
       request.query["domain"] == "github.com" ? .bytes(Self.png) : .text("<html>404</html>", status: 404)
     }
     let session = FakeServer.session(for: [google])
-    #expect(await WebTitles.favicon(host: "github.com", session: session) == Self.png)
-    #expect(await WebTitles.favicon(host: "other.example", session: session) == nil)
+    #expect(await WebTitles.favicon(host: "github.com", client: .fixture(session)) == Self.png)
+    #expect(await WebTitles.favicon(host: "other.example", client: .fixture(session)) == nil)
     #expect(google.requests.compactMap { $0.query["domain"] } == ["github.com"])
-    #expect(await WebTitles.favicon(host: "slack.com", session: session) == nil)  // reject non-PNG replies
+    #expect(await WebTitles.favicon(host: "slack.com", client: .fixture(session)) == nil)  // reject non-PNG replies
     let request = try #require(google.requests.first)
     #expect(request.path == "/s2/favicons" && request.query["sz"] == "64")
   }

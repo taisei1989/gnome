@@ -84,6 +84,11 @@ private final class BundleAnchor {}
     }
   }
 
+  @Test func enforcesAppTransportSecurity() throws {
+    let plist = try #require(infoPlist)
+    #expect(plist["NSAppTransportSecurity"] == nil)
+  }
+
   @Test func targetsMacOS26() throws {
     let plist = try #require(infoPlist)
     #expect(plist["LSMinimumSystemVersion"] as? String == "26.0")

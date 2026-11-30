@@ -98,7 +98,7 @@ public actor GoogleConnector: GoogleTitleResolver, GoogleThumbnailResolver {
     self.init(
       secrets: secrets, session: session, endpoints: Endpoints(),
       webTitle: { (url) async throws(LinkResolveError) in
-        try await WebTitles.googlePublicTitle(href: url.href, session: session)
+        try await WebTitles.googlePublicTitle(href: url.href, client: .live)
       })
   }
 
@@ -403,7 +403,7 @@ public actor GoogleConnector: GoogleTitleResolver, GoogleThumbnailResolver {
     request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "authorization")
     request.setValue("application/json", forHTTPHeaderField: "accept")
     for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-    let (data, response) = try await session.data(for: request)
+    let (data, response) = try await session.data(for: request, delegate: RefuseHTTPRedirects())
     guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
     return DriveReply(
       status: http.statusCode, data: data, contentType: http.value(forHTTPHeaderField: "content-type"))
@@ -466,27 +466,46 @@ public actor GoogleConnector: GoogleTitleResolver, GoogleThumbnailResolver {
     return type.hasPrefix("image/") && !type.hasPrefix("image/svg")
   }
 
-  /// GET of the thumbnail with the Bearer. No redirect is followed (the 3xx is the answer), the body stops at one byte over
-  /// the cap (so the caller can tell), and a body shorter than the announced length is a failure, not a partial image.
+  /// GET of the thumbnail with the Bearer. It is an authenticated request, so it follows ADR 0004's rule for those (not the
+  /// anonymous `PreviewClient`, which carries no header): the session answers a redirect with the 3xx itself
+  /// (`RefuseHTTPRedirects`), so the Bearer never leaves the host `thumbnailURL` checked; no cookies and no cached answer.
+  /// The whole exchange has `requestTimeout` seconds. A status other than 2xx is the answer, without its body. A 2xx body
+  /// stops at one byte over the cap (so the caller can tell), and one that ends short of its announced length, fails or
+  /// is still coming when the time is up is a failure, not a partial image.
   private func fetchImage(_ url: URL, accessToken: String) async throws -> DriveReply {
-    var request = URLRequest(url: url)
-    request.timeoutInterval = endpoints.requestTimeout
-    request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "authorization")
-    request.setValue("image/*", forHTTPHeaderField: "accept")
-    request.httpShouldHandleCookies = false
-    request.cachePolicy = .reloadIgnoringLocalCacheData
-    let fetched = await HTTPFetch.get(
-      request, session: session, maxBytes: Self.maxThumbnailBytes + 1, within: .seconds(endpoints.requestTimeout),
-      delegate: HTTPFetch.RefuseRedirects())
-    guard let http = fetched.response else { throw URLError(.badServerResponse) }
-    let announced = http.expectedContentLength
-    if (200...299).contains(http.statusCode), announced > 0,
-      Int64(fetched.data.count) < min(announced, Int64(Self.maxThumbnailBytes + 1))
-    {
-      throw URLError(.networkConnectionLost)
+    var draft = URLRequest(url: url)
+    draft.timeoutInterval = endpoints.requestTimeout
+    draft.setValue("Bearer \(accessToken)", forHTTPHeaderField: "authorization")
+    draft.setValue("image/*", forHTTPHeaderField: "accept")
+    draft.httpShouldHandleCookies = false
+    draft.cachePolicy = .reloadIgnoringLocalCacheData
+    let (session, request, budget) = (session, draft, Duration.seconds(endpoints.requestTimeout))
+    let limit = Self.maxThumbnailBytes + 1
+    return try await withThrowingTaskGroup(of: DriveReply.self) { group in
+      defer { group.cancelAll() }
+      group.addTask {
+        let (bytes, response) = try await session.bytes(for: request, delegate: RefuseHTTPRedirects())
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        let contentType = http.value(forHTTPHeaderField: "content-type")
+        guard (200...299).contains(http.statusCode) else {
+          return DriveReply(status: http.statusCode, data: Data(), contentType: contentType)
+        }
+        var data = Data()
+        for try await byte in bytes {
+          data.append(byte)
+          if data.count >= limit { break }
+        }
+        let announced = http.expectedContentLength
+        if announced > 0, Int64(data.count) < min(announced, Int64(limit)) { throw URLError(.networkConnectionLost) }
+        return DriveReply(status: http.statusCode, data: data, contentType: contentType)
+      }
+      group.addTask {
+        try await Task.sleep(for: budget)
+        throw URLError(.timedOut)
+      }
+      guard let first = try await group.next() else { throw URLError(.timedOut) }
+      return first
     }
-    return DriveReply(
-      status: http.statusCode, data: fetched.data, contentType: http.value(forHTTPHeaderField: "content-type"))
   }
 
   // MARK: Tokens

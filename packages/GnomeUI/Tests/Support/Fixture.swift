@@ -1,5 +1,6 @@
 // Fixture helpers: the fixture model (`Gnome.preview`, GnomeModel/Fixtures.swift) and the views' standard wrapper.
 
+import Foundation
 import GnomeDesign
 import GnomeModel
 import SwiftUI
@@ -9,8 +10,12 @@ import SwiftUI
 @MainActor
 enum Fixture {
   /// The seed board at 2026-11-30 09:00, optionally with an issue open.
-  static func gnome(open id: String? = nil, board: PreviewBoard = .seed) -> Gnome {
-    let gnome = Gnome.preview(board)
+  static func gnome(open id: String? = nil, board: PreviewBoard? = nil, language: AppLanguage = .ja) -> Gnome {
+    let suite = "gnome-ui-tests-" + UUID().uuidString
+    let defaults = UserDefaults(suiteName: suite)!
+    defaults.removePersistentDomain(forName: suite)
+    let prefs = Preferences(defaults: defaults, preferredLanguages: { [language == .ja ? "ja-JP" : "en-US"] })
+    let gnome = Gnome.preview(board ?? .seed(language: language), preferences: prefs)
     if let id { gnome.open(IssueID(text: id)) }
     return gnome
   }

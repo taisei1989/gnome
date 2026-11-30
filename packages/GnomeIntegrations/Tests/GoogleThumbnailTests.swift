@@ -251,14 +251,14 @@ extension GoogleFlowTests {
     #expect(await rig.connector.thumbnail(for: FakeGoogle.docURL)?.count == GoogleConnector.maxThumbnailBytes)
   }
 
-  @Test func aRedirectFromTheImageHostIsNotFollowed() async throws {
+  @Test(.tags(.timing)) func aRedirectFromTheImageHostIsNotFollowed() async throws {
     let rig = Rig()
     _ = try await rig.connect()
     rig.google.serveThumbnail()
     let elsewhere = FakeServer()
     rig.google.update { $0.imageRedirect = "https://\(elsewhere.host)/stolen" }
-    // The fake protocol never ends a refused redirect's (empty) body, which a real connection does: a short budget ends the
-    // wait, with the 3xx as the answer.
+    // The fake protocol never answers a refused redirect again (a real connection delivers the 3xx), so the head of the
+    // reply never arrives: a short budget ends the wait.
     var endpoints = rig.google.endpoints
     endpoints.requestTimeout = 2
     let connector = GoogleConnector(
@@ -266,6 +266,31 @@ extension GoogleFlowTests {
     #expect(await connector.thumbnail(for: FakeGoogle.docURL) == nil)
     #expect(rig.google.images.requests.count == 1)
     #expect(elsewhere.requests.isEmpty, "the Bearer never leaves googleusercontent.com")
+  }
+
+  @Test func aBodyThatEndsShortOfItsAnnouncedLengthIsNotAnImage() async throws {
+    let rig = Rig()
+    _ = try await rig.connect()
+    rig.google.serveThumbnail()
+    let image = rig.google.snapshot.image
+    rig.google.update { $0.imageHeaders = ["content-length": String(image.count + 100)] }
+    #expect(await rig.connector.thumbnail(for: FakeGoogle.docURL) == nil, "a truncated transfer is no partial image")
+    rig.google.update { $0.imageHeaders = ["content-length": String(image.count)] }
+    #expect(await rig.connector.thumbnail(for: FakeGoogle.docURL) == image)
+  }
+
+  @Test(.tags(.timing)) func anImageThatIsStillComingWhenTheTimeIsUpIsNil() async throws {
+    let rig = Rig()
+    _ = try await rig.connect()
+    rig.google.serveThumbnail()
+    rig.google.update { $0.imageTrailingDelay = 30 }  // every byte arrives, the end of the response never does
+    var endpoints = rig.google.endpoints
+    endpoints.requestTimeout = 1
+    let connector = GoogleConnector(
+      secrets: rig.secrets, session: FakeServer.session(), endpoints: endpoints, webTitle: rig.web.resolve)
+    let started = ContinuousClock.now
+    #expect(await connector.thumbnail(for: FakeGoogle.docURL) == nil)
+    #expect(ContinuousClock.now - started < .seconds(10), "the budget ends the wait")
   }
 
   @Test func aMissingOrForbiddenFileIsNilWithoutAnImageRequest() async throws {

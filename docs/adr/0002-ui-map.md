@@ -14,9 +14,10 @@ App (GnomeMain, 15 lines)                       AppLifecycle (NSApplicationDeleg
 │   └─ MainWindow  (min 900×560)
 │      NavigationSplitView
 │      ├─ sidebar: Sidebar          List(.sidebar): workspace row · Issues (badge total) · tag facet · 設定 footer
-│      └─ detail:  BoardScreen      board | ContentUnavailableView(ファイルにアクセスできません + 再試行)
-│          .searchable(.toolbar) + .toolbar { tag chip (navigation) · spacer · search · New issue (glassProminent) }
-│          .inspector(isPresented: selectedTask != nil) { IssueInspector.id(task.id) }   380 / 520 / 720
+│      └─ detail:  HSplitView
+│          ├─ BoardScreen           board | ContentUnavailableView(ファイルにアクセスできません + 再試行)
+│          │  .searchable(.toolbar) + .toolbar { tag chip (navigation) · spacer · search · New issue (glassProminent) }
+│          └─ InspectorHost         while the selected issue exists, width 380 / 520 / 720 as space allows
 │      .sheet(item: gnome.sheet)        NewIssueSheetView (640) | RunSheetView (680)
 │      .confirmationDialog              the ONE delete confirmation (inspector, context menu, Issue menu)
 │      .overlay(bottom) ToastHost       hidden while a sheet is up; each sheet hosts its own
@@ -93,7 +94,7 @@ Legend: **keep** = tokens/metrics/behaviour preserved; **CHANGE** = intentional 
 
 | # | Reference element | Native component / API | Tokens preserved | Behaviour |
 |---|---|---|---|---|
-| 23 | Panel 520 overlay, no reflow, instant, Esc / blank click closes | `.inspector(isPresented:)` on the detail column with a derived binding; `.inspectorColumnWidth(380, 520, 720)` | `--bg`, 520 ideal, paddings 20/24/24 | **CHANGE** a real column: board reflows, width is user-resizable and remembered, system reveal animation, toolbar + search stay visible |
+| 23 | Panel 520 overlay, no reflow, instant, Esc / blank click closes | Resizable trailing pane of the detail column’s `HSplitView` (380 / 520 / 720), shown while the selected issue exists | `--bg`, 520 ideal, paddings 20/24/24 | **CHANGE** a real column: board reflows, divider adjusts the width when space permits, toolbar + search stay visible |
 | 24 | Head: parent crumb › id, × | `.safeAreaBar(edge: .top)`: borderless parent `Button` (aria "親イシュー …"), `›`, id, × `.buttonStyle(.icon)` | 12 pt secondary, `›` | keep; head is a bar with scroll-edge effect, not a 44 pt hairline row |
 | 25 | Title textarea 20/600, Enter blurs, commit on blur | `GrowingTextView(.committed, returnKey: .commit)` `.textRole(.panelTitle)` | 20/600/1.3 | keep; −0.3 tracking dropped (SF Display tightens) |
 | 26 | Description read view with checkbox rows / edit textarea | read: `VStack` of `Text(verbatim:)` rows + `Toggle(.checkbox)` rows (indent min(n,12)×7); tap a row → edit with caret at that line's end; Return on the focused view → edit at end; edit: `GrowingTextView(.committed, .newline, escape: .endEditing)` min 88 | 13/1.55, `--muted`, accent via `.tint` | **CHANGE** native checkbox (not the 14 pt custom box); line-end caret instead of exact click-to-caret; text in the read view is not drag-selectable |

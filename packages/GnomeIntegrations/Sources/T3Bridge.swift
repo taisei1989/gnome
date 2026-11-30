@@ -201,6 +201,11 @@ struct T3Engine: Sendable {
 
   static func makeSession() -> URLSession {
     let configuration = URLSessionConfiguration.ephemeral
+    configuration.connectionProxyDictionary = [
+      "HTTPEnable": 0, "HTTPSEnable": 0, "SOCKSEnable": 0, "ProxyAutoConfigEnable": 0, "ProxyAutoDiscoveryEnable": 0,
+    ]
+    configuration.urlCredentialStorage = nil
+    configuration.httpCookieStorage = nil
     configuration.httpShouldSetCookies = false
     configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
     return URLSession(configuration: configuration)
@@ -268,11 +273,11 @@ struct T3Engine: Sendable {
   }
 
   private func catalogBody(_ deadline: Deadline) async throws(BridgeError) -> T3Catalog {
-    let origin = try serverOrigin()
+    let url = try endpoint(origin: serverOrigin())
     let issued = try await issueReadToken(deadline)
     let result: T3Catalog
     do {
-      result = try await readCatalog(origin: origin, token: issued.token)
+      result = try await readCatalog(url: url, token: issued.token)
     } catch {
       await revoke(issued.sessionID)
       throw error
@@ -302,21 +307,23 @@ struct T3Engine: Sendable {
     }.value
   }
 
-  /// `new URL('/mcp', origin).href`.
-  private func endpoint(origin: JSString) throws(BridgeError) -> URL? {
+  /// The runtime file selects a local port. Normalize localhost to a numeric peer before issuing the bearer.
+  private func endpoint(origin: JSString) throws(BridgeError) -> URL {
     guard let base = JSURL(origin) else { throw BridgeError("Invalid URL") }
-    let href = base.href.string
-    let scheme = base.scheme.string
-    guard ["http:", "https:", "ftp:", "ws:", "wss:", "file:"].contains(scheme),
-      let slashes = href.range(of: "//")
-    else { throw BridgeError("Invalid URL") }
-    let afterAuthority = href[slashes.upperBound...].firstIndex { $0 == "/" || $0 == "?" || $0 == "#" } ?? href.endIndex
-    guard scheme == "http:" || scheme == "https:" else { return nil }
-    return URL(string: String(href[..<afterAuthority]) + "/mcp")
+    guard var parts = URLComponents(string: base.href.string),
+      parts.scheme == "http" || parts.scheme == "https", parts.user == nil, parts.password == nil,
+      let host = parts.host, ["127.0.0.1", "[::1]", "localhost"].contains(host),
+      parts.port.map({ (1...65535).contains($0) }) ?? true
+    else { throw .notRunning }
+    if host == "localhost" { parts.host = "127.0.0.1" }
+    parts.path = "/mcp"
+    parts.query = nil
+    parts.fragment = nil
+    guard let url = parts.url else { throw .notRunning }
+    return url
   }
 
-  private func readCatalog(origin: JSString, token: String) async throws(BridgeError) -> T3Catalog {
-    guard let url = try endpoint(origin: origin) else { throw .notRunning }  // fetch() cannot reach a non-http scheme
+  private func readCatalog(url: URL, token: String) async throws(BridgeError) -> T3Catalog {
     let client = MCPHTTPSession(endpoint: url, clientName: "gnome-bridge", bearer: { token }, session: session)
     var projects: [JSONValue] = []
     var cursor: JSONValue? = .number(0)

@@ -3,12 +3,12 @@
 // few polling helpers. Nothing here touches the live data directory or the Keychain (rule R6, A12).
 
 import Foundation
-import GnomeIntegrations
 import JSCompat
 import Synchronization
 import TaskboardCore
 import TaskboardStore
 
+@testable import GnomeIntegrations
 @testable import GnomeModel
 
 // MARK: - Boards
@@ -113,7 +113,8 @@ func makeServices(
   let slack = SlackConnector(secrets: secrets, session: deadSession())
   let google = GoogleConnector(secrets: secrets, session: deadSession())
   let enricher = LinkEnricher(
-    store: store, processes: processes, notion: notion, slack: slack, google: google, session: deadSession())
+    sink: store, processes: processes, notion: notion, slack: slack, google: google,
+    preview: PreviewClient(resolve: { _, _ in [] }, hop: { _, _, _, _ in .empty }))
   return AppServices(
     store: store, bridge: bridge, enricher: enricher, notion: notion, slack: slack, google: google,
     thumbnails: thumbnails ?? google, processes: processes,
@@ -138,7 +139,7 @@ func makeGnome(
 ) -> Gnome {
   let gnome = Gnome(
     services: services, clock: clock ?? LocalClock(fixed: noon),
-    preferences: Preferences(defaults: defaults ?? freshDefaults()), timing: timing,
+    preferences: Preferences(defaults: defaults ?? freshDefaults(), preferredLanguages: { ["ja-JP"] }), timing: timing,
     zone: JSFixedOffsetTimeZone(offsetMilliseconds: 9 * 3_600_000))
   gnome.windowActivityChanged(active)
   return gnome
@@ -174,6 +175,18 @@ func eventually(timeout: Duration = .seconds(60), _ condition: @MainActor () -> 
     try? await Task.sleep(for: .milliseconds(5))
   }
   return condition()
+}
+
+/// Runs `work` on another thread and blocks the CALLER until it is done: the main actor stays held, so nothing queued on
+/// it (the live loop that the work resumes) runs before the caller continues. Only for a test that needs that ordering;
+/// everything else awaits.
+nonisolated func blockUntilDone(_ work: @escaping @Sendable () async -> Void) {
+  let done = DispatchSemaphore(value: 0)
+  Task.detached {
+    await work()
+    done.signal()
+  }
+  done.wait()
 }
 
 /// True when `condition` still holds after the main actor has had a few turns: for "nothing changed" checks that

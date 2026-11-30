@@ -2,6 +2,8 @@ import CryptoKit
 import Foundation
 import Synchronization
 
+@testable import GnomeIntegrations
+
 // An in-process HTTP "server" for tests: a `URLProtocol` that answers requests for registered fake hosts, records them,
 // and never opens a socket. A session built by `FakeServer.session` sees only these hosts (no real network).
 //
@@ -97,6 +99,7 @@ struct FakeResponse: Sendable {
 
 final class FakeServer: Sendable {
   let host: String
+  let port: Int?
   private struct State {
     var requests: [FakeRequest] = []
     var handler: @Sendable (FakeRequest) -> FakeResponse
@@ -105,11 +108,12 @@ final class FakeServer: Sendable {
 
   init(
     host: String = "fake-\(UUID().uuidString.prefix(8).lowercased()).test",
-    handler: @escaping @Sendable (FakeRequest) -> FakeResponse = { _ in .notFound }
+    port: Int? = nil, handler: @escaping @Sendable (FakeRequest) -> FakeResponse = { _ in .notFound }
   ) {
     self.host = host
+    self.port = port
     state = Mutex(State(handler: handler))
-    FakeRegistry.servers.withLock { $0[host] = self }
+    FakeRegistry.servers.withLock { $0[authority] = self }
   }
 
   var requests: [FakeRequest] { state.withLock { $0.requests } }
@@ -127,7 +131,8 @@ final class FakeServer: Sendable {
     return handler(request)
   }
 
-  var origin: String { "https://\(host)" }
+  private var authority: String { host + (port.map { ":\($0)" } ?? "") }
+  var origin: String { "https://\(authority)" }
 
   /// A session whose only reachable hosts are the fake servers registered so far.
   static func session(for servers: [FakeServer] = []) -> URLSession {
@@ -149,7 +154,9 @@ final class FakeURLProtocol: URLProtocol {
   override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
   override func startLoading() {
-    guard let url = request.url, let host = url.host, let server = FakeRegistry.servers.withLock({ $0[host] }) else {
+    guard let url = request.url, let host = url.host,
+      let server = FakeRegistry.servers.withLock({ $0[host + (url.port.map { ":\($0)" } ?? "")] })
+    else {
       client?.urlProtocol(self, didFailWithError: URLError(.cannotFindHost))
       return
     }
@@ -176,7 +183,8 @@ final class FakeURLProtocol: URLProtocol {
       return
     }
     // A 3xx with a Location is followed by the session, like the real network does.
-    if (301...308).contains(reply.status), let location = reply.headers["Location"],
+    if request.value(forHTTPHeaderField: "X-Fixture-Single-Hop") == nil, (301...308).contains(reply.status),
+      let location = reply.headers["Location"],
       let target = URL(string: location, relativeTo: url)?.absoluteURL
     {
       client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: target), redirectResponse: response)
@@ -379,4 +387,19 @@ final class FakeNotion: Sendable {
 struct SendableBox<T>: @unchecked Sendable {
   let value: T
   init(_ value: T) { self.value = value }
+}
+
+extension PreviewClient {
+  // URLProtocol owns every fixture request in this session and returns each redirect to the policy.
+  static func fixture(_ session: URLSession) -> Self {
+    Self(
+      resolve: { _, _ in ["93.184.216.34"] },
+      hop: { url, _, _, _ in
+        var request = URLRequest(url: url)
+        request.setValue("Mozilla/5.0 Gnome", forHTTPHeaderField: "User-Agent")
+        request.setValue("1", forHTTPHeaderField: "X-Fixture-Single-Hop")
+        guard let (data, response) = try? await session.data(for: request) else { return .empty }
+        return Reply(data: data, response: response as? HTTPURLResponse)
+      })
+  }
 }

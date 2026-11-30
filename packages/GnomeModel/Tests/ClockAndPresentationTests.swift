@@ -116,6 +116,31 @@ struct MinuteClockTests {
     #expect(fired.withLock { $0 } == 1)
   }
 
+  @Test func aCardLabelFollowsTheMinuteOnlyWhenTheCardHasADue() {
+    let at = Mutex(instant("Asia/Tokyo", 2026, 11, 30, 8, 59, 10))
+    let clock = LocalClock(calendar: calendar("Asia/Tokyo"), source: { at.withLock { $0 } })
+    var builder = TestBoard()
+    builder.add("Timed", due: "2026-11-30T09:00")
+    builder.add("Undated")
+    let gnome = makeGnome(clock: clock)
+    deliver(gnome, builder.board)
+
+    func notifications(of id: Int, whenTheClockMovesTo minute: Int) -> Int {
+      let card = gnome.index.card(issue(id))!
+      let fired = Mutex(0)
+      withObservationTracking {
+        _ = Presentation.cardAccessibilityLabel(card, now: clock.now)
+      } onChange: {
+        fired.withLock { $0 += 1 }
+      }
+      at.withLock { $0 = instant("Asia/Tokyo", 2026, 11, 30, 9, minute, 1) }
+      clock.refresh()
+      return fired.withLock { $0 }
+    }
+    #expect(notifications(of: 2, whenTheClockMovesTo: 0) == 0)  // a card without a due never reads the clock
+    #expect(notifications(of: 1, whenTheClockMovesTo: 1) == 1)
+  }
+
   @Test func theProcessCalendarHonoursTZ() {
     #expect(LocalClock.processCalendar(environment: ["TZ": "Asia/Tokyo"]).timeZone.identifier == "Asia/Tokyo")
     #expect(
@@ -210,7 +235,7 @@ struct InspectorProjectionTests {
     #expect(facts.links.map(\.label) == ["A page", "plain.example"])
     #expect(facts.links.map(\.isClickable) == [true, false])  // only https is clickable
     #expect(facts.links[0].errorHelp == nil)
-    #expect(facts.links[1].errorHelp == L10n.linkErrorHelp("fetch_failed"))
+    #expect(facts.links[1].errorHelp == L10n(.ja).linkErrorHelp("fetch_failed"))
 
     // the run's provider is unknown to an empty cache: raw ids, no logo key
     let kinds = facts.timeline.map { row -> String in
@@ -238,6 +263,8 @@ struct InspectorProjectionTests {
     // the parent shows its children and their progress
     gnome.open(IssueID(parent))
     #expect(gnome.inspector?.subIssues.map(\.title) == ["Child", "Sibling"])
+    #expect(gnome.inspector?.subIssues.map(\.accessibilityLabel) == ["Child, TB-2, 完了", "Sibling, TB-3, 完了"])
+    gnome.preferences.language = .en
     #expect(gnome.inspector?.subIssues.map(\.accessibilityLabel) == ["Child, TB-2, Done", "Sibling, TB-3, Done"])
     #expect(gnome.inspector?.subIssueProgress == ChecklistFraction(done: 2, total: 2))
   }

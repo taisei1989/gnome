@@ -56,66 +56,47 @@ enum Snapshot {
     return url.appending(path: ".build/ui-snapshots/ui", directoryHint: .isDirectory)
   }()
 
-  /// One rendered image: the bitmap (1 pixel = 1 point) and where it was written.
+  /// One rendered image: the bitmap (1 pixel = 1 point) and where it was written. Its pixels are decoded once, at
+  /// creation, into `Pixels`; every read below comes from there, never from `rep` (see `Pixels.swift`).
   struct Shot {
     let name: String
     let mode: Mode
     let size: CGSize
     let rep: NSBitmapImageRep
     let url: URL
+    private let decoded: Pixels
 
-    var pixelsWide: Int { rep.pixelsWide }
-    var pixelsHigh: Int { rep.pixelsHigh }
+    init(name: String, mode: Mode, size: CGSize, rep: NSBitmapImageRep, url: URL) {
+      self.name = name
+      self.mode = mode
+      self.size = size
+      self.rep = rep
+      self.url = url
+      decoded = Pixels(rep)
+    }
+
+    var pixelsWide: Int { decoded.width }
+    var pixelsHigh: Int { decoded.height }
 
     /// The sRGB colour of the pixel at (x, y), y down from the top.
-    func color(x: Int, y: Int) -> SRGB {
-      guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return SRGB(r: 0, g: 0, b: 0, a: 0) }
-      return SRGB(
-        r: Double(color.redComponent), g: Double(color.greenComponent), b: Double(color.blueComponent),
-        a: Double(color.alphaComponent))
-    }
+    func color(x: Int, y: Int) -> SRGB { decoded.color(x: x, y: y) }
 
     /// Every pixel of a rectangle (clamped to the image).
-    func pixels(in rect: CGRect? = nil) -> [SRGB] {
-      let full = CGRect(x: 0, y: 0, width: pixelsWide, height: pixelsHigh)
-      let area = rect.map { $0.intersection(full) } ?? full
-      var result: [SRGB] = []
-      result.reserveCapacity(Int(area.width * area.height))
-      for y in Int(area.minY)..<Int(area.maxY) {
-        for x in Int(area.minX)..<Int(area.maxX) { result.append(color(x: x, y: y)) }
-      }
-      return result
-    }
+    func pixels(in rect: CGRect? = nil) -> [SRGB] { decoded.pixels(in: rect) }
 
     /// Number of distinct colours (quantised to 5 bits per channel): a blank image has one or two.
-    var distinctColors: Int {
-      var seen = Set<UInt32>()
-      for pixel in pixels() { seen.insert(pixel.quantised) }
-      return seen.count
-    }
+    var distinctColors: Int { decoded.distinctColors }
 
     /// The share of pixels that differ from the corner pixel: 0 for a flat image.
-    var inkFraction: Double {
-      let all = pixels()
-      guard let first = all.first else { return 0 }
-      let differing = all.filter { !$0.isClose(to: first, tolerance: 0.02) }.count
-      return Double(differing) / Double(all.count)
-    }
+    var inkFraction: Double { decoded.inkFraction }
 
     /// True if some pixel in `rect` is within `tolerance` of `expected`.
     func contains(_ expected: SRGB, in rect: CGRect? = nil, tolerance: Double = 0.02) -> Bool {
-      pixels(in: rect).contains { $0.isClose(to: expected, tolerance: tolerance) }
+      decoded.contains(expected, in: rect, tolerance: tolerance)
     }
 
     /// The most frequent colour of a rectangle (quantised), as a representative pixel.
-    func dominantColor(in rect: CGRect? = nil) -> SRGB {
-      var counts: [UInt32: (count: Int, color: SRGB)] = [:]
-      for pixel in pixels(in: rect) {
-        let key = pixel.quantised
-        counts[key] = (((counts[key]?.count ?? 0) + 1), pixel)
-      }
-      return counts.values.max { $0.count < $1.count }?.color ?? SRGB(r: 0, g: 0, b: 0, a: 0)
-    }
+    func dominantColor(in rect: CGRect? = nil) -> SRGB { decoded.dominantColor(in: rect) }
   }
 
   struct SRGB: Equatable {
@@ -162,13 +143,21 @@ enum Snapshot {
 
   // MARK: Hosting
 
+  /// How a host waits for its first render.
+  enum Wait {
+    /// Exactly this long: for a test that then reads state that is not on screen (the responder, a size, the model).
+    case fixed(TimeInterval)
+    /// Until the frame stops changing, at most this long (see `settleFrame`): for a capture, which reads only pixels.
+    case untilStable(ceiling: TimeInterval)
+  }
+
   /// A live offscreen window hosting `content`; kept open by the caller while it interacts with the view.
   @MainActor
   final class Host<Content: View> {
     let window: NSWindow
     let hosting: NSHostingView<Content>
 
-    init(content: Content, size: CGSize, mode: Mode) {
+    init(content: Content, size: CGSize, mode: Mode, wait: Wait = .fixed(Snapshot.hostSettle)) {
       _ = NSApplication.shared
       hosting = NSHostingView(rootView: content)
       hosting.frame = CGRect(origin: .zero, size: size)
@@ -179,10 +168,14 @@ enum Snapshot {
       window.appearance = NSAppearance(named: mode.appearanceName)
       window.contentView = hosting
       window.orderFrontRegardless()
-      settle()
+      switch wait {
+      case .fixed(let seconds): settle(seconds)
+      case .untilStable(let ceiling): Snapshot.settleFrame(of: hosting, ceiling: ceiling)
+      }
     }
 
-    /// Lets the SwiftUI update cycle, layout and display run.
+    /// Lets the SwiftUI update cycle, layout and display run for exactly `seconds`. For a test that interacts with the
+    /// view and then reads state that is not on screen: a frame that stays put says nothing about that.
     func settle(_ seconds: TimeInterval = 0.25) {
       hosting.layoutSubtreeIfNeeded()
       RunLoop.current.run(until: Date().addingTimeInterval(seconds))
@@ -214,7 +207,7 @@ enum Snapshot {
     let mode: Mode
 
     init<Content: View>(
-      content: Content, size: CGSize, mode: Mode, sizing: NSHostingSizingOptions = []
+      content: Content, size: CGSize, mode: Mode, sizing: NSHostingSizingOptions = [], wait: Wait = .fixed(0.9)
     ) {
       _ = NSApplication.shared
       self.mode = mode
@@ -229,9 +222,19 @@ enum Snapshot {
       window.setContentSize(size)
       window.alphaValue = 0.01
       window.makeKeyAndOrderFront(nil)
-      settle()
+      switch wait {
+      case .fixed(let seconds): settle(seconds)
+      case .untilStable(let ceiling): Snapshot.settleFrame(of: frameView, ceiling: ceiling)
+      }
     }
 
+    /// The theme frame: the title bar and toolbar are part of what is captured and of what is watched.
+    private var frameView: NSView {
+      guard let frameView = window.contentView?.superview else { preconditionFailure("window has no frame view") }
+      return frameView
+    }
+
+    /// Spins the run loop for exactly `seconds` (see `Host.settle`).
     func settle(_ seconds: TimeInterval = 0.9) {
       RunLoop.current.run(until: Date().addingTimeInterval(seconds))
       window.contentView?.layoutSubtreeIfNeeded()
@@ -246,7 +249,6 @@ enum Snapshot {
 
     /// The window frame (title bar and toolbar included) as a 1x bitmap, written as `<name>-<mode>.png`.
     func capture(_ name: String) -> Shot {
-      guard let frameView = window.contentView?.superview else { preconditionFailure("window has no frame view") }
       let rep = Snapshot.bitmap(of: frameView)
       let url = Snapshot.write(rep, name: name, mode: mode)
       return Shot(name: name, mode: mode, size: frameView.bounds.size, rep: rep, url: url)
@@ -268,9 +270,8 @@ enum Snapshot {
     return found
   }
 
-  /// Draws a view hierarchy into a 1x bitmap (1 pixel = 1 point, whatever the screen's backing scale).
-  static func bitmap(of view: NSView) -> NSBitmapImageRep {
-    let bounds = view.bounds
+  /// A transparent 1x bitmap for a view of `bounds` (1 pixel = 1 point, whatever the screen's backing scale).
+  private static func blankBitmap(for bounds: CGRect) -> NSBitmapImageRep {
     let width = max(1, Int(bounds.width.rounded()))
     let height = max(1, Int(bounds.height.rounded()))
     guard
@@ -279,8 +280,74 @@ enum Snapshot {
         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
     else { preconditionFailure("could not allocate a \(width)x\(height) bitmap") }
     rep.size = bounds.size  // 1 pixel per point
-    view.cacheDisplay(in: bounds, to: rep)
     return rep
+  }
+
+  /// Draws a view hierarchy into a 1x bitmap (1 pixel = 1 point, whatever the screen's backing scale).
+  static func bitmap(of view: NSView) -> NSBitmapImageRep {
+    let rep = blankBitmap(for: view.bounds)
+    view.cacheDisplay(in: view.bounds, to: rep)
+    return rep
+  }
+
+  // MARK: Settling
+
+  /// How long `Host.init` waits for its first render by default; a capture adds it to its own ceiling.
+  static let hostSettle: TimeInterval = 0.25
+  /// How long the run loop runs between two looks at the view. Measured over the 265 waits of this suite, watched for
+  /// their whole ceiling, idle and with twice as many busy processes as cores: the frame of the first look was already
+  /// the last one in every wait, so nothing here changes late and no long slice is needed to catch a change.
+  static let settleSlice: TimeInterval = 0.01
+  /// How many looks in a row must equal the one before them. One would have been enough for every wait measured; two
+  /// keep a single coincidental repeat (a pass that changed nothing visible) from ending a wait.
+  static let settleRepeats = 2
+
+  /// Spins the run loop until `view` has stopped changing, or `ceiling` seconds have passed; true if it stopped.
+  ///
+  /// "Settled" is the frame itself: after each slice of the run loop the view is laid out and drawn into a bitmap, and
+  /// `settleRepeats` draws in a row that equal the previous one end the wait. A SwiftUI update pass, an animation or
+  /// text layout that is still on its way shows up as a different frame, so it is waited for. A frame that never stops
+  /// changing (a blinking caret) waits out `ceiling`, which is what a fixed sleep always did. What a frame cannot show
+  /// is a change that has not begun: an animation with a `.delay` looks settled until it starts.
+  @discardableResult
+  static func settleFrame(of view: NSView, ceiling: TimeInterval) -> Bool {
+    let deadline = Date().addingTimeInterval(ceiling)
+    var probe = FrameProbe()
+    var repeats = 0
+    view.layoutSubtreeIfNeeded()
+    repeat {
+      RunLoop.current.run(until: Date().addingTimeInterval(min(settleSlice, deadline.timeIntervalSinceNow)))
+      view.layoutSubtreeIfNeeded()
+      view.displayIfNeeded()
+      repeats = probe.look(at: view) ? repeats + 1 : 0
+    } while repeats < settleRepeats && deadline.timeIntervalSinceNow > 0
+    return repeats >= settleRepeats
+  }
+
+  /// Draws a view into two reusable bitmaps, alternately, and compares the last two draws byte for byte.
+  @MainActor
+  private struct FrameProbe {
+    private var current: NSBitmapImageRep?
+    private var previous: NSBitmapImageRep?
+
+    /// Draws `view`; true if the pixels equal those of the previous call.
+    mutating func look(at view: NSView) -> Bool {
+      swap(&current, &previous)
+      let bounds = view.bounds
+      let rep: NSBitmapImageRep
+      if let reusable = current, reusable.size == bounds.size, let data = reusable.bitmapData {
+        // `cacheDisplay` draws over what is there: a pixel that became transparent would keep its old colour.
+        memset(data, 0, reusable.bytesPerRow * reusable.pixelsHigh)
+        rep = reusable
+      } else {
+        rep = Snapshot.blankBitmap(for: bounds)
+      }
+      current = rep
+      view.cacheDisplay(in: bounds, to: rep)
+      guard let before = previous, before.size == rep.size, let now = rep.bitmapData, let then = before.bitmapData
+      else { return false }
+      return memcmp(now, then, rep.bytesPerRow * rep.pixelsHigh) == 0
+    }
   }
 
   @discardableResult
@@ -307,10 +374,11 @@ enum Snapshot {
     interact: ((NSView) -> Void)? = nil, @ViewBuilder content: () -> Content
   ) -> Shot {
     let host = Host(
-      content: content().frame(width: size.width, height: size.height, alignment: .topLeading), size: size, mode: mode)
-    host.settle(settle)
+      content: content().frame(width: size.width, height: size.height, alignment: .topLeading), size: size, mode: mode,
+      wait: .untilStable(ceiling: hostSettle + settle))
     if let interact {
       interact(host.hosting)
+      // Fixed: a redraw an interaction schedules for later leaves the frame still until it starts.
       host.settle(settle)
     }
     let rep = bitmap(of: host.hosting)
@@ -324,8 +392,8 @@ enum Snapshot {
     mode: Mode, size: CGSize, settle: TimeInterval = 0.4, @ViewBuilder content: () -> Content
   ) -> NSBitmapImageRep {
     let host = Host(
-      content: content().frame(width: size.width, height: size.height, alignment: .topLeading), size: size, mode: mode)
-    host.settle(settle)
+      content: content().frame(width: size.width, height: size.height, alignment: .topLeading), size: size, mode: mode,
+      wait: .untilStable(ceiling: hostSettle + settle))
     let rep = bitmap(of: host.hosting)
     host.close()
     return rep

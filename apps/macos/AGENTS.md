@@ -79,7 +79,8 @@ re-signed through Code Sign On Copy with the same identity.
 | `UTExportedTypeDeclarations` `dev.gnome.task-reference` (conforms to `public.data`) | The drag payload of a board card; exported so a drag stays inside the app |
 | `GnomeGoogleClientID` / `GnomeGoogleClientSecret` `$(GNOME_GOOGLE_CLIENT_ID)` / `$(GNOME_GOOGLE_CLIENT_SECRET)` | The Google OAuth client Settings > 連携 > Google signs in with (read by `GnomeModel.GoogleClient`). Empty in the repository: `Config/App.xcconfig` defines both empty and includes the gitignored `Config/GoogleClient.xcconfig`, which only a local build has: a published release carries no client, so no one else signs in through the owner's Google Cloud project. A bundle without a client shows the paste-your-own-client fields ([docs/GOOGLE.md](../../docs/GOOGLE.md)) |
 | `LSApplicationCategoryType` | Productivity |
-| `NSAppTransportSecurity` > `NSAllowsArbitraryLoads` | Link titles of plain-http pages (the web resolver fetches any http/https link) and the T3 Code bridge's server at `127.0.0.1` are not HTTPS; ATS would refuse both |
+
+The shipping app uses default ATS. T3 accepts local loopback runtime origins. Automatic previews use pinned public HTTPS ([ADR 0004](../../docs/adr/0004-public-link-transport.md)).
 
 No `NSUserNotificationsUsageDescription` is needed (`UNUserNotificationCenter` asks at runtime). The app icon in
 `Assets.xcassets/AppIcon.appiconset` (the dark variant) is GENERATED from `GnomeDesign.AppIconArtwork`: run

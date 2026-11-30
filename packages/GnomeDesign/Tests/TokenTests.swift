@@ -19,6 +19,15 @@ struct TokenTests {
     #expect(Metric.sidebarWidth.min == 200 && Metric.sidebarWidth.ideal == 232 && Metric.sidebarWidth.max == 300)
   }
 
+  // MARK: Motion (A18)
+
+  @Test func theUsersOwnCardMoveSnapsAndAnotherWritersAnimatesUnlessReduceMotionIsOn() {
+    #expect(Motion.cardMove(reduceMotion: false, animated: false) == nil)
+    #expect(Motion.cardMove(reduceMotion: true, animated: false) == nil)
+    #expect(Motion.cardMove(reduceMotion: false, animated: true) == .snappy(duration: 0.25))
+    #expect(Motion.cardMove(reduceMotion: true, animated: true) == .linear(duration: 0))
+  }
+
   @Test func controlMetricsMatchTheReference() {
     #expect(Metric.chipHeight == 22 && Metric.chipMaxWidth == 180 && Metric.chipGap == 6)
     #expect(Metric.iconButton == 28 && Metric.controlHeight == 28 && Metric.subRowHeight == 32)

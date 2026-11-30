@@ -10,10 +10,16 @@ import Testing
 
 @testable import GnomeModel
 
+extension Tag {
+  /// Tests whose outcome depends on real elapsed time or scheduling latency. `make test` runs them alone, serially, after
+  /// the parallel pass (scripts/test.sh), so nothing starves them.
+  @Tag static var timing: Self
+}
+
 @MainActor
 @Suite("Live model over a real store")
 struct LiveModelTests {
-  @Test func anExternalWriteShowsUpWithinTwoSecondsWithTheHalo() async throws {
+  @Test(.tags(.timing)) func anExternalWriteShowsUpWithinTwoSecondsWithTheHalo() async throws {
     let harness = try Harness()
     defer { harness.finish() }
     try await harness.seed("Existing")
@@ -71,7 +77,7 @@ struct LiveModelTests {
     #expect(await eventually { harness.gnome.connection == .ready })
     harness.gnome.presentNewIssue()
     harness.gnome.createIssue(title: "   ", description: "", status: .todo)
-    #expect(await eventually { harness.gnome.attention.toast?.text == "title must not be empty" })
+    #expect(await eventually { harness.gnome.attention.toast?.text == L10n(.ja).taskboardError(.titleEmpty) })
     #expect(harness.gnome.sheet != nil)
     #expect(harness.gnome.selection == nil)
   }
@@ -179,6 +185,29 @@ struct LiveModelTests {
     _ = try await agent.apply(.addTask(NewTask(title: "After stop")))
     try? await Task.sleep(for: .milliseconds(300))
     #expect(harness.gnome.index.total == 1)  // nothing consumes the stream any more
+  }
+
+  /// `stop()` is synchronous with respect to `index`. The loop consumes the stream on the main actor, so an event the
+  /// store has handed it (or buffered for it: `next()` hops off the actor between two events) while the main actor is
+  /// busy waits for its turn; `stop()` runs first, and the loop must drop that event instead of applying it afterwards.
+  /// On a loaded runner this made `startIsIdempotentAndStopEndsTheLoops` see a second task after `stop()`.
+  @Test func anEventHandedToTheLoopBeforeStopIsNotAppliedAfterIt() async throws {
+    let harness = try Harness()
+    defer { harness.finish() }
+    try await harness.seed("One")
+    harness.gnome.start()
+    #expect(await eventually { harness.gnome.index.total == 1 })
+    // A round trip through the stream: once the boot probe has delivered a snapshot it never receives again, so a
+    // second task can only arrive over the stream, which proves the loop is subscribed and consuming.
+    try await harness.seed("Two")
+    #expect(await eventually { harness.gnome.index.total == 2 })
+
+    // The store hands the loop a third task while the main actor is held, so the loop cannot run before `stop()`.
+    let store = harness.store
+    blockUntilDone { _ = try? await store.apply(.addTask(NewTask(title: "Handed over before stop"))) }
+    harness.gnome.stop()
+    try? await Task.sleep(for: .milliseconds(100))  // the loop gets its turn here
+    #expect(harness.gnome.index.total == 2)
   }
 
   @Test func liveServicesHonourTaskboardFileAndNeverInstallOrNotifyWithoutABundle() async throws {

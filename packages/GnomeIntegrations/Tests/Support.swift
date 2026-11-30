@@ -7,6 +7,12 @@ import Testing
 // Shared by the test files: vectors generated from the oracle, golden-file readers, temp directories, and fake
 // executables. Tests never touch the real network, the real Keychain service name, ~/.taskboard or the agents' configs.
 
+extension Tag {
+  /// Tests whose outcome depends on real elapsed time or scheduling latency. `make test` runs them alone, serially, after
+  /// the parallel pass (scripts/test.sh), so nothing starves them.
+  @Tag static var timing: Self
+}
+
 enum VectorError: Error { case missing(String), shape(String) }
 
 enum LinkVectors {

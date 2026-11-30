@@ -311,4 +311,15 @@ struct NotionFlowTests {
       secrets: rig.secrets, session: rig.session, endpoint: rig.notion.mcpURL, callbackScheme: "dev.gnome.app")
     #expect(await relaunched.status() == .connected(account: "Acme workspace"))
   }
+
+  @Test func oauthRejectsPlaintextHTTPEndpoints() async throws {
+    #expect(OAuthFlow.isSecureEndpoint(try #require(URL(string: "https://auth.example.com/token"))))
+    #expect(!OAuthFlow.isSecureEndpoint(try #require(URL(string: "http://auth.example.com/token"))))
+    #expect(!OAuthFlow.isSecureEndpoint(try #require(URL(string: "http://127.0.0.1:8080/token"))))
+    let insecureMCP = try #require(URL(string: "http://mcp.example.com/mcp"))
+    let transport = OAuthTransport(session: FakeServer.session())
+    await #expect(throws: ConnectError.discoveryFailed) {
+      _ = try await OAuthFlow.discover(mcp: insecureMCP, transport: transport)
+    }
+  }
 }

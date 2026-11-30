@@ -13,6 +13,10 @@
 //   tag reconcile  `hasTag(_:)`: O(1) set lookup (Gnome.receive clears a vanished tag filter).
 //   settings       `linkErrorCounts` (live; CHANGE: the reference recomputed it only on re-render).
 //
+// Each snapshot after the first is built on the previous index (`updated(to:)`): the card facts of every task that did not
+// change are carried over, because building them (haystack, checklist parse, link labels) was most of the cost and a move
+// changes one task. The result is always equal to a fresh `init(board:)`.
+//
 // MARK: Usage
 //
 //   let column = gnome.index.column(.inProgress, matching: gnome.filter)     // ColumnFacts
@@ -31,10 +35,11 @@ nonisolated public struct BoardIndex: Sendable {
   let board: Board
   public var total: Int { isPreview ? previewTotal : board.tasks.count }
   private var previewTotal = 0
-  /// "Issues" with the unfiltered total.
-  public var sidebarIssues: SidebarRow {
-    SidebarRow(item: .issues, title: L10n.issues, count: total, paletteIndex: nil)
+  /// "Issues" / "イシュー" with the unfiltered total.
+  public func sidebarIssues(in language: AppLanguage = .ja) -> SidebarRow {
+    SidebarRow(item: .issues, title: L10n(language).issues, count: total, paletteIndex: nil)
   }
+  public var sidebarIssues: SidebarRow { sidebarIssues(in: .ja) }
   /// Tag rows: count descending, then a locale-aware compare (the core only counts).
   public let sidebarTags: [SidebarRow]
   /// Link error code to count, over all links in the error state (`l.error ?? "failed"`).
@@ -60,16 +65,34 @@ nonisolated public struct BoardIndex: Sendable {
   }
 
   /// O(n log n): one pass to build facts, one stable sort per status, one pass for children, tags and link errors.
-  init(board: Board) {
+  /// With a `previous` index, the facts of every task that did not change since it are reused instead of rebuilt (they
+  /// are most of the work, and a move or an agent write changes one task). The result is equal to a fresh build in every
+  /// observable: reuse is keyed on the whole `BoardTask`, so a task that differs in ANY field is rebuilt.
+  init(board: Board, reusing previous: BoardIndex? = nil) {
+    self.init(board: board, carried: previous?.carried(to: board).facts ?? [])
+  }
+
+  /// The index of `board` built on this one, or nil when `board` is the very board this index was built from (every
+  /// task equal, same order, same `nextNumber`). One comparison pass decides both, so an unchanged snapshot costs only
+  /// that pass and `Gnome.receive` keeps the index it has: a re-delivered snapshot invalidates nothing.
+  func updated(to board: Board) -> BoardIndex? {
+    let carry = carried(to: board)
+    return carry.isSameBoard ? nil : BoardIndex(board: board, carried: carry.facts)
+  }
+
+  /// `carried` holds, by position in `board.tasks`, the facts a previous index lends (nil: build them).
+  private init(board: Board, carried: [CardFacts?]) {
+    let tasks = board.tasks
     var cards: [IssueID: CardFacts] = [:]
-    var grouped: [StatusID: [BoardTask]] = [:]
+    cards.reserveCapacity(tasks.count)
+    var grouped: [StatusID: [(stamp: JSString, id: IssueID)]] = [:]
     var children: [IssueID: [IssueID]] = [:]
     var errorOrder: [String] = []
     var errorCounts: [String: Int] = [:]
-    for task in board.tasks {
+    for (position, task) in tasks.enumerated() {
       let id = IssueID(task.id)
-      cards[id] = CardFacts(task: task)
-      grouped[StatusID(task.status), default: []].append(task)
+      cards[id] = (position < carried.count ? carried[position] : nil) ?? CardFacts(task: task)
+      grouped[StatusID(task.status), default: []].append((task.updatedAt.raw, id))
       if let parent = task.parent { children[IssueID(parent), default: []].append(id) }
       for link in task.links {
         guard case .error(let code) = link.state else { continue }
@@ -81,7 +104,7 @@ nonisolated public struct BoardIndex: Sendable {
     let tagCounts = board.tagCounts()
     self.board = board
     cardsByID = cards
-    orderByStatus = grouped.mapValues { $0.sortedByUpdatedDescending().map { IssueID($0.id) } }
+    orderByStatus = grouped.mapValues(BoardIndex.updatedDescending)
     childrenByParent = children
     tagKeys = Set(tagCounts.map { TagList.key($0.tag) })
     // Count descending, then a locale-aware compare (`a.tag.localeCompare(b.tag)`); the core only counts.
@@ -127,6 +150,39 @@ nonisolated public struct BoardIndex: Sendable {
     linkErrorCounts = preview.linkErrorCounts
     isPreview = true
     previewTotal = preview.cards.count
+  }
+
+  /// What this index lends a new board: the facts of every task that is the same value it was built from, by position in
+  /// `board.tasks`, and whether the board as a whole is unchanged. A fixture or empty index has no core board behind it,
+  /// so it lends nothing.
+  private func carried(to next: Board) -> (facts: [CardFacts?], isSameBoard: Bool) {
+    let tasks = next.tasks
+    let before = board.tasks
+    var sameOrder = tasks.count == before.count
+    var unchanged = 0
+    var facts: [CardFacts?] = []
+    facts.reserveCapacity(tasks.count)
+    for (position, task) in tasks.enumerated() {
+      if let built = board.task(id: task.id.raw), built == task, let card = cardsByID[IssueID(task.id)] {
+        facts.append(card)
+        unchanged += 1
+      } else {
+        facts.append(nil)
+      }
+      if sameOrder, before[position].id != task.id { sameOrder = false }
+    }
+    return (facts, sameOrder && unchanged == tasks.count && next.nextNumber == board.nextNumber)
+  }
+
+  /// One column's ids in `sortedByUpdatedDescending` order (code-unit order of `updatedAt`, newest first, ties in board
+  /// order). Sorted as (stamp, id) pairs: sorting the `BoardTask` values themselves shuffled every retained field and
+  /// was most of a 2000-task build once the facts were reused. A test pins this to the core's order.
+  private static func updatedDescending(_ entries: [(stamp: JSString, id: IssueID)]) -> [IssueID] {
+    entries.enumerated().sorted { l, r in
+      if r.element.stamp < l.element.stamp { return true }
+      if l.element.stamp < r.element.stamp { return false }
+      return l.offset < r.offset
+    }.map(\.element.id)
   }
 
   public func card(_ id: IssueID) -> CardFacts? { cardsByID[id] }

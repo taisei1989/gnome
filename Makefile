@@ -1,4 +1,5 @@
-# One entry point for humans, agents and CI. Needs Xcode 26.x (Swift 6.3 toolchain).
+# One entry point for humans, agents and CI. Needs Xcode 26.x (Swift 6.3 toolchain); `make test` also needs `jq`
+# (macOS 26 ships /usr/bin/jq): scripts/test.sh reads the `.timing` tag from the event stream with it.
 # Rules live in AGENTS.md; the architecture in docs/ARCHITECTURE.md and docs/adr/.
 SHELL := /bin/sh
 
@@ -29,6 +30,7 @@ help:                 ## list the targets
 bootstrap: install-push-checks  ## verify the toolchain, resolve packages, create the dev board dir, install git hooks
 	@swift --version 2>&1 | grep -q 'Swift version 6\.[3-9]' || { echo "need Xcode 26.x / Swift 6.3+ (see swift --version)"; exit 1; }
 	swift package resolve
+	@command -v jq >/dev/null 2>&1 || echo "note: make test needs jq (macOS 26 ships /usr/bin/jq)"
 	@mkdir -p .gnome-dev
 	@echo "bootstrap ok (hooks: installed, dev board dir: .gnome-dev/)"
 
@@ -47,14 +49,13 @@ lint:                 ## repo-checks: the rules the compiler cannot express (imp
 build:                ## every target and test target, debug, zero warnings (warnings are errors in Package.swift)
 	swift build --build-tests $(SWIFT_FLAGS)
 
-# Parallel locally; CI passes TEST_PARALLEL=--no-parallel. A 3-core runner gives Swift concurrency three pool threads,
-# and the CPU-heavy vector suites then starve the real-time ones (a 120 ms sleep took 6 s). Serial takes ~7 min.
-TEST_PARALLEL ?= --parallel
+# Two passes (scripts/test.sh): everything without the `.timing` tag in parallel, then the `.timing` tests alone and
+# serially. A 3-core runner gives Swift concurrency three pool threads, and CPU-heavy suites beside a real-time test
+# starved it (a 120 ms sleep took 6 s); a test that waits on real time or a deadline carries `.tags(.timing)`.
+test:                 ## Swift Testing: unit tests, vectors, golden replay (a parallel pass, then the .timing tests alone)
+	scripts/test.sh $(SWIFT_FLAGS)
 
-test:                 ## Swift Testing: unit tests, vectors, in-process golden replay
-	swift test $(TEST_PARALLEL) $(SWIFT_FLAGS)
-
-check: fmt-lint lint  ## everything CI's "swift" job does; run before every commit
+check: fmt-lint lint  ## everything CI's "lint" and "swift" jobs do; run before every commit
 	swift run repo-checks --self-test
 	$(MAKE) build test
 
@@ -62,7 +63,8 @@ mcp-release:          ## release gnome-mcp (what agents run) and the conformance
 	swift build -c release --product gnome-mcp $(SWIFT_FLAGS)
 	swift build -c release --product taskboard-testhost $(SWIFT_FLAGS)
 
-conformance: mcp-release  ## replay the recorded protocol against the release executable
+conformance: mcp-release  ## replay the recorded protocol and verify loopback T3 transport
+	python3 conformance/t3-loopback.py .build/release/taskboard-testhost
 	GNOME_MCP_BIN=$(CURDIR)/.build/release/gnome-mcp swift test --filter BinaryReplayTests $(SWIFT_FLAGS)
 
 doctor:               ## read-only diagnosis of THIS checkout (never touches ~/.taskboard or agent configs)

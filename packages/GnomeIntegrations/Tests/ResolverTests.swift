@@ -112,7 +112,7 @@ struct ResolverTests {
 
   @Test func aPageTitleWithTheReferenceRequestShape() async throws {
     let (server, session, href) = serve(.text("<html><head><title>  Hello &amp; \n goodbye </title></head></html>"))
-    let title = try await WebTitles.title(href: JSString(href), session: session)
+    let title = try await WebTitles.title(href: JSString(href), client: .fixture(session))
     #expect(title == "Hello & goodbye")
     let request = try #require(server.requests.first)
     #expect(request.method == "GET" && request.header("User-Agent") == "Mozilla/5.0 Gnome")
@@ -121,25 +121,25 @@ struct ResolverTests {
   @Test func ogTitleWinsAndTheStatusIsNotLookedAt() async throws {
     let (_, session, href) = serve(
       .text("<meta property='og:title' content='Shared title'><title>t</title>", status: 404))
-    #expect(try await WebTitles.title(href: JSString(href), session: session) == "Shared title")
+    #expect(try await WebTitles.title(href: JSString(href), client: .fixture(session)) == "Shared title")
   }
 
   @Test func theErrorCodesOfTheWebResolver() async throws {
     let (_, noTitle, noTitleURL) = serve(.text("<html><body>no title</body></html>"))
     await #expect(throws: LinkResolveError(code: .noTitle)) {
-      try await WebTitles.title(href: JSString(noTitleURL), session: noTitle)
+      try await WebTitles.title(href: JSString(noTitleURL), client: .fixture(noTitle))
     }
     let (_, empty, emptyURL) = serve(.text(""))
     await #expect(throws: LinkResolveError(code: .fetchFailed)) {
-      try await WebTitles.title(href: JSString(emptyURL), session: empty)
+      try await WebTitles.title(href: JSString(emptyURL), client: .fixture(empty))
     }
     let unreachable = FakeServer.session()
     await #expect(throws: LinkResolveError(code: .fetchFailed)) {
       try await WebTitles.title(
-        href: JSString("https://unregistered-\(UUID().uuidString.prefix(6)).test/"), session: unreachable)
+        href: JSString("https://unregistered-\(UUID().uuidString.prefix(6)).test/"), client: .fixture(unreachable))
     }
     await #expect(throws: LinkResolveError(code: .badURL)) {
-      try await WebTitles.title(href: "ftp://example.com/", session: unreachable)
+      try await WebTitles.title(href: "ftp://example.com/", client: .fixture(unreachable))
     }
   }
 
@@ -148,22 +148,23 @@ struct ResolverTests {
     let sjis = try #require(("<html><head><title>" + title + "</title></head>").data(using: .shiftJIS))
     // the HTTP header
     let (_, headerSession, headerURL) = serve(.bytes(sjis, contentType: "text/html; charset=Shift_JIS"))
-    #expect(try await WebTitles.title(href: JSString(headerURL), session: headerSession) == JSString(title))
+    #expect(try await WebTitles.title(href: JSString(headerURL), client: .fixture(headerSession)) == JSString(title))
     // `<meta charset>` inside the first 1024 bytes, no header charset
     let meta = try #require(
       ("<html><head><meta charset=\"euc-jp\"><title>" + title + "</title></head>").data(using: .japaneseEUC))
     let (_, metaSession, metaURL) = serve(.bytes(meta, contentType: "text/html"))
-    #expect(try await WebTitles.title(href: JSString(metaURL), session: metaSession) == JSString(title))
+    #expect(try await WebTitles.title(href: JSString(metaURL), client: .fixture(metaSession)) == JSString(title))
     // `<meta http-equiv>` with x-sjis
     let equiv = try #require(
       ("<meta http-equiv=\"Content-Type\" content=\"text/html; charset=x-sjis\"><title>" + title + "</title>").data(
         using: .shiftJIS))
     let (_, equivSession, equivURL) = serve(.bytes(equiv, contentType: "text/html"))
-    #expect(try await WebTitles.title(href: JSString(equivURL), session: equivSession) == JSString(title))
+    #expect(try await WebTitles.title(href: JSString(equivURL), client: .fixture(equivSession)) == JSString(title))
     // UTF-8 stays UTF-8, with or without a declaration, and an unknown name falls back to it
     for declared in ["text/html; charset=utf-8", "text/html", "text/html; charset=no-such-charset"] {
       let (_, session, url) = serve(.bytes(Data("<title>\(title)</title>".utf8), contentType: declared))
-      #expect(try await WebTitles.title(href: JSString(url), session: session) == JSString(title), "\(declared)")
+      #expect(
+        try await WebTitles.title(href: JSString(url), client: .fixture(session)) == JSString(title), "\(declared)")
     }
   }
 
@@ -178,38 +179,13 @@ struct ResolverTests {
   @Test func onlyTheFirst300000BytesAreRead() async throws {
     let filler = String(repeating: "x", count: 299_990)
     let (_, session, href) = serve(.text("<title>early</title>" + filler))
-    #expect(try await WebTitles.title(href: JSString(href), session: session) == "early")
+    #expect(try await WebTitles.title(href: JSString(href), client: .fixture(session)) == "early")
     let (_, lateSession, lateHref) = serve(
       .text(filler + String(repeating: "y", count: 20) + "<title>too late</title>"))
     await #expect(throws: LinkResolveError(code: .noTitle)) {
-      try await WebTitles.title(href: JSString(lateHref), session: lateSession)
+      try await WebTitles.title(href: JSString(lateHref), client: .fixture(lateSession))
     }
   }
-
-  @Test func aSlowTransferKeepsWhatArrivedWithinTheBudget() async throws {
-    let server = FakeServer { _ in
-      var response = FakeResponse.text("<title>partial but enough</title>")
-      response.trailingDelay = 30
-      return response
-    }
-    let session = FakeServer.session(for: [server])
-    let started = ContinuousClock.now
-    var request = URLRequest(url: URL(string: "\(server.origin)/slow")!)
-    request.httpShouldHandleCookies = false
-    let fetched = await HTTPFetch.get(request, session: session, maxBytes: 300_000, within: .milliseconds(400))
-    #expect(ContinuousClock.now - started < .seconds(5))
-    #expect(String(decoding: fetched.data, as: UTF8.self) == "<title>partial but enough</title>")
-    // nothing at all within the budget: no bytes
-    server.setHandler { _ in
-      var response = FakeResponse.text("late")
-      response.initialDelay = 30
-      return response
-    }
-    let none = await HTTPFetch.get(request, session: session, maxBytes: 300_000, within: .milliseconds(300))
-    #expect(none.data.isEmpty)
-  }
-
-  // MARK: favicons (the Google endpoint is a fixed host, so the tests that fake it live in FaviconTests, serialized)
 
   @Test func theFaviconSizeLimitsAreThePersistedPattern() {
     let signature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]

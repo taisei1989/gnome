@@ -83,6 +83,52 @@ public enum JSDate {
   /// character ends the input, `Jan 5` has year 2001).
   /// NOTE: JavaScriptCore disagrees with V8 here (`2026-02-30` is NaN in JSC): this is V8's rule.
   public static func parse(_ s: JSString, in zone: any JSTimeZone) -> Double? {
+    if let canonical = parseCanonicalISO(s.units) { return canonical }
+    return parseGeneral(s, in: zone)
+  }
+
+  /// Whether `Date.parse(s)` is the `toISOString` form (`parseCanonicalISO` answers it), whose value and validity are
+  /// the same in every time zone. A zone-less spelling is read as LOCAL time (ES `Date.parse`, date-time forms
+  /// without an offset), so the instant, and the order of timeline items, depends on the zone.
+  public static func isCanonicalISOString(_ s: JSString) -> Bool { parseCanonicalISO(s.units) != nil }
+
+  /// `Date.parse` for the one spelling every Gnome write uses, `YYYY-MM-DDTHH:mm:ss.sssZ` (`toISOString` form,
+  /// year 0000-9999), without the general scanner. It answers only when the text is exactly that shape with an
+  /// uppercase `T` and `Z`, month 01-12, day 01-31, hour 00-23, minute and second 00-59 and three millisecond
+  /// digits; V8's `ParseES5DateTime` then accepts it as UTC with those very fields (day 29-31 of a short month
+  /// rolls over in `MakeDay`, as in `parseGeneral`: the arithmetic below is the same). Anything else is `nil`
+  /// here and goes to `parseGeneral`; `DateTests` pins both paths to each other on shape-near inputs.
+  static func parseCanonicalISO(_ u: [UInt16]) -> Double? {
+    guard u.count == 24 else { return nil }
+    return u.withUnsafeBufferPointer { text -> Double? in
+      guard text[4] == 0x2D, text[7] == 0x2D, text[10] == 0x54, text[13] == 0x3A, text[16] == 0x3A, text[19] == 0x2E,
+        text[23] == 0x5A
+      else { return nil }
+      // A unit minus U+0030 wraps to a large value unless it is a digit; the flag collects every non-digit.
+      var notADigit = false
+      func digit(_ index: Int) -> Int {
+        let value = text[index] &- 0x30
+        notADigit = notADigit || value > 9
+        return Int(value)
+      }
+      func pair(_ index: Int) -> Int { digit(index) * 10 + digit(index + 1) }
+      let year = pair(0) * 100 + pair(2)
+      let month = pair(5)
+      let day = pair(8)
+      let hour = pair(11)
+      let minute = pair(14)
+      let second = pair(17)
+      let millisecond = pair(20) * 10 + digit(22)
+      guard !notADigit, month >= 1, month <= 12, day >= 1, day <= 31, hour <= 23, minute <= 59, second <= 59
+      else { return nil }
+      let days = Double(daysFromCivil(year: year, month: month - 1, day: day))
+      let time = Double(hour) * 3_600_000 + Double(minute) * 60_000 + Double(second) * 1000 + Double(millisecond)
+      return timeClip(days * msPerDay + time)
+    }
+  }
+
+  /// The full `Date.parse`: V8's ES5 parser plus the legacy fallback, any zone.
+  static func parseGeneral(_ s: JSString, in zone: any JSTimeZone) -> Double? {
     var parser = V8DateParser(s.units)
     guard let fields = parser.parse() else { return nil }
     guard abs(Double(fields.year)) <= 1_000_000 else { return nil }  // MakeDay: kMinYear...kMaxYear
@@ -116,6 +162,40 @@ public enum JSDate {
   public static func toISOString(_ ms: Double) -> JSString? {
     guard let t = timeClip(ms) else { return nil }
     let fields = civilFields(ofLocalTime: t)
+    if (0...9999).contains(fields.year) {
+      // Every date a clock produces: fill the 24 digits in place (the general path below formats each field as a
+      // String and concatenates them, which cost more than the whole timeline parse of a task).
+      return JSString(
+        units: [UInt16](unsafeUninitializedCapacity: 24) { buffer, count in
+          func put(_ value: Int, at index: Int, width: Int) {
+            var rest = value
+            for offset in stride(from: width - 1, through: 0, by: -1) {
+              buffer[index + offset] = UInt16(0x30 + rest % 10)
+              rest /= 10
+            }
+          }
+          put(fields.year, at: 0, width: 4)
+          buffer[4] = 0x2D
+          put(fields.month + 1, at: 5, width: 2)
+          buffer[7] = 0x2D
+          put(fields.day, at: 8, width: 2)
+          buffer[10] = 0x54
+          put(fields.hour, at: 11, width: 2)
+          buffer[13] = 0x3A
+          put(fields.minute, at: 14, width: 2)
+          buffer[16] = 0x3A
+          put(fields.second, at: 17, width: 2)
+          buffer[19] = 0x2E
+          put(fields.millisecond, at: 20, width: 3)
+          buffer[23] = 0x5A
+          count = 24
+        })
+    }
+    return toISOStringGeneral(fields)
+  }
+
+  /// The `±YYYYYY` form, and the reference spelling every other date must match.
+  static func toISOStringGeneral(_ fields: CivilFields) -> JSString {
     var out = ""
     if (0...9999).contains(fields.year) {
       out += pad(fields.year, 4)

@@ -127,42 +127,47 @@ nonisolated public struct CommandSpec: Sendable {
 }
 
 extension AppCommand {
-  /// THE table. Exhaustive: a new case does not compile until it has a row.
-  public var spec: CommandSpec {
-    switch self {
+  /// THE table, localized for `language`. Exhaustive: a new case does not compile until it has a row.
+  public func spec(in language: AppLanguage) -> CommandSpec {
+    let l10n = L10n(language)
+    return switch self {
     case .newIssue:
       CommandSpec(
-        title: L10n.newIssue, systemImage: "plus", menuShortcut: Shortcut("n", .command), routerKey: .character("c"),
+        title: l10n.newIssue, systemImage: "plus", menuShortcut: Shortcut("n", .command), routerKey: .character("c"),
         placement: .file, surfaces: [.menuBar, .toolbar])
     case .addIssue(let status):
-      CommandSpec(title: L10n.addToColumn(status), systemImage: "plus", surfaces: .columnHeader)
+      CommandSpec(title: l10n.addToColumn(status), systemImage: "plus", surfaces: .columnHeader)
     case .focusSearch:
       CommandSpec(
-        title: L10n.searchPrompt, systemImage: "magnifyingglass", menuShortcut: Shortcut("f", .command),
+        title: l10n.searchPrompt, systemImage: "magnifyingglass", menuShortcut: Shortcut("f", .command),
         routerKey: .character("/"), placement: .edit, surfaces: .menuBar)
     case .closeInspector:
-      CommandSpec(title: L10n.close, systemImage: "xmark", routerKey: .escape, surfaces: .inspector)
+      CommandSpec(title: l10n.close, systemImage: "xmark", routerKey: .escape, surfaces: .inspector)
     case .setStatus(let status):
       CommandSpec(
-        title: status.label, placement: .issueStatus, surfaces: [.menuBar, .contextMenu, .inspector], needsIssue: true)
+        title: l10n.status(status), placement: .issueStatus, surfaces: [.menuBar, .contextMenu, .inspector],
+        needsIssue: true)
     case .runWithAgent:
       CommandSpec(
-        title: L10n.runWithAgentMenu, placement: .issue, surfaces: [.menuBar, .contextMenu, .inspector],
+        title: l10n.runWithAgentMenu, placement: .issue, surfaces: [.menuBar, .contextMenu, .inspector],
         needsIssue: true)
     case .deleteIssue:
       CommandSpec(
-        title: L10n.deleteMenu, placement: .issue, surfaces: [.menuBar, .contextMenu, .inspector],
+        title: l10n.deleteMenu, placement: .issue, surfaces: [.menuBar, .contextMenu, .inspector],
         isDestructive: true, needsIssue: true)
     case .clearTagFilter:
-      CommandSpec(title: L10n.clearTagFilter, systemImage: "xmark", surfaces: .toolbar)
+      CommandSpec(title: l10n.clearTagFilter, systemImage: "xmark", surfaces: .toolbar)
     case .checkForUpdates:
       CommandSpec(
-        title: L10n.checkForUpdatesMenu, systemImage: "arrow.triangle.2.circlepath", placement: .app,
+        title: l10n.checkForUpdatesMenu, systemImage: "arrow.triangle.2.circlepath", placement: .app,
         surfaces: [.menuBar, .update])
     case .installUpdate:
-      CommandSpec(title: L10n.installUpdate, systemImage: "arrow.down.circle", surfaces: .update)
+      CommandSpec(title: l10n.installUpdate, systemImage: "arrow.down.circle", surfaces: .update)
     }
   }
+
+  /// Default-language spec (for language-independent metadata such as placement, surfaces, and shortcuts).
+  public var spec: CommandSpec { spec(in: .ja) }
 
   /// Every command value, in menu order. The one list the surfaces iterate.
   public static var all: [AppCommand] {
@@ -190,7 +195,10 @@ extension AppCommand {
 extension Gnome {
   /// The one enabled-ness rule for every surface. `target` nil = the selected issue.
   public func isEnabled(_ command: AppCommand, on target: IssueID? = nil) -> Bool {
-    let issue = (target ?? selection).flatMap { index.card($0) }
+    // Looked up only by the commands that act on an issue. A surface observes exactly what its command reads, so the
+    // toolbar's and the columns' "new issue" buttons must not depend on the selection: they would be re-evaluated on
+    // every switch from one issue to another.
+    var issue: CardFacts? { (target ?? selection).flatMap { index.card($0) } }
     switch command {
     case .newIssue, .addIssue: return sheet == nil
     case .focusSearch: return true

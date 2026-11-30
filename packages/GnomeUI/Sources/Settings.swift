@@ -11,14 +11,16 @@ struct SettingsWindow: View {
   @Environment(Gnome.self) private var gnome
 
   var body: some View {
+    let l10n = gnome.l10n
     TabView {
-      Tab(L10n.general, systemImage: "gearshape") { GeneralPane() }
-      Tab(L10n.integrations, systemImage: "link") { IntegrationsPane() }
-      Tab(L10n.mcp, systemImage: "server.rack") { MCPPane() }
+      Tab(l10n.general, systemImage: "gearshape") { GeneralPane() }
+      Tab(l10n.integrations, systemImage: "link") { IntegrationsPane() }
+      Tab(l10n.mcp, systemImage: "server.rack") { MCPPane() }
     }
     .frame(width: Metric.settingsWidth)
     .frame(minHeight: Metric.settingsMinHeight)  // reserve rows while 確認中… so the window does not jump (pitfall 18)
     .tint(GnomeColor.accent.color)
+    .environment(\.locale, gnome.locale)
     .onAppear {
       gnome.integrations.refresh()
       gnome.refreshConfig()
@@ -32,28 +34,35 @@ struct GeneralPane: View {
 
   var body: some View {
     @Bindable var prefs = gnome.preferences
+    let l10n = gnome.l10n
     Form {
-      Picker(L10n.theme, selection: $prefs.theme) {
-        Text(verbatim: L10n.system).tag(Preferences.Theme.system)
-        Text(verbatim: L10n.dark).tag(Preferences.Theme.dark)
-        Text(verbatim: L10n.light).tag(Preferences.Theme.light)
+      Picker(l10n.theme, selection: $prefs.theme) {
+        Text(verbatim: l10n.system).tag(Preferences.Theme.system)
+        Text(verbatim: l10n.dark).tag(Preferences.Theme.dark)
+        Text(verbatim: l10n.light).tag(Preferences.Theme.light)
       }
       .pickerStyle(.segmented)
-      LabeledContent(L10n.appIcon) { AppIconTiles(selection: $prefs.iconVariant) }
+      Picker(l10n.languageLabel, selection: $prefs.language) {
+        Text(verbatim: l10n.system).tag(Preferences.Language.system)
+        Text(verbatim: L10n.languageJapanese).tag(Preferences.Language.ja)
+        Text(verbatim: L10n.languageEnglish).tag(Preferences.Language.en)
+      }
+      .pickerStyle(.segmented)
+      LabeledContent(l10n.appIcon) { AppIconTiles(selection: $prefs.iconVariant, l10n: l10n) }
       if gnome.integrations.notifications != .unavailable {
-        LabeledContent(L10n.notifications) {
+        LabeledContent(l10n.notifications) {
           switch gnome.integrations.notifications {
           case .granted:
-            StatusText(L10n.granted, tone: .ok)
+            StatusText(l10n.granted, tone: .ok)
           case .prompt:
             HStack {
-              StatusText(L10n.notGranted, tone: .warn)
-              Button(L10n.allow) { gnome.integrations.requestNotificationPermission() }
+              StatusText(l10n.notGranted, tone: .warn)
+              Button(l10n.allow) { gnome.integrations.requestNotificationPermission() }
             }
           case .denied:
             HStack {
-              StatusText(L10n.denied, tone: .bad)
-              Button(L10n.managePermissions) { openURL(gnome.integrations.notificationSettingsURL) }
+              StatusText(l10n.denied, tone: .bad)
+              Button(l10n.managePermissions) { openURL(gnome.integrations.notificationSettingsURL) }
             }
           case .unavailable:
             EmptyView()
@@ -73,21 +82,22 @@ struct UpdateSection: View {
 
   var body: some View {
     @Bindable var prefs = gnome.preferences
+    let l10n = gnome.l10n
     let facts = gnome.updateFacts
-    Section(L10n.updates) {
-      LabeledContent(L10n.currentVersion) {
+    Section(l10n.updates) {
+      LabeledContent(l10n.currentVersion) {
         Text(verbatim: facts.currentVersion).textRole(.body).foregroundStyle(GnomeColor.muted.color)
       }
       HStack(spacing: 8) {
         if facts.isBusy { ProgressView().controlSize(.small) }
         StatusText(facts.status, tone: facts.tone.rowTone)
         Spacer(minLength: 0)
-        CommandButton(gnome: gnome, command: .checkForUpdates, title: L10n.checkForUpdates).labelStyle(.titleOnly)
+        CommandButton(gnome: gnome, command: .checkForUpdates, title: l10n.checkForUpdates).labelStyle(.titleOnly)
       }
       if let offer = facts.offer {
         VStack(alignment: .leading, spacing: 8) {
-          Text(verbatim: L10n.updateReleaseNotes).textRole(.bodyMedium)
-          ReleaseNotesBox(notes: offer.notes)
+          Text(verbatim: l10n.updateReleaseNotes).textRole(.bodyMedium)
+          ReleaseNotesBox(notes: offer.notes, l10n: l10n)
           HStack(spacing: 8) {
             if let reason = facts.installBlockedReason {
               Text(verbatim: reason).textRole(.meta).foregroundStyle(GnomeColor.warn.color)
@@ -99,7 +109,7 @@ struct UpdateSection: View {
           }
         }
       }
-      Toggle(L10n.autoCheckForUpdates, isOn: $prefs.autoCheckForUpdates).toggleStyle(.switch)
+      Toggle(l10n.autoCheckForUpdates, isOn: $prefs.autoCheckForUpdates).toggleStyle(.switch)
     }
   }
 }
@@ -121,6 +131,7 @@ extension UpdateFacts.Tone {
 /// that reports `isSelected`.
 struct AppIconTiles: View {
   @Binding var selection: Preferences.IconVariant
+  var l10n = L10n(.ja)
 
   var body: some View {
     HStack(spacing: 8) {
@@ -165,8 +176,8 @@ struct AppIconTiles: View {
 
   private func label(_ variant: Preferences.IconVariant) -> String {
     switch variant {
-    case .dark: L10n.dark
-    case .light: L10n.light
+    case .dark: l10n.dark
+    case .light: l10n.light
     }
   }
 }
@@ -175,9 +186,10 @@ struct MCPPane: View {
   @Environment(Gnome.self) private var gnome
 
   var body: some View {
+    let l10n = gnome.l10n
     Form {
       if let enabled = gnome.mcpEnabled {
-        Toggle(L10n.mcp, isOn: Binding(get: { enabled }, set: { gnome.setMCPEnabled($0) })).toggleStyle(.switch)
+        Toggle(l10n.mcp, isOn: Binding(get: { enabled }, set: { gnome.setMCPEnabled($0) })).toggleStyle(.switch)
       }
       let setup = gnome.mcpSetup
       Section {
@@ -188,7 +200,7 @@ struct MCPPane: View {
         .textRole(.mono).foregroundStyle(GnomeColor.muted.color).textSelection(.enabled)
         ForEach(setup.commands) { command in
           LabeledContent {
-            CopyBox(text: command.text)
+            CopyBox(text: command.text, l10n: l10n)
           } label: {
             Text(verbatim: command.label)
           }
@@ -204,6 +216,7 @@ struct MCPPane: View {
 /// no task and sleeps nowhere (rule A2). The pasteboard write is one AppKit call in the button's action.
 struct CopyBox: View {
   let text: String
+  var l10n = L10n(.ja)
   @State private var feedback: CopyFeedback?
 
   /// How long the button label stays changed (reference: 1500 ms).
@@ -238,12 +251,12 @@ struct CopyBox: View {
     return [feedback.at, feedback.at.addingTimeInterval(Self.feedbackDuration)]
   }
 
-  /// The label at `date`: feedback while it is within the window, `コピー` otherwise.
+  /// The label at `date`: feedback while it is within the window, `コピー` / `Copy` otherwise.
   func label(at date: Date) -> String {
     guard let feedback, date >= feedback.at, date < feedback.at.addingTimeInterval(Self.feedbackDuration) else {
-      return L10n.copy
+      return l10n.copy
     }
-    return feedback.succeeded ? L10n.copied : L10n.copyFailed
+    return feedback.succeeded ? l10n.copied : l10n.copyFailed
   }
 
   private func copy() {

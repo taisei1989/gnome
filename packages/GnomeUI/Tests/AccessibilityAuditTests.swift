@@ -47,10 +47,13 @@ extension GnomeUISuite {
     @Test func theCardLabelIsThePresentationFunctionOutput() {
       let gnome = Fixture.gnome()
       let tb3 = Fixture.card(3, in: gnome)
-      let expected = Presentation.cardAccessibilityLabel(tb3, now: gnome.clock.now)
-      #expect(expected == "ドロップ後にスクロール位置が戻らない, TB-3, Todo, 期限切れ 2026/11/29 14:30")
+      let expected = Presentation.cardAccessibilityLabel(tb3, now: gnome.clock.now, language: .ja)
+      #expect(expected == "ドロップ後にスクロール位置が戻らない, TB-3, 未着手, 期限切れ 2026/11/29 14:30")
+      let expectedEN = Presentation.cardAccessibilityLabel(tb3, now: gnome.clock.now, language: .en)
+      #expect(expectedEN == "ドロップ後にスクロール位置が戻らない, TB-3, Todo, Overdue 2026/11/29 14:30")
       let tb5 = Fixture.card(5, in: gnome)
-      #expect(Presentation.cardAccessibilityLabel(tb5, now: gnome.clock.now).hasSuffix("チェックリスト 2/5"))
+      #expect(Presentation.cardAccessibilityLabel(tb5, now: gnome.clock.now, language: .ja).hasSuffix("チェックリスト 2/5"))
+      #expect(Presentation.cardAccessibilityLabel(tb5, now: gnome.clock.now, language: .en).hasSuffix("Checklist 2/5"))
     }
 
     @Test func theHostedBoardExposesTheCardLabelsAndTheStatusMoveActions() {
@@ -77,7 +80,7 @@ extension GnomeUISuite {
       }
       // every card offers "{Status}に移動" for each OTHER status
       let tb3Node = tree.first { $0.label == tb3 }
-      let expectedActions = StatusID.allCases.filter { $0 != .todo }.map(L10n.moveTo)
+      let expectedActions = StatusID.allCases.filter { $0 != .todo }.map { gnome.l10n.moveTo($0) }
       let offered = Set(tb3Node?.actions ?? [])
       #expect(offered.isSuperset(of: Set(expectedActions)))
       host.close()
@@ -86,8 +89,11 @@ extension GnomeUISuite {
     // MARK: Strings the views must expose
 
     @Test func theMoveToActionsExistForEveryOtherStatus() {
+      let ja = L10n(.ja)
+      let en = L10n(.en)
       for status in StatusID.allCases {
-        #expect(L10n.moveTo(status) == status.label + "に移動")
+        #expect(ja.moveTo(status) == ja.status(status) + "に移動")
+        #expect(en.moveTo(status) == "Move to " + en.status(status))
       }
       // the view builds its actions from the same list: every status but the card's own
       let card = StatusID.inProgress
@@ -96,17 +102,25 @@ extension GnomeUISuite {
 
     @Test func combinedLabelsComeFromModelFunctionsNotFromViews() {
       let gnome = Fixture.gnome()
+      let ja = L10n(.ja)
+      let en = L10n(.en)
       let facts = Fixture.facts(5, in: gnome)
       #expect(
         facts.subIssues.map(\.accessibilityLabel) == [
-          L10n.subIssueRow(facts.subIssues[0].title, "TB-7", .todo),
-          L10n.subIssueRow(facts.subIssues[1].title, "TB-8", .done),
+          ja.subIssueRow(facts.subIssues[0].title, "TB-7", .todo),
+          ja.subIssueRow(facts.subIssues[1].title, "TB-8", .done),
         ])
-      #expect(L10n.parentCrumb("TB-5", "t") == "親イシュー TB-5 t")
-      #expect(L10n.checklistProgress(2, 5) == "チェックリスト 2/5")
-      #expect(L10n.subIssueProgress(1, 2) == "完了 1 / 2")
+      #expect(ja.parentCrumb("TB-5", "t") == "親イシュー TB-5 t")
+      #expect(en.parentCrumb("TB-5", "t") == "Parent issue TB-5 t")
+      #expect(ja.checklistProgress(2, 5) == "チェックリスト 2/5")
+      #expect(en.checklistProgress(2, 5) == "Checklist 2/5")
+      #expect(ja.subIssueProgress(1, 2) == "完了 1 / 2")
+      #expect(en.subIssueProgress(1, 2) == "1 of 2 completed")
       let overdue = Presentation.dueMark(Fixture.card(3, in: gnome).due!, status: .todo, now: gnome.clock.now)
       #expect(overdue.accessibilityLabel == "期限切れ 2026/11/29 14:30")
+      let overdueEN = Presentation.dueMark(
+        Fixture.card(3, in: gnome).due!, status: .todo, now: gnome.clock.now, language: .en)
+      #expect(overdueEN.accessibilityLabel == "Overdue 2026/11/29 14:30")
     }
 
     @Test func theInspectorHeaderHostsTheParentCrumbAndTheCloseButton() {
@@ -117,8 +131,8 @@ extension GnomeUISuite {
         mode: .light)
       host.settle(0.6)
       let labels = nodes(below: host.hosting).map(\.label)
-      if labels.contains(L10n.parentCrumb("TB-5", gnome.inspector?.parent?.title ?? "")) {
-        #expect(labels.contains(AppCommand.closeInspector.spec.title))
+      if labels.contains(gnome.l10n.parentCrumb("TB-5", gnome.inspector?.parent?.title ?? "")) {
+        #expect(labels.contains(AppCommand.closeInspector.spec(in: gnome.language).title))
       } else {
         // same as above: no accessibility tree in this process; the strings are covered by the model tests
         #expect(gnome.inspector?.parent?.idText == "TB-5")

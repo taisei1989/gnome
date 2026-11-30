@@ -1,12 +1,8 @@
 // The main window: Linear IA (sidebar | board, issue detail as a trailing inspector) in native containers.
 //
 // Hard parts owned here (ADR 0002 "Hard parts"):
-//   - The inspector is a real column (`.inspector`), bound to a DERIVED Bool: presented iff the selected id resolves in
-//     the board. Closing it (x, Esc, drag-resize to zero, blank-board click) is one command (`.closeInspector`).
-//   - Window metrics are DERIVED (Metric.windowMinimum = sidebar min + board min + inspector min, 928 x 560) and the
-//     inspector's ideal width (520) is applied explicitly, otherwise it opens at its minimum (graft 3).
-//   - Search + toolbar live on the DETAIL column (Board.swift), not the split view, so under Liquid Glass they stay above
-//     the board and are never covered by (or moved over) the inspector.
+//   - The detail column contains the board and, while the selected issue exists, its resizable inspector.
+//   - The window minimum and the inspector's width range come from Metric. BoardScreen owns the toolbar and search.
 //   - Keyboard: menu shortcuts in `.commands` (derived from AppCommand); bare `c` / `/` and not-editing Esc in
 //     KeyboardRouter; text-editing keys inside GrowingTextView. Three owners, no overlap.
 
@@ -22,28 +18,24 @@ struct MainWindow: View {
 
   var body: some View {
     // Read in `body`, so Observation tracks them: a presentation binding's getter is evaluated later by the
-    // presenting modifier, which would not re-run this body when the selection, the sheet or the request changes.
-    let inspectorOpen = gnome.inspector != nil
+    // presenting modifier, which would not re-run this body when the sheet or the request changes. Nothing read here
+    // changes when the selection moves from one issue to another: `InspectorGate` reads that.
     let sheet = gnome.sheet
     let deleting = gnome.deleteRequest != nil
+    let l10n = gnome.l10n
     NavigationSplitView(columnVisibility: $columns) {
       Sidebar()
         .navigationSplitViewColumnWidth(
           min: Metric.sidebarWidth.min, ideal: Metric.sidebarWidth.ideal, max: Metric.sidebarWidth.max)
     } detail: {
-      BoardScreen()
-        .inspector(isPresented: inspectorPresented(inspectorOpen)) {
-          InspectorHost()
-            .inspectorColumnWidth(
-              min: Metric.inspectorWidth.min, ideal: Metric.inspectorWidth.ideal, max: Metric.inspectorWidth.max)
-        }
+      BoardScreen().modifier(InspectorGate())
     }
     .sheet(item: sheetBinding(sheet)) { SheetHost(sheet: $0) }
     .confirmationDialog(
-      L10n.deleteConfirm, isPresented: deleteConfirmationPresented(deleting), titleVisibility: .visible
+      l10n.deleteConfirm, isPresented: deleteConfirmationPresented(deleting), titleVisibility: .visible
     ) {
-      Button(L10n.deleteConfirmAction, role: .destructive) { gnome.confirmDelete() }
-      Button(L10n.cancel, role: .cancel) { gnome.cancelDelete() }
+      Button(l10n.deleteConfirmAction, role: .destructive) { gnome.confirmDelete() }
+      Button(l10n.cancel, role: .cancel) { gnome.cancelDelete() }
     }
     // Sheet-scoped errors show inside the sheet (each sheet hosts its own ToastHost: the window's is dimmed behind
     // it). One `attention.toast`, two hosts, derived visibility.
@@ -62,11 +54,7 @@ struct MainWindow: View {
     .onDisappear { gnome.windowActivityChanged(false) }  // closing the window: badge mode while the app keeps running
     .frame(minWidth: Metric.windowMinimum.width, minHeight: Metric.windowMinimum.height)
     .tint(GnomeColor.accent.color)
-  }
-
-  /// Derived: never stored. `set(false)` is the only write (x / Esc / the inspector collapsing).
-  private func inspectorPresented(_ isOpen: Bool) -> Binding<Bool> {
-    Binding(get: { isOpen }, set: { if !$0 { gnome.perform(.closeInspector) } })
+    .environment(\.locale, gnome.locale)
   }
 
   private func sheetBinding(_ current: Sheet?) -> Binding<Sheet?> {
@@ -75,6 +63,38 @@ struct MainWindow: View {
 
   private func deleteConfirmationPresented(_ isOpen: Bool) -> Binding<Bool> {
     Binding(get: { isOpen }, set: { if !$0 { gnome.cancelDelete() } })
+  }
+}
+
+/// Reads whether an issue is open and hands only that Bool to `InspectorColumn`. Switching from one issue to another
+/// re-runs this tiny body and nothing else: `InspectorColumn` is skipped because its one input is equal, so the split
+/// view, the sheet, the dialog and the toolbar are not re-evaluated on a switch.
+private struct InspectorGate: ViewModifier {
+  @Environment(Gnome.self) private var gnome
+
+  func body(content: Content) -> some View {
+    content.modifier(InspectorColumn(isOpen: gnome.isInspectorOpen))
+  }
+}
+
+/// Size the panes inside the space already assigned to the detail column. Presenting a system
+/// `.inspector` here can invalidate window constraints repeatedly while it opens at narrow widths.
+private struct InspectorColumn: ViewModifier {
+  let isOpen: Bool
+
+  func body(content: Content) -> some View {
+    GeometryReader { space in
+      let available = max(Metric.inspectorWidth.min, space.size.width - Metric.boardMinWidth)
+      HSplitView {
+        content.frame(minWidth: Metric.columnMinWidth, maxWidth: .infinity)
+        if isOpen {
+          InspectorHost()
+            .frame(
+              minWidth: Metric.inspectorWidth.min, idealWidth: min(Metric.inspectorWidth.ideal, available),
+              maxWidth: min(Metric.inspectorWidth.max, available))
+        }
+      }
+    }
   }
 }
 

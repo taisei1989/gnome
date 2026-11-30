@@ -25,7 +25,7 @@ struct IntegrationsModelTests {
 
     let loggedOut = IntegrationsModel.githubRow(
       outcome(1, stderr: "You are not logged in to any GitHub hosts. To log in, run: gh auth login"))
-    #expect(loggedOut.status == L10n.notConnected && loggedOut.tone == .warn)
+    #expect(loggedOut.status == L10n(.ja).notConnected && loggedOut.tone == .warn)
     #expect(loggedOut.action == .copyCommand("gh auth login"))
 
     // a missing `gh` says "not found": the suggestion is to install it
@@ -35,13 +35,14 @@ struct IntegrationsModelTests {
 
   @Test func connectorRowsOfferTheRightActionPerState() {
     typealias Model = IntegrationsModel
+    let ja = L10n(.ja)
     #expect(Model.connectorRow(.notion, .notConnected).action == .connect)
     #expect(Model.connectorRow(.slack, .notConnected).action == .enterToken)
     let connected = Model.connectorRow(.notion, .connected(account: "Acme"))
     #expect(connected.status == "接続済み (Acme)" && connected.tone == .ok && connected.action == .disconnect)
-    #expect(Model.connectorRow(.slack, .connected(account: nil)).status == L10n.connected)
+    #expect(Model.connectorRow(.slack, .connected(account: nil)).status == ja.connected)
     let reauth = Model.connectorRow(.notion, .needsReauth)
-    #expect(reauth.status == L10n.reconnectNeeded && reauth.tone == .bad && reauth.action == .reconnect)
+    #expect(reauth.status == ja.reconnectNeeded && reauth.tone == .bad && reauth.action == .reconnect)
     #expect(Model.connectorRow(.slack, .needsReauth).action == .enterToken)  // a new token is pasted
     #expect(Model.connectorRow(.google, .notConnected).action == .enterClient)
     #expect(Model.connectorRow(.google, .notConnected).name == "Google")
@@ -65,14 +66,14 @@ struct IntegrationsModelTests {
     typealias Model = IntegrationsModel
     let fresh = Model.connectorRow(.google, .notConnected, hasBuiltInGoogleClient: true)
     #expect(fresh.action == .signIn && !fresh.offersGoogleClientFields && !fresh.offersGoogleDisconnect)
-    #expect(fresh.status == L10n.notConnected)
+    #expect(fresh.status == L10n(.ja).notConnected)
     // 再接続が必要です signs in again with the built-in client: no fields, no separate 切断
     let dead = Model.connectorRow(.google, .needsReauth, hasBuiltInGoogleClient: true)
-    #expect(dead.action == .signIn && dead.status == L10n.reconnectNeeded && dead.tone == .bad)
+    #expect(dead.action == .signIn && dead.status == L10n(.ja).reconnectNeeded && dead.tone == .bad)
     #expect(!dead.offersGoogleClientFields && !dead.offersGoogleDisconnect)
     let connected = Model.connectorRow(.google, .connected(account: "me@example.com"), hasBuiltInGoogleClient: true)
     #expect(connected.action == .disconnect && connected.status == "接続済み (me@example.com)")
-    #expect(L10n.googleSignIn == "Google でログイン")
+    #expect(L10n(.ja).googleSignIn == "Google でログイン")
   }
 
   @Test func theBuiltInClientIsReadFromTheBundleKeysAndNeedsBothParts() {
@@ -126,7 +127,7 @@ struct IntegrationsModelTests {
     defer { harness.finish() }
     let integrations = harness.gnome.integrations
     integrations.refresh()
-    #expect(integrations.github.status == L10n.checking)
+    #expect(integrations.github.status == L10n(.ja).checking)
     #expect(await eventually { integrations.github.action != .none })
     #expect(await eventually { integrations.notion.action == .connect && integrations.slack.action == .enterToken })
     #expect(await eventually { integrations.google.action == .enterClient })
@@ -178,7 +179,7 @@ struct IntegrationsModelTests {
     #expect(integrations.notion.detail != nil)
   }
 
-  @Test func aGoogleConnectWithoutAStoredClientFailsWithItsMessageAndReportsFalse() async throws {
+  @Test func aGoogleConnectWithoutAStoredClientReportsFalseAndLocalizesTheFailure() async throws {
     let harness = try Harness()
     defer { harness.finish() }
     let integrations = harness.gnome.integrations
@@ -190,7 +191,11 @@ struct IntegrationsModelTests {
     }
     #expect(succeeded == false)
     #expect(integrations.google.isBusy == false && integrations.google.action == .enterClient)
-    #expect(integrations.google.detail == ConnectError.invalidClient.message)
+    #expect(integrations.google.detail == "クライアント ID またはクライアント シークレットを確認してください。")
+
+    harness.gnome.preferences.language = .en
+    #expect(integrations.google.status == "Not connected")
+    #expect(integrations.google.detail == "Check your client ID and client secret.")
   }
 
   @Test func aGoogleDisconnectThatTheKeychainRefusesLeavesTheRowConnected() async throws {

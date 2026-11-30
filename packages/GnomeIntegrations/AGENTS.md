@@ -19,7 +19,9 @@ Root rules ([AGENTS.md](../../AGENTS.md)) apply; these add to them.
   not Google). A refresh is single-flight per connector, and a rejected refresh means `needsReauth`, never a silent
   disconnect. Every authorized Google request, title or thumbnail, goes through the one `authorized` loop (one refresh per
   credential epoch; an answer obtained under a replaced or disconnected account is dropped). Google's Bearer goes only to the
-  Drive API and, for a thumbnail, to an https `*.googleusercontent.com` URL, with no redirect followed. A Google link keeps
+  Drive API and, for a thumbnail, to an https `*.googleusercontent.com` URL, with no redirect followed (an authenticated
+  request through the connector's own session and `RefuseHTTPRedirects`, as [ADR 0004](../../docs/adr/0004-public-link-transport.md)
+  keeps for Drive, Slack and Notion; never the anonymous `PreviewClient`, which carries no header). A Google link keeps
   `kind: web` on disk (R4); `LinkSource` routes it by its Drive file id. **[test]** (a fake authorization server)
 - **I5** The browser is injected (`WebAuthorizer`, `URLOpening`). Never import `AuthenticationServices`, `AppKit` or
   `SwiftUI` here; `Security` and `CryptoKit` are allowed (Keychain, PKCE). **[tool]** (repo-checks `imports`, `layers`)

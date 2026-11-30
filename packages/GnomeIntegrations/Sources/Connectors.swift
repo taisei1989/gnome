@@ -554,7 +554,7 @@ public actor SlackConnector: SlackTitleResolver {
     request.timeoutInterval = 15
     request.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
     request.setValue("application/json", forHTTPHeaderField: "accept")
-    let (data, response) = try await session.data(for: request)
+    let (data, response) = try await session.data(for: request, delegate: RefuseHTTPRedirects())
     guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
       throw URLError(.badServerResponse)
     }

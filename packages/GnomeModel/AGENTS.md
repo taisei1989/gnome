@@ -13,8 +13,9 @@ apply; these add to them.
   ids do not). **[prose]**
 - **M3** Every intent is idempotent: same status writes nothing, a drag that began or ended twice changes nothing,
   connecting while connected re-authorizes, disconnecting while disconnected is a no-op. **[test]**
-- **M4** User-visible errors are `TaskboardError.message`, `BridgeError.message` or `ConnectError.message`, shown
-  verbatim; never text composed at the call site. **[tool]** (`banned` `toast-text`: no literal in `attention.show(`)
+- **M4** User-visible errors are mapped through `L10n` (`L10n.taskboardError`, `L10n.bridgeError`, `L10n.connectError`,
+  `L10n.updateFailure`) or an `L10n` string; never text composed at the call site. Frozen MCP wire errors stay untouched
+  in `TaskboardError.message`. **[tool]** (`banned` `toast-text`: no literal in `attention.show(`)
 - **M5** `Presentation` functions are pure and covered by vectors generated from the oracle (`dueMark`, `shortTime`,
   checklist indent, line-end caret). **[test]**
 - **M6** Presentation boundary. The public API exposes only `Equatable`/`Sendable` presentation values (`StatusID`,

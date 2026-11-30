@@ -5,6 +5,12 @@ import Testing
 
 @testable import MCPCommand
 
+extension Tag {
+  /// Tests whose outcome depends on real elapsed time or scheduling latency. `make test` runs them alone, serially, after
+  /// the parallel pass (scripts/test.sh), so nothing starves them.
+  @Tag static var timing: Self
+}
+
 // `gnome-mcp app-update check | fetch | apply` driven through `AdminVerbs.run` on a temp home with a FAKE `gh` (a script on a
 // private tool path) and a fake signed `Gnome.app` release (rule R6: no real GitHub, no real ~/Applications). The updater's
 // own behaviour is covered in GnomeInstallTests; these tests cover the verbs: arguments, output, exit codes.
@@ -272,7 +278,7 @@ struct AppUpdateVerbTests {
     #expect(((try? FileManager.default.contentsOfDirectory(atPath: world.applications)) ?? []) == ["Gnome.app"])
   }
 
-  @Test func applyWaitsForThePidToExit() async throws {
+  @Test(.tags(.timing)) func applyWaitsForThePidToExit() async throws {
     let world = UpdateWorld()
     let target = world.bundle(at: world.applications + "/Gnome.app", version: currentVersion)
     let staged = world.bundle(at: world.admin.root + "/staged/Gnome.app", version: newerVersion)

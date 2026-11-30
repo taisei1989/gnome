@@ -82,13 +82,5 @@
 		</dict>
 	</array>
 
-	<!-- App Transport Security: the link-title resolver fetches whatever http(s) link the user pastes (plain-http pages
-	     included) and the T3 Code bridge talks to its server at 127.0.0.1 over http. Both are non-HTTPS by nature, so
-	     arbitrary loads are allowed; the app is not sandboxed and the fetches are the user's own links. -->
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsArbitraryLoads</key>
-		<true/>
-	</dict>
 </dict>
 </plist>

@@ -7,9 +7,8 @@
 //   Window("Gnome", id: "main")           single instance (docs/spec/05 pitfall 17); the window closes, the app keeps running
 //   `- MainWindow
 //      NavigationSplitView -- sidebar: Sidebar (List .sidebar, Liquid Glass)
-//                          `- detail:  BoardScreen
-//                                       .searchable(.toolbar) + .toolbar { tag chip, search, New issue }
-//                                       .inspector(isPresented: gnome.inspector != nil) { IssueInspector }
+//                          `- detail:  HSplitView
+//                                       BoardScreen (.searchable and toolbar items) | InspectorHost (while selected)
 //      .sheet(item: gnome.sheet)  -> NewIssueSheetView | RunSheetView
 //      .confirmationDialog        -> the ONE delete confirmation
 //      ToastHost overlay, KeyboardRouter background, focusedSceneValue(\.boardWindow)

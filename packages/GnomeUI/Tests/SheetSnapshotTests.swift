@@ -119,26 +119,31 @@ extension GnomeUISuite {
 
     @Test func settingsGeneral() {
       let gnome = Fixture.gnome()
-      let prompt = pane("settings-general", gnome: gnome, height: 300) { GeneralPane() }
-      Expect.rendered(prompt, width: Int(Metric.settingsWidth), height: 300, minInk: 0.003)
+      let prompt = pane("settings-general", gnome: gnome, height: 340) { GeneralPane() }
+      Expect.rendered(prompt, width: Int(Metric.settingsWidth), height: 340, minInk: 0.003)
+      let english = Fixture.gnome(language: .en)
+      let englishShots = pane(
+        "settings-general-en", gnome: english, height: 340, modes: Snapshot.plainModes
+      ) { GeneralPane() }
+      Expect.rendered(englishShots, width: Int(Metric.settingsWidth), height: 340, minInk: 0.003)
       var granted = PreviewBoard.seed
       granted.notifications = .granted
       let grantedShots = pane(
-        "settings-general-granted", gnome: Gnome.preview(granted), height: 300, modes: Snapshot.plainModes
+        "settings-general-granted", gnome: Fixture.gnome(board: granted), height: 340, modes: Snapshot.plainModes
       ) { GeneralPane() }
-      Expect.rendered(grantedShots, width: Int(Metric.settingsWidth), height: 300, minInk: 0.003)
+      Expect.rendered(grantedShots, width: Int(Metric.settingsWidth), height: 340, minInk: 0.003)
       var denied = PreviewBoard.seed
       denied.notifications = .denied
       let deniedShots = pane(
-        "settings-general-denied", gnome: Gnome.preview(denied), height: 300, modes: Snapshot.plainModes
+        "settings-general-denied", gnome: Fixture.gnome(board: denied), height: 340, modes: Snapshot.plainModes
       ) { GeneralPane() }
-      Expect.rendered(deniedShots, width: Int(Metric.settingsWidth), height: 300, minInk: 0.003)
+      Expect.rendered(deniedShots, width: Int(Metric.settingsWidth), height: 340, minInk: 0.003)
       for shot in grantedShots {
-        Expect.contains(shot, .ok, in: CGRect(x: 380, y: 100, width: 180, height: 120), tolerance: 0.06, "granted dot")
+        Expect.contains(shot, .ok, in: CGRect(x: 380, y: 120, width: 180, height: 160), tolerance: 0.06, "granted dot")
       }
       for shot in deniedShots {
         Expect.contains(
-          shot, .danger, in: CGRect(x: 300, y: 100, width: 260, height: 120), tolerance: 0.06, "denied dot")
+          shot, .danger, in: CGRect(x: 300, y: 120, width: 260, height: 160), tolerance: 0.06, "denied dot")
       }
     }
 
@@ -160,17 +165,22 @@ extension GnomeUISuite {
       let states: [(String, PreviewBoard)] = [
         ("settings-update-uptodate", Self.updateBoard(.upToDate("1.0.0"))),
         ("settings-update-available", Self.updateBoard(.available(offer))),
-        ("settings-update-blocked", Self.updateBoard(.available(offer), blocked: L10n.updateBlockedNotInApplications)),
+        (
+          "settings-update-blocked",
+          Self.updateBoard(.available(offer), blocked: L10n(.ja).updateBlockedNotInApplications)
+        ),
         ("settings-update-checking", Self.updateBoard(.checking)),
         ("settings-update-downloading", Self.updateBoard(.downloading)),
         ("settings-update-failed", Self.updateBoard(.failed(code: "gh_not_logged_in"))),
       ]
       for (name, board) in states {
-        let shots = pane(name, gnome: Gnome.preview(board), height: 720, modes: Snapshot.plainModes) { GeneralPane() }
+        let shots = pane(name, gnome: Fixture.gnome(board: board), height: 720, modes: Snapshot.plainModes) {
+          GeneralPane()
+        }
         Expect.rendered(shots, width: Int(Metric.settingsWidth), height: 720, minInk: 0.003)
       }
       let available = pane(
-        "settings-update-available-hc", gnome: Gnome.preview(Self.updateBoard(.available(offer))), height: 720,
+        "settings-update-available-hc", gnome: Fixture.gnome(board: Self.updateBoard(.available(offer))), height: 720,
         modes: [.darkHighContrast]
       ) { GeneralPane() }
       Expect.rendered(available, width: Int(Metric.settingsWidth), height: 720, minInk: 0.003)
@@ -181,24 +191,24 @@ extension GnomeUISuite {
       ]
       for (name, state, token) in tones {
         let shots = pane(
-          "settings-update-\(name)", gnome: Gnome.preview(Self.updateBoard(state)), height: 720, modes: [.light]
+          "settings-update-\(name)", gnome: Fixture.gnome(board: Self.updateBoard(state)), height: 720, modes: [.light]
         ) {
           GeneralPane()
         }
         for shot in shots {
-          Expect.contains(shot, token, in: CGRect(x: 0, y: 230, width: 300, height: 120), tolerance: 0.06, name)
+          Expect.contains(shot, token, in: CGRect(x: 0, y: 230, width: 300, height: 180), tolerance: 0.06, name)
         }
       }
     }
 
     @Test func theReleaseNotesSheetShowsTheNotesAndTheInstallButton() {
       let offer = UpdateOfferFacts(version: "1.0.1", notes: Self.notes, published: "2026-12-01")
-      let gnome = Gnome.preview(Self.updateBoard(.available(offer)))
+      let gnome = Fixture.gnome(board: Self.updateBoard(.available(offer)))
       let shots = Snapshot.captureAll("sheet-update", size: CGSize(width: Int(Metric.updateSheetWidth), height: 430)) {
         UpdatePromptView().environment(gnome).background(GnomeColor.bg.color).tint(GnomeColor.accent.color)
       }
       Expect.rendered(shots, width: Int(Metric.updateSheetWidth), height: 430, minInk: 0.01)
-      let blocked = Gnome.preview(Self.updateBoard(.available(offer), blocked: L10n.updateBlockedDebug))
+      let blocked = Fixture.gnome(board: Self.updateBoard(.available(offer), blocked: L10n(.ja).updateBlockedDebug))
       let blockedShots = Snapshot.captureAll(
         "sheet-update-blocked", modes: Snapshot.plainModes,
         size: CGSize(width: Int(Metric.updateSheetWidth), height: 430)
@@ -206,8 +216,8 @@ extension GnomeUISuite {
         UpdatePromptView().environment(blocked).background(GnomeColor.bg.color).tint(GnomeColor.accent.color)
       }
       Expect.rendered(blockedShots, width: Int(Metric.updateSheetWidth), height: 430, minInk: 0.01)
-      let empty = Gnome.preview(
-        Self.updateBoard(.available(UpdateOfferFacts(version: "1.0.2", notes: "", published: nil))))
+      let empty = Fixture.gnome(
+        board: Self.updateBoard(.available(UpdateOfferFacts(version: "1.0.2", notes: "", published: nil))))
       let emptyShots = Snapshot.captureAll(
         "sheet-update-no-notes", modes: [.light], size: CGSize(width: Int(Metric.updateSheetWidth), height: 430)
       ) {
@@ -220,21 +230,24 @@ extension GnomeUISuite {
       let shots = pane("settings-integrations", gnome: Fixture.gnome(), height: 520) { IntegrationsPane() }
       Expect.rendered(shots, width: Int(Metric.settingsWidth), height: 520, minInk: 0.003)
       var board = PreviewBoard.seed
+      let ja = L10n(.ja)
       board.notion = IntegrationsModel.Row(
-        service: .notion, name: "Notion", status: L10n.connectedAs("Acme"), tone: .ok, action: .disconnect)
+        service: .notion, name: "Notion", status: ja.connectedAs("Acme"), tone: .ok, action: .disconnect)
       board.slack = IntegrationsModel.Row(
-        service: .slack, name: "Slack", status: L10n.reconnectNeeded, tone: .warn, action: .reconnect,
-        detail: L10n.linkErrorHelp("needs_reauth"))
+        service: .slack, name: "Slack", status: ja.reconnectNeeded, tone: .warn, action: .reconnect,
+        detail: ja.linkErrorHelp("needs_reauth"))
       board.github = IntegrationsModel.Row(
-        service: .github, name: "GitHub", status: L10n.notConnected, tone: .bad, action: .copyCommand("gh auth login"))
+        service: .github, name: "GitHub", status: ja.notConnected, tone: .bad, action: .copyCommand("gh auth login"))
       let others = pane(
-        "settings-integrations-states", gnome: Gnome.preview(board), height: 520, modes: Snapshot.plainModes
+        "settings-integrations-states", gnome: Fixture.gnome(board: board), height: 520, modes: Snapshot.plainModes
       ) { IntegrationsPane() }
       Expect.rendered(others, width: Int(Metric.settingsWidth), height: 520, minInk: 0.003)
       var busy = PreviewBoard.seed
       busy.notion = IntegrationsModel.Row(
-        service: .notion, name: "Notion", status: L10n.checking, tone: .neutral, action: .connect, isBusy: true)
-      let busyShots = pane("settings-integrations-busy", gnome: Gnome.preview(busy), height: 520, modes: [.light]) {
+        service: .notion, name: "Notion", status: ja.checking, tone: .neutral, action: .connect, isBusy: true)
+      let busyShots = pane(
+        "settings-integrations-busy", gnome: Fixture.gnome(board: busy), height: 520, modes: [.light]
+      ) {
         IntegrationsPane()
       }
       Expect.rendered(busyShots, width: Int(Metric.settingsWidth), height: 520, minInk: 0.003)
@@ -243,7 +256,7 @@ extension GnomeUISuite {
     @Test func settingsIntegrationsWithABuiltInGoogleClientIsOneButton() {
       var board = PreviewBoard.seed
       board.google = IntegrationsModel.Row(
-        service: .google, name: "Google", status: L10n.notConnected, tone: .neutral, action: .signIn)
+        service: .google, name: "Google", status: L10n(.ja).notConnected, tone: .neutral, action: .signIn)
       let shots = pane(
         "settings-integrations-google-signin", gnome: Gnome.preview(board), height: 360, modes: [.light, .dark]
       ) {
@@ -257,7 +270,9 @@ extension GnomeUISuite {
       Expect.rendered(shots, width: Int(Metric.settingsWidth), height: 380, minInk: 0.003)
       var unreadable = PreviewBoard.seed
       unreadable.mcpEnabled = nil
-      let hidden = pane("settings-mcp-no-switch", gnome: Gnome.preview(unreadable), height: 380, modes: [.light]) {
+      let hidden = pane(
+        "settings-mcp-no-switch", gnome: Fixture.gnome(board: unreadable), height: 380, modes: [.light]
+      ) {
         MCPPane()
       }
       Expect.rendered(hidden, width: Int(Metric.settingsWidth), height: 380, minInk: 0.003)

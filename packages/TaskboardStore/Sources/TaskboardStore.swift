@@ -147,7 +147,9 @@ public enum NoticeDelivery: Sendable, Hashable {
 }
 
 public enum StoreEvent: Sendable {
-  /// A new board snapshot. `origin == .external` when it came from another process;
+  /// A new board snapshot. `origin == .local` when it is our own write and nothing else: `.external` when it came from
+  /// another process, or when our own write's locked re-read absorbed another writer's change this subscriber had not
+  /// seen yet;
   /// `added` = tasks new relative to the last snapshot this subscriber saw. For `.local` that INCLUDES tasks
   /// that our own locked re-read absorbed from other writers, and excludes the one our own `addTask` created
   /// (reference gotcha 8). The first snapshot of a stream is `.external` with `added == []`.
@@ -174,6 +176,18 @@ public actor TaskboardStore {
   private var endedBeforeStart: Set<UUID> = []
   /// `deliverPendingNotices` is not re-entered while one is in flight (the app would present a notice twice).
   private var isDelivering = false
+
+  /// What `apply` last put on disk: the exact bytes and the board they decode to. Set only after a successful write,
+  /// never from a decode (a file with invalid dates decodes to a board that depends on the clock at that moment).
+  /// Not a cache of the board: every read still goes to the file, and any other bytes are decoded as before.
+  private struct WrittenBoard {
+    let bytes: [UInt8]
+    let board: Board
+  }
+  private var lastWritten: WrittenBoard?
+  /// Reads of board.json, and how many of them had to parse it (tests assert that our own bytes are not parsed again).
+  private(set) var boardReads = 0
+  private(set) var boardParses = 0
 
   public init(
     location: StoreLocation, clock: any TimestampClock = SystemClock(), zone: any JSTimeZone = SystemTimeZone(),
@@ -204,8 +218,10 @@ public actor TaskboardStore {
     defer { lock.release() }
     let board = try loadBoard()  // fresh, under the lock
     let result = try board.applying(command, now: isoNow(), zone: zone)
-    try atomicWrite(location.boardFile, result.board.encodedForDisk(), random: random)
-    publishLocal(command, result)
+    let bytes = result.board.encodedForDisk().utf8Bytes
+    try atomicWrite(location.boardFile, bytes, random: random)
+    lastWritten = Self.decodesToItself(result.board) ? WrittenBoard(bytes: bytes, board: result.board) : nil
+    publishLocal(command, read: board, result)
     return result
   }
 
@@ -321,11 +337,37 @@ public actor TaskboardStore {
 
   private func isoNow() -> Timestamp { Timestamp(epochMilliseconds: clock.epochMilliseconds()) }
 
-  /// Read + repair, no lock. `now` is only called for a task whose dates are invalid.
+  /// Read + repair, no lock. The file is ALWAYS read; its bytes are only parsed again when they are not the bytes this
+  /// store wrote last (`lastWritten`), because decoding is a pure function of the bytes and we know what they decode to.
   private func loadBoard() throws(TaskboardError) -> Board {
-    guard let text = try readText(location.boardFile) else { return .empty }
+    guard let bytes = try readBytes(location.boardFile) else { return .empty }
+    boardReads += 1
+    if let lastWritten, bytesEqual(lastWritten.bytes, bytes) { return tickingLikeADecode(lastWritten.board) }
+    boardParses += 1
     let clock = clock
-    return Board.decode(text, now: { Timestamp(epochMilliseconds: clock.epochMilliseconds()) }, zone: zone)
+    return Board.decode(
+      JSString(utf8Decoding: bytes), now: { Timestamp(epochMilliseconds: clock.epochMilliseconds()) }, zone: zone)
+  }
+
+  /// Whether `Board.decode` of this board's bytes gives this board back, in any time zone. Three ways it would not:
+  /// `addTask` mints `TB-1e+21` once `nextNumber` reaches 1e21 and decode drops that task (`TaskID(minting:)`); a
+  /// `nextNumber` that is not a finite integer >= 1 (a 309-digit id overflows it to Infinity, written as `null`) is
+  /// not what decode recomputes; and a zone-less timestamp (only a hand-edited file has one) is read as local time, so
+  /// a zone change can reorder the timeline of the very same bytes. Those bytes must be parsed, not remembered.
+  private static func decodesToItself(_ board: Board) -> Bool {
+    guard JSNumber.isInteger(board.nextNumber), board.nextNumber >= 1 else { return false }
+    return board.tasks.allSatisfy { task in
+      TaskID(validating: task.id.raw) != nil && JSDate.isCanonicalISOString(task.createdAt.raw)
+        && JSDate.isCanonicalISOString(task.updatedAt.raw)
+        && task.timeline.allSatisfy { JSDate.isCanonicalISOString($0.at.raw) }
+    }
+  }
+
+  /// A decode reads the clock once per task (see `Board.decode`) and the frozen conformance clock advances on every
+  /// read, so a skipped decode must tick it as often or every later persisted timestamp would shift.
+  private func tickingLikeADecode(_ board: Board) -> Board {
+    for _ in board.tasks { _ = clock.epochMilliseconds() }
+    return board
   }
 
   private func readNotices() throws(TaskboardError) -> NoticeList {
@@ -408,15 +450,19 @@ public actor TaskboardStore {
     subscribers[id] = subscriber
   }
 
-  /// `.local` after our own write. `added` is relative to what THIS subscriber last saw: it includes tasks our
-  /// locked re-read absorbed from other writers, and excludes the task our own `addTask` created.
-  private func publishLocal(_ command: BoardCommand, _ result: CommandResult) {
+  /// The snapshot after our own write. `added` is relative to what THIS subscriber last saw: it includes tasks our
+  /// locked re-read absorbed from other writers, and excludes the task our own `addTask` created. The origin is
+  /// `.local` only when the board our write started from (`read`, under the lock) is the one this subscriber last
+  /// saw: otherwise the snapshot also carries another writer's change that the subscriber has not been shown (or it
+  /// is the subscriber's first snapshot), so it is `.external`.
+  private func publishLocal(_ command: BoardCommand, read: Board, _ result: CommandResult) {
     var created: TaskID?
     if case .addTask = command { created = result.task?.id }
     for (id, var subscriber) in subscribers {
       let added = subscriber.lastBoard.map { result.board.added(since: $0).filter { $0.id != created } } ?? []
+      let origin: StoreEvent.Origin = subscriber.lastBoard == read ? .local : .external
       subscriber.lastBoard = result.board
-      subscriber.continuation.yield(.board(result.board, origin: .local, added: added))
+      subscriber.continuation.yield(.board(result.board, origin: origin, added: added))
       subscribers[id] = subscriber
     }
   }

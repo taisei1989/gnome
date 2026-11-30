@@ -68,12 +68,19 @@ public enum GnomeGlyph: String, CaseIterable, Sendable {
 
   /// Pre-tinted, non-template, appearance-aware copy for NSMenu-backed controls (14 pt). The image is drawn by a
   /// drawing handler, so it follows the appearance of whatever draws it (a menu in the app's theme).
-  public var menuImage: Image { Image(nsImage: GlyphResources.menuImage(named: rawValue, tint: menuTint, box: 14)) }
+  public var menuImage: Image {
+    if let cached = GlyphStore.menuImages[self] { return Image(nsImage: cached) }
+    let image = GlyphResources.menuImage(named: rawValue, tint: menuTint, box: 14)
+    GlyphStore.menuImages[self] = image
+    return Image(nsImage: image)
+  }
 }
 
-/// Per-case cache of the template images (main actor: the enum is).
+/// Per-case caches (main actor: the enum is): the template images, and the menu images. A menu image costs a file read
+/// and an SVG parse to build, and the status picker asks for four of them every time an inspector is built.
 private enum GlyphStore {
   static var images: [GnomeGlyph: NSImage] = [:]
+  static var menuImages: [GnomeGlyph: NSImage] = [:]
 }
 
 private struct GlyphView: View {

@@ -136,7 +136,8 @@ struct OAuthTransport: Sendable {
   }
 
   private func send(_ request: URLRequest) async throws -> Response {
-    let (data, response) = try await session.data(for: request)
+    guard let url = request.url, OAuthFlow.isSecureEndpoint(url) else { throw URLError(.badURL) }
+    let (data, response) = try await session.data(for: request, delegate: RefuseHTTPRedirects())
     guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
     return Response(status: http.statusCode, data: data, challenge: http.value(forHTTPHeaderField: "www-authenticate"))
   }
@@ -195,6 +196,11 @@ enum OAuthFlow {
     return components.url
   }
 
+  /// Validate discovered and previously stored endpoints before sending OAuth credentials.
+  static func isSecureEndpoint(_ url: URL) -> Bool {
+    url.scheme?.lowercased() == "https" && url.host?.isEmpty == false && url.user == nil && url.password == nil
+  }
+
   /// The authorization server of `mcp` and its metadata. The protected resource metadata names the server
   /// (`authorization_servers[0]`); a server without it is its own authorization server (the 2025-03-26 MCP rule). The
   /// metadata must offer an authorization endpoint, a token endpoint, PKCE S256 and the `none` client authentication
@@ -202,6 +208,7 @@ enum OAuthFlow {
   static func discover(mcp: URL, transport: OAuthTransport) async throws(ConnectError) -> (
     server: AuthorizationServerMetadata, resource: String
   ) {
+    guard isSecureEndpoint(mcp) else { throw .discoveryFailed }
     // Without protected resource metadata the server is its own authorization server, at its origin (the 2025-03-26
     // MCP rule: the base URL of the MCP endpoint with the path discarded).
     var issuer = URL(string: "/", relativeTo: mcp)?.absoluteURL ?? mcp
@@ -213,8 +220,10 @@ enum OAuthFlow {
       guard let candidate, let response = try? await transport.get(candidate), response.isSuccess,
         let metadata = try? JSONDecoder().decode(ProtectedResourceMetadata.self, from: response.data)
       else { continue }
-      if let first = metadata.authorization_servers?.first, let url = URL(string: first) { issuer = url }
-      if let named = metadata.resource, URL(string: named) != nil { resource = named }
+      if let first = metadata.authorization_servers?.first, let url = URL(string: first), isSecureEndpoint(url) {
+        issuer = url
+      }
+      if let named = metadata.resource, let url = URL(string: named), isSecureEndpoint(url) { resource = named }
       break
     }
     for candidate in [
@@ -224,7 +233,10 @@ enum OAuthFlow {
       guard let candidate, let response = try? await transport.get(candidate), response.isSuccess,
         let server = try? JSONDecoder().decode(AuthorizationServerMetadata.self, from: response.data)
       else { continue }
-      guard server.authorization_endpoint != nil, server.token_endpoint != nil else { continue }
+      guard let authURL = server.authorization_endpoint.flatMap(URL.init(string:)), isSecureEndpoint(authURL),
+        let tokenURL = server.token_endpoint.flatMap(URL.init(string:)), isSecureEndpoint(tokenURL)
+      else { continue }
+      if let reg = server.registration_endpoint, let regURL = URL(string: reg), !isSecureEndpoint(regURL) { continue }
       if let methods = server.code_challenge_methods_supported, !methods.contains("S256") { throw .discoveryFailed }
       if let methods = server.token_endpoint_auth_methods_supported, !methods.contains("none") {
         throw .discoveryFailed
@@ -239,7 +251,9 @@ enum OAuthFlow {
   static func register(
     _ server: AuthorizationServerMetadata, redirectURI: String, transport: OAuthTransport
   ) async throws(RegistrationFailure) -> String {
-    guard let endpoint = server.registration_endpoint.flatMap(URL.init(string:)) else { throw .unavailable }
+    guard let endpoint = server.registration_endpoint.flatMap(URL.init(string:)), isSecureEndpoint(endpoint) else {
+      throw .unavailable
+    }
     let body: [String: Any] = [
       "client_name": "Gnome",
       "redirect_uris": [redirectURI],

@@ -138,6 +138,12 @@
       "scenario": "",
       "summary": "App only: Google Docs/Drive link titles resolve through the Drive API when the user connects Google; once connected the Drive API is used first, even for public files, and the title is the Drive file name, without the ' - Google ドキュメント' suffix the web page gives (no connection, or a 403/404, falls back to the public page). link kind stays web.",
       "pinnedBy": "GnomeIntegrationsTests GoogleFlowTests, GoogleDriveURLTests, LinkEnricherTests"
+    },
+    {
+      "id": "D16",
+      "scenario": "",
+      "summary": "Automatic previews require public HTTPS on port 443, including redirects. The T3 catalog accepts only local loopback peers and refuses redirects.",
+      "pinnedBy": "PreviewClientTests, T3BridgeTests, pinned-https.py, t3-loopback.py"
     }
   ]
 }

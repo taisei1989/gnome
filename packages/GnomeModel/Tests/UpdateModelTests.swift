@@ -133,10 +133,10 @@ struct UpdateCheckModelTests {
   @Test func theFixtureShowsItsOwnStateAndNeverReachesOut() throws {
     var board = PreviewBoard.seed
     board.update = .available(UpdateOfferFacts(version: "1.0.1", notes: "n", published: "2026-12-01"))
-    board.updateBlockedReason = L10n.updateBlockedDebug
+    board.updateBlockedReason = L10n(.ja).updateBlockedDebug
     let gnome = Gnome.preview(board)
     #expect(gnome.updateFacts.offer?.version == "1.0.1")
-    #expect(gnome.updateFacts.installBlockedReason == L10n.updateBlockedDebug)
+    #expect(gnome.updateFacts.installBlockedReason == L10n(.ja).updateBlockedDebug)
     #expect(!gnome.updateFacts.canInstall)
     #expect(gnome.updateFacts.canCheck)
     gnome.perform(.checkForUpdates)
@@ -174,7 +174,7 @@ struct UpdateInstallModelTests {
     if let downloading = seen.firstIndex(of: .downloading), let done = seen.firstIndex(of: .readyToRelaunch) {
       #expect(downloading < done)
     }
-    #expect(gnome.updateFacts.status == "再起動しています…")
+    #expect(gnome.updateFacts.status == L10n(.ja).updateRestarting)
     #expect(gnome.updateFacts.isBusy)
 
     // The staged bundle's helper was started with the apply arguments: this app's bundle and pid.
@@ -198,7 +198,7 @@ struct UpdateInstallModelTests {
     world.installGH()
     await available(gnome, world)
     #expect(gnome.updateFacts.offer != nil)
-    #expect(gnome.updateFacts.installBlockedReason == L10n.updateBlockedNotInApplications)
+    #expect(gnome.updateFacts.installBlockedReason == L10n(.ja).updateBlockedNotInApplications)
     #expect(!gnome.updateFacts.canInstall)
     #expect(!gnome.isEnabled(.installUpdate))
     gnome.perform(.installUpdate)
@@ -226,7 +226,7 @@ struct UpdateInstallModelTests {
     await available(gnome, world)
     gnome.perform(.installUpdate)
     #expect(await eventually { gnome.update == .failed(code: "network") })
-    #expect(gnome.attention.toast?.text == L10n.updateFailure("network"))
+    #expect(gnome.attention.toast?.text == L10n(.ja).updateFailure("network"))
     #expect(!FileManager.default.fileExists(atPath: world.helperRecord), "no helper was started")
     #expect(gnome.isEnabled(.checkForUpdates), "the user can try again")
   }
@@ -393,11 +393,16 @@ struct UpdateTableTests {
   }
 
   @Test func everyFailureCodeHasItsOwnText() {
-    let texts = UpdateErrorCode.allCases.map { L10n.updateFailure($0.rawValue) }
-    #expect(texts.allSatisfy { !$0.isEmpty })
-    #expect(Set(texts).count == texts.count)
-    #expect(L10n.updateFailure("not_installed") == L10n.updateBlockedNotInApplications)
-    #expect(L10n.updateFailure("something-new") == "アップデートに失敗しました。")
+    for language in AppLanguage.allCases {
+      let l10n = L10n(language)
+      let texts = UpdateErrorCode.allCases.map { l10n.updateFailure($0.rawValue) }
+      #expect(texts.allSatisfy { !$0.isEmpty })
+      #expect(Set(texts).count == texts.count)
+      #expect(l10n.updateFailure("not_installed") == l10n.updateBlockedNotInApplications)
+      #expect(!l10n.updateFailure("something-new").isEmpty)
+    }
+    #expect(L10n(.ja).updateFailure("something-new") == "アップデートに失敗しました。")
+    #expect(L10n(.en).updateFailure("something-new") == "Update failed.")
   }
 
   @Test func theStateKnowsWhatIsBusy() {
@@ -410,8 +415,11 @@ struct UpdateTableTests {
   }
 
   @Test func blockedReasonsHaveTheirOwnWords() {
-    #expect(L10n.updateBlocked(.debugBuild) == L10n.updateBlockedDebug)
-    #expect(L10n.updateBlocked(.notInApplications(path: "/x")) == L10n.updateBlockedNotInApplications)
-    #expect(L10n.updateBlocked(.notWritable(folder: "/x")) == L10n.updateBlockedNotWritable)
+    for language in AppLanguage.allCases {
+      let l10n = L10n(language)
+      #expect(l10n.updateBlocked(.debugBuild) == l10n.updateBlockedDebug)
+      #expect(l10n.updateBlocked(.notInApplications(path: "/x")) == l10n.updateBlockedNotInApplications)
+      #expect(l10n.updateBlocked(.notWritable(folder: "/x")) == l10n.updateBlockedNotWritable)
+    }
   }
 }
