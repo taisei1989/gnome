@@ -326,7 +326,11 @@ public final class Gnome {
       Gnome.log.info(
         "snapshot origin=\(originText, privacy: .public) tasks=\(board.tasks.count) added=\(added.count) windowActive=\(self.attention.isWindowActive)"
       )
-      if index.board != board || storedConnection != .ready { index = BoardIndex(board: board) }
+      if storedConnection != .ready {
+        index = BoardIndex(board: board, reusing: index)
+      } else if let next = index.updated(to: board) {
+        index = next
+      }
       if storedConnection != .ready { storedConnection = .ready }
       // Tag names CAN come back (ids cannot), so a vanished tag filter is cleared on the transition, not derived at
       // read time: otherwise an agent re-adding the tag would silently re-filter the board.

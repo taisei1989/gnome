@@ -186,6 +186,8 @@ struct PerfBenchmarks {
       measure { _ = harness.gnome.inspector }.line("inspector only (InspectorFacts build)", size: size))
     out.append(
       measure { deliver(harness.gnome, board) }.line("gnome.receive(equal board) (== skips?)", size: size))
+    out.append(
+      measure { deliver(harness.gnome, other) }.line("gnome.receive(equal board, separately decoded)", size: size))
     let stampA = Timestamp(epochMilliseconds: 1_764_600_000_000)
     let moved = setup {
       try board.applying(
@@ -198,6 +200,31 @@ struct PerfBenchmarks {
         toggle.toggle()
         deliver(harness.gnome, toggle ? moved : board)
       }.line("gnome.receive(a moved card): == + BoardIndex", size: size))
+
+    // The store hands over a board it just DECODED, so no task shares storage with the previous snapshot (the rows
+    // above reuse `board`'s storage, which lets `==` skip equal buffers by identity).
+    let movedDecoded = Board.decode(moved.encodedForDisk(), now: { Timestamp(epochMilliseconds: 0) }, zone: zone)
+    let boardDecoded = Board.decode(board.encodedForDisk(), now: { Timestamp(epochMilliseconds: 0) }, zone: zone)
+    var decodedToggle = false
+    out.append(
+      measure {
+        decodedToggle.toggle()
+        deliver(harness.gnome, decodedToggle ? movedDecoded : boardDecoded)
+      }.line("gnome.receive(a moved card, decoded boards)", size: size))
+    let previousDecoded = BoardIndex(board: boardDecoded)
+    out.append(
+      measure { _ = BoardIndex(board: movedDecoded, reusing: previousDecoded) }
+        .line("BoardIndex(board:reusing:) moved, decoded", size: size))
+    let previousShared = BoardIndex(board: board)
+    out.append(
+      measure { _ = BoardIndex(board: moved, reusing: previousShared) }
+        .line("BoardIndex(board:reusing:) moved, shared", size: size))
+    out.append(
+      measure { _ = index.updated(to: other) }
+        .line("index.updated(to:) unchanged, decoded", size: size))
+    out.append(
+      measure { _ = index.updated(to: board) }
+        .line("index.updated(to:) unchanged, shared", size: size))
 
     // store.apply alone (lock, read, decode, apply, encode, atomic write, publish)
     let store = harness.store
