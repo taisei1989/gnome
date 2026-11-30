@@ -4,6 +4,8 @@
 // Ownership (one writer per piece of state):
 //   index           <- receive(StoreEvent) only (rule A3). Local writes, agent writes and link-meta writes all arrive
 //                      through the same stream; an intent NEVER assigns it.
+//   indexOrigin     <- receive(StoreEvent), in the same statement block as `index` (and the fixture's `movePreview`,
+//                      the fixture's own `index` writer): who wrote the snapshot the index came from.
 //   selection, tagFilter, query, sheet, deleteRequest, draggedIDs, searchFocusRequest  <- navigation intents
 //                      (+ `receive` reconciles tagFilter and deleteRequest)
 //   favicons        <- the enricher's favicon stream only
@@ -51,6 +53,11 @@ public final class Gnome {
   // MARK: Mirror (assigned only in `receive`)
 
   public private(set) var index: BoardIndex = .empty
+  /// Who wrote the snapshot `index` came from; the board view animates only changes that are not the user's own
+  /// (`Motion.cardMove`: a move the user just made snaps). Written only where `index` is: `receive`, and `movePreview`
+  /// (the fixture's own writer of `index`). It changes only when `index` does, so a re-delivered, unchanged snapshot
+  /// leaves it alone.
+  public private(set) var indexOrigin: IndexOrigin = .external
   /// Written by `receive` (`.ready`) and by the boot probe (`.failed`, `.connecting`).
   public var connection: Connection {
     switch storedConnection {
@@ -75,6 +82,15 @@ public final class Gnome {
   public private(set) var favicons: [String: Data] = [:]
   /// nil = config.json unreadable: the Settings MCP switch is hidden (reference rule).
   public private(set) var mcpEnabled: Bool?
+
+  /// `.local`: every write behind the snapshot was this app's own. `.external`: another writer (an agent over MCP,
+  /// another process) contributed, including the first snapshot of a stream. A store event that is `.local` but carries
+  /// `added` tasks absorbed from other writers by our own locked re-read counts as `.external`: part of what changed is
+  /// not the user's doing.
+  public enum IndexOrigin: Equatable, Sendable {
+    case local
+    case external
+  }
 
   public enum Connection: Equatable, Sendable {
     case connecting
@@ -116,6 +132,10 @@ public final class Gnome {
     guard let task = index.task(selection) else { return nil }
     return InspectorFacts(task: task, index: index, catalog: catalogNames, zone: zone, language: language)
   }
+  /// Whether an issue is open: `inspector != nil`, without building the facts. It still observes the selection and the
+  /// index, so a view that only needs the Bool reads it in a tiny body of its own (`InspectorGate`), never in one that
+  /// would be re-evaluated for nothing on every switch from one issue to another.
+  public var isInspectorOpen: Bool { selection.map { index.hasIssue($0) } ?? false }
   public var filter: BoardFilter { BoardFilter(tag: tagFilter, query: query) }
   public var sidebarSelection: SidebarItem { tagFilter.map(SidebarItem.tag) ?? .issues }
 
@@ -136,8 +156,10 @@ public final class Gnome {
   private var previewBoards: [AppLanguage: PreviewBoard]?
   var preview: PreviewBoard? { previewBoards?[language] }
   /// Latest snapshot that arrived during a drag, with the UNION of every held event's `added` (a newer held board must
-  /// not swallow an older one's external additions); applied by `dragEnded()`.
-  @ObservationIgnored private var heldWhileDragging: (board: Board, added: [BoardTask])?
+  /// not swallow an older one's external additions) and the origin of the whole hold: `.local` only if EVERY held event
+  /// was local, so a held snapshot that holds nothing but our own drop stays the user's own change. Applied by
+  /// `dragEnded()`.
+  @ObservationIgnored private var heldWhileDragging: (board: Board, added: [BoardTask], origin: StoreEvent.Origin)?
   @ObservationIgnored private var dragWatchdog: Task<Void, Never>?
   @ObservationIgnored private var loops: [Task<Void, Never>] = []
   /// How long a drag may freeze the board before `dragEnded()` is forced (docs/spec/05 pitfall 7).
@@ -203,6 +225,7 @@ public final class Gnome {
     guard let active = moved[language] else { return }
     self.previewBoards = moved
     index = BoardIndex(preview: active)
+    indexOrigin = .local  // the user's own move: it snaps, like a real local write
   }
 
   /// The real app model: the real store, integrations and Keychain, `UserDefaults` preferences, the system clock.
@@ -327,14 +350,25 @@ public final class Gnome {
     switch event {
     case .board(let board, let origin, let added):
       guard draggedIDs.isEmpty else {  // the reference freezes the board during a drag
-        heldWhileDragging = (board, (heldWhileDragging?.added ?? []) + added)
+        let held = heldWhileDragging
+        heldWhileDragging = (
+          board, (held?.added ?? []) + added,
+          origin == .local && (held?.origin ?? .local) == .local ? .local : .external
+        )
         return
       }
       let originText = origin == .local ? "local" : "external"
       Gnome.log.info(
         "snapshot origin=\(originText, privacy: .public) tasks=\(board.tasks.count) added=\(added.count) windowActive=\(self.attention.isWindowActive)"
       )
-      if index.board != board || storedConnection != .ready { index = BoardIndex(board: board) }
+      let snapshotOrigin: IndexOrigin = origin == .local && added.isEmpty ? .local : .external
+      if storedConnection != .ready {
+        index = BoardIndex(board: board, reusing: index)
+        indexOrigin = snapshotOrigin
+      } else if let next = index.updated(to: board) {
+        index = next
+        indexOrigin = snapshotOrigin
+      }
       if storedConnection != .ready { storedConnection = .ready }
       // Tag names CAN come back (ids cannot), so a vanished tag filter is cleared on the transition, not derived at
       // read time: otherwise an agent re-adding the tag would silently re-filter the board.
@@ -450,7 +484,7 @@ public final class Gnome {
     dragWatchdog = nil
     if let held = heldWhileDragging {
       heldWhileDragging = nil
-      receive(.board(held.board, origin: .external, added: held.added))
+      receive(.board(held.board, origin: held.origin, added: held.added))
     }
   }
 

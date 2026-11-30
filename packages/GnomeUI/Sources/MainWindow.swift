@@ -22,8 +22,8 @@ struct MainWindow: View {
 
   var body: some View {
     // Read in `body`, so Observation tracks them: a presentation binding's getter is evaluated later by the
-    // presenting modifier, which would not re-run this body when the selection, the sheet or the request changes.
-    let inspectorOpen = gnome.inspector != nil
+    // presenting modifier, which would not re-run this body when the sheet or the request changes. Nothing read here
+    // changes when the selection moves from one issue to another: `InspectorGate` reads that.
     let sheet = gnome.sheet
     let deleting = gnome.deleteRequest != nil
     let l10n = gnome.l10n
@@ -32,12 +32,7 @@ struct MainWindow: View {
         .navigationSplitViewColumnWidth(
           min: Metric.sidebarWidth.min, ideal: Metric.sidebarWidth.ideal, max: Metric.sidebarWidth.max)
     } detail: {
-      BoardScreen()
-        .inspector(isPresented: inspectorPresented(inspectorOpen)) {
-          InspectorHost()
-            .inspectorColumnWidth(
-              min: Metric.inspectorWidth.min, ideal: Metric.inspectorWidth.ideal, max: Metric.inspectorWidth.max)
-        }
+      BoardScreen().modifier(InspectorGate())
     }
     .sheet(item: sheetBinding(sheet)) { SheetHost(sheet: $0) }
     .confirmationDialog(
@@ -66,17 +61,38 @@ struct MainWindow: View {
     .environment(\.locale, gnome.locale)
   }
 
-  /// Derived: never stored. `set(false)` is the only write (x / Esc / the inspector collapsing).
-  private func inspectorPresented(_ isOpen: Bool) -> Binding<Bool> {
-    Binding(get: { isOpen }, set: { if !$0 { gnome.perform(.closeInspector) } })
-  }
-
   private func sheetBinding(_ current: Sheet?) -> Binding<Sheet?> {
     Binding(get: { current }, set: { if $0 == nil { gnome.dismissSheet() } })
   }
 
   private func deleteConfirmationPresented(_ isOpen: Bool) -> Binding<Bool> {
     Binding(get: { isOpen }, set: { if !$0 { gnome.cancelDelete() } })
+  }
+}
+
+/// Reads whether an issue is open and hands only that Bool to `InspectorColumn`. Switching from one issue to another
+/// re-runs this tiny body and nothing else: `InspectorColumn` is skipped because its one input is equal, so the split
+/// view, the sheet, the dialog and the toolbar are not re-evaluated on a switch.
+private struct InspectorGate: ViewModifier {
+  @Environment(Gnome.self) private var gnome
+
+  func body(content: Content) -> some View {
+    content.modifier(InspectorColumn(isOpen: gnome.isInspectorOpen))
+  }
+}
+
+/// The inspector as a real column, bound to a DERIVED Bool: never stored. `set(false)` is the only write (x / Esc / the
+/// inspector collapsing).
+private struct InspectorColumn: ViewModifier {
+  @Environment(Gnome.self) private var gnome
+  let isOpen: Bool
+
+  func body(content: Content) -> some View {
+    content.inspector(isPresented: Binding(get: { isOpen }, set: { if !$0 { gnome.perform(.closeInspector) } })) {
+      InspectorHost()
+        .inspectorColumnWidth(
+          min: Metric.inspectorWidth.min, ideal: Metric.inspectorWidth.ideal, max: Metric.inspectorWidth.max)
+    }
   }
 }
 

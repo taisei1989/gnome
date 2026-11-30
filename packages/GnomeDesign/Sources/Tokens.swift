@@ -234,9 +234,12 @@ nonisolated public enum Radius {
 /// Motion (05 section 5.1): every custom animation goes through here so Reduce Motion is honoured in one place
 /// (rule A18).
 public enum Motion {
-  /// Card insert/remove when it lands at the top of another column.
-  public static func cardMove(reduceMotion: Bool) -> Animation {
-    reduceMotion ? .linear(duration: 0) : .snappy(duration: 0.25)
+  /// Card insert/remove when it lands at the top of another column, for a change that is NOT the user's own: their own
+  /// move passes `animated: false` and snaps (nil is an instant change). The animation re-rasterises the card text
+  /// every frame, which keeps the main thread busy for the whole 0.25 s; a move the user just made should feel instant.
+  public static func cardMove(reduceMotion: Bool, animated: Bool) -> Animation? {
+    guard animated else { return nil }
+    return reduceMotion ? .linear(duration: 0) : .snappy(duration: 0.25)
   }
   public static let hover = Animation.easeOut(duration: 0.1)
   public static let dropTarget = Animation.easeOut(duration: 0.12)

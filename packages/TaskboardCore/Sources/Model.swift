@@ -30,12 +30,18 @@ public enum Status: CaseIterable, Sendable, Hashable {
 
   public var id: JSString {
     switch self {
-    case .backlog: "backlog"
-    case .todo: "todo"
-    case .inProgress: "in_progress"
-    case .done: "done"
+    case .backlog: Status.backlogID
+    case .todo: Status.todoID
+    case .inProgress: Status.inProgressID
+    case .done: Status.doneID
     }
   }
+
+  // Built once: `id` is read for every task on every encode and decode, and a literal is a new array per read.
+  private static let backlogID: JSString = "backlog"
+  private static let todoID: JSString = "todo"
+  private static let inProgressID: JSString = "in_progress"
+  private static let doneID: JSString = "done"
 
   public var label: JSString {
     switch self {
@@ -72,7 +78,19 @@ public struct TaskID: Hashable, Sendable, Comparable {
   init(minting number: Double) { raw = "TB-" + JSNumber.toString(number) }
 
   /// `Number(id.slice(3))`: a Double on purpose: "TB-9007199254740993" floors to ...992 like V8.
-  public var number: Double { JSNumber.parse(raw.slice(3)) }
+  public var number: Double {
+    // Up to 15 digits are an exact integer below 2^53, the same Double `Number()` makes; longer ids lose
+    // precision "like V8" and take the general parser.
+    let units = raw.units
+    guard units.count >= 3, units.count <= 18 else { return JSNumber.parse(raw.slice(3)) }
+    var value = 0.0
+    for unit in units[3...] {
+      // a minted id such as "TB-1e+21" is not all digits
+      guard unit >= 0x30 && unit <= 0x39 else { return JSNumber.parse(raw.slice(3)) }
+      value = value * 10 + Double(unit - 0x30)
+    }
+    return value
+  }
 
   public static func < (l: TaskID, r: TaskID) -> Bool { l.raw < r.raw }
 }
@@ -99,6 +117,9 @@ public struct Timestamp: Hashable, Sendable, Comparable {
     guard JSDate.isParsable(raw, in: zone) else { return nil }
     self.raw = raw
   }
+
+  /// A raw string the caller already ran through `JSDate.parse` successfully.
+  fileprivate init(validated raw: JSString) { self.raw = raw }
 
   /// `new Date(ms).toISOString()`: the form every Gnome write uses.
   public init(epochMilliseconds ms: Double) { raw = JSDate.isoString(epochMilliseconds: ms) }
@@ -234,7 +255,13 @@ public struct HTTPURL: Hashable, Sendable {
 
   /// `normalizeUrl(raw)`: `new URL(raw.trim())`, protocol http:/https: only, then href.
   public init?(normalizing raw: JSString) {
-    guard let url = JSURL(raw.trim()), url.scheme == "http:" || url.scheme == "https:" else { return nil }
+    let trimmed = raw.trim()
+    if let same = JSURL.alreadyNormalizedHTTP(trimmed) {  // a link read back in href form: no WHATWG parse
+      href = same.href
+      hostname = same.hostname
+      return
+    }
+    guard let url = JSURL(trimmed), url.scheme == "http:" || url.scheme == "https:" else { return nil }
     href = url.href
     hostname = url.hostname.toLowerCase()
   }
@@ -261,12 +288,17 @@ public enum LinkKind: Sendable, Hashable, CaseIterable {
 
   public var id: JSString {
     switch self {
-    case .github: "github"
-    case .notion: "notion"
-    case .slack: "slack"
-    case .web: "web"
+    case .github: LinkKind.githubID
+    case .notion: LinkKind.notionID
+    case .slack: LinkKind.slackID
+    case .web: LinkKind.webID
     }
   }
+
+  private static let githubID: JSString = "github"
+  private static let notionID: JSString = "notion"
+  private static let slackID: JSString = "slack"
+  private static let webID: JSString = "web"
 }
 
 /// `state` + optional `error` as ONE value: "error is present only when state == error" is a type
@@ -365,17 +397,21 @@ public struct Run: Hashable, Sendable {
   /// `at` (not `startedAt`) is the v0.2.0 field; the legacy `startedAt` is mapped by the timeline.
   public init?(parsing raw: JSONValue, in zone: any JSTimeZone) {
     guard case .object = raw else { return nil }
-    guard let threadId = NonEmpty(raw["threadId"]), let projectId = NonEmpty(raw["projectId"]),
-      let providerId = NonEmpty(raw["providerId"]), let modelId = NonEmpty(raw["modelId"]),
-      let atText = raw["at"]?.stringValue, let at = Timestamp(validating: atText, in: zone)
+    guard let threadId = NonEmpty(raw[WireKey.threadId]), let projectId = NonEmpty(raw[WireKey.projectId]),
+      let providerId = NonEmpty(raw[WireKey.providerId]), let modelId = NonEmpty(raw[WireKey.modelId]),
+      let atText = raw[WireKey.at]?.stringValue, let at = Timestamp(validating: atText, in: zone)
     else { return nil }
     self.at = at
     self.threadId = threadId
     self.projectId = projectId
     self.providerId = providerId
     self.modelId = modelId
-    options = RunOptions(filtering: raw["options"])
-    if let url = raw["url"]?.stringValue, url.startsWith("t3code://") { self.url = url } else { self.url = "" }
+    options = RunOptions(filtering: raw[WireKey.options])
+    if let url = raw[WireKey.url]?.stringValue, url.startsWith(WireKey.t3codeScheme) {
+      self.url = url
+    } else {
+      self.url = ""
+    }
   }
 }
 
@@ -428,51 +464,68 @@ public struct Timeline: Hashable, Sendable, RandomAccessCollection {
     for legacy in legacyRuns?.arrayValue ?? [] {
       // `legacyRunItems`: `{...r, kind: 'run', at: r.startedAt}` for an object; anything else becomes null.
       guard case .object(var run) = legacy else { continue }
-      run["kind"] = .string("run")
-      run["at"] = run["startedAt"]
+      run[WireKey.kind] = .string("run")
+      run[WireKey.at] = run[WireKey.startedAt]
       candidates.append(.object(run))
     }
     var parsed: [TimelineItem] = []
+    var times: [Double] = []  // `Date.parse(at)` of each parsed item, read while validating it
+    // Capped: a hostile timeline of mostly invalid entries must not reserve an item's storage for each one.
+    parsed.reserveCapacity(Swift.min(candidates.count, 256))
+    times.reserveCapacity(Swift.min(candidates.count, 256))
     var runThreads = Set<JSString>()
     for candidate in candidates {
-      guard case .object = candidate, let kind = candidate["kind"]?.stringValue else { continue }
-      let item: TimelineItem?
+      guard case .object = candidate, let kind = candidate[WireKey.kind]?.stringValue else { continue }
+      let item: TimelineItem
+      var time = Double.nan
       switch kind {
-      case "run":
-        item = Run(parsing: candidate, in: zone).map { .run($0) }
-      case "completed":
-        item = Timeline.timestamp(candidate["at"], in: zone).map {
-          .completed(at: $0, report: candidate["report"]?.stringValue?.trim() ?? "")
-        }
-      case "reopened":
-        item = Timeline.timestamp(candidate["at"], in: zone).map { .reopened(at: $0) }
-      case "comment":
-        let body = candidate["body"]?.stringValue?.trim() ?? ""
-        item = body.isEmpty ? nil : Timeline.timestamp(candidate["at"], in: zone).map { .comment(at: $0, body: body) }
-      default:
-        item = nil
-      }
-      guard let item else { continue }
-      if case .run(let run) = item {
+      case WireKey.run:
+        guard let run = Run(parsing: candidate, in: zone) else { continue }
         guard runThreads.insert(run.threadId.value).inserted else { continue }
+        item = .run(run)
+        time = run.at.epochMilliseconds(in: zone)
+      case WireKey.completed:
+        guard let (at, milliseconds) = Timeline.timestamp(candidate[WireKey.at], in: zone) else { continue }
+        item = .completed(at: at, report: candidate[WireKey.report]?.stringValue?.trim() ?? "")
+        time = milliseconds
+      case WireKey.reopened:
+        guard let (at, milliseconds) = Timeline.timestamp(candidate[WireKey.at], in: zone) else { continue }
+        item = .reopened(at: at)
+        time = milliseconds
+      case WireKey.comment:
+        let body = candidate[WireKey.body]?.stringValue?.trim() ?? ""
+        guard !body.isEmpty, let (at, milliseconds) = Timeline.timestamp(candidate[WireKey.at], in: zone) else {
+          continue
+        }
+        item = .comment(at: at, body: body)
+        time = milliseconds
+      default:
+        continue
       }
       parsed.append(item)
+      times.append(time)
     }
-    self.init(items: Timeline.stablySorted(parsed, in: zone))
+    self.init(items: Timeline.stablySorted(parsed, times: times))
   }
 
-  /// `isoOrNull(at)`: a string that `Date.parse` accepts, kept verbatim.
-  private static func timestamp(_ value: JSONValue?, in zone: any JSTimeZone) -> Timestamp? {
-    value?.stringValue.flatMap { Timestamp(validating: $0, in: zone) }
+  /// `isoOrNull(at)`: a string that `Date.parse` accepts, kept verbatim, with the time value it parsed to.
+  private static func timestamp(_ value: JSONValue?, in zone: any JSTimeZone) -> (Timestamp, Double)? {
+    guard let text = value?.stringValue, let milliseconds = JSDate.parse(text, in: zone) else { return nil }
+    return (Timestamp(validated: text), milliseconds)
   }
 
   /// `sortedTimeline`: `[...items].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))`. `Array#sort` is stable, so
   /// items that share an instant keep the order they were recorded in. The time values are read once per item.
   private static func stablySorted(_ items: [TimelineItem], in zone: any JSTimeZone) -> [TimelineItem] {
+    stablySorted(items, times: items.map { $0.at.epochMilliseconds(in: zone) })
+  }
+
+  private static func stablySorted(_ items: [TimelineItem], times: [Double]) -> [TimelineItem] {
     guard items.count > 1 else { return items }
-    let keyed = items.enumerated().map {
-      (index: $0.offset, time: $0.element.at.epochMilliseconds(in: zone), item: $0.element)
-    }
+    // Already in order (the normal case, the app only appends later times): a stable sort would change nothing.
+    // NaN compares false, so a NaN time still takes the full sort below.
+    if (1..<times.count).allSatisfy({ times[$0 - 1] <= times[$0] }) { return items }
+    let keyed = items.indices.map { (index: $0, time: times[$0], item: items[$0]) }
     return keyed.sorted { l, r in
       if l.time < r.time { return true }
       if l.time > r.time { return false }

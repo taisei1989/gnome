@@ -16,3 +16,9 @@ importer of `WebURL`. Foundation-free. Root rules ([AGENTS.md](../../AGENTS.md))
 - **J5** Time zones are inputs, never read from the OS here: `parse` and `localStamp` take a `JSTimeZone`.
   `TaskboardStore.SystemTimeZone` is the Foundation-backed one. Goldens 39, 40, 43 differ per zone. **[tool]**
 - **J6** JavaScriptCore is not the reference: `2026-02-30` is NaN in JSC and valid in V8. Follow V8. **[prose]**
+- **J7** A fast path answers only a shape whose result it can show equal to the general path's (`JSDate.parseCanonicalISO`,
+  `JSURL.alreadyNormalizedHTTP`, the ASCII and well-formed branches of the UTF-8 codec, `JSONTextWriter`), declines
+  everything else to the general code, and ships with a differential test that runs both on shape-near, corrupted and
+  generated input (`DateCanonicalPathTests`, `JSURLCanonicalTests`, `UTF8DifferentialTests`, `JSONDifferentialTests`
+  against the kept previous implementation in `ReferenceJSON.swift`). A new fast path without that test is not merged.
+  **[test]**

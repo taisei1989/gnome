@@ -175,7 +175,10 @@ struct ColumnView: View {
           ForEach(column.cards) { CardView(card: $0) }
         }
         .padding(Metric.columnBodyPadding)
-        .animation(Motion.cardMove(reduceMotion: reduceMotion), value: column.cards.map(\.id))
+        // Only changes another writer made animate; the user's own move snaps (`Gnome.indexOrigin`).
+        .animation(
+          Motion.cardMove(reduceMotion: reduceMotion, animated: gnome.indexOrigin == .external),
+          value: column.cards.map(\.id))
       }
       // Blank space inside a column also closes the inspector (cards are Buttons, so their clicks stay on the card).
       .background { Color.clear.contentShape(.rect).onTapGesture { gnome.perform(.closeInspector) } }
@@ -212,21 +215,36 @@ struct ColumnHeader: View {
   }
 }
 
+/// A card in its column. This view alone reads the three flags that change without the card changing (selected, the
+/// fresh halo, drag source) and hands them to `CardBody` as plain values, so a selection change, a drag start or a halo
+/// expiring evaluates one tiny body per realized card instead of every card's modifiers: SwiftUI skips a `CardBody`
+/// whose inputs are equal.
 struct CardView: View {
   @Environment(Gnome.self) private var gnome
   let card: CardFacts
 
   var body: some View {
+    CardBody(
+      card: card, selected: gnome.selection == card.id, fresh: gnome.attention.fresh.contains(card.id),
+      lifted: gnome.draggedIDs.contains(card.id))
+  }
+}
+
+struct CardBody: View {
+  @Environment(Gnome.self) private var gnome
+  let card: CardFacts
+  let selected: Bool
+  let fresh: Bool
+  let lifted: Bool
+
+  var body: some View {
     let l10n = gnome.l10n
-    let isFresh = gnome.attention.fresh.contains(card.id)
     Button {
       gnome.open(card.id)
     } label: {
       CardContent(card: card)
     }
-    .buttonStyle(
-      .card(selected: gnome.selection == card.id, fresh: isFresh, lifted: gnome.draggedIDs.contains(card.id))
-    )
+    .buttonStyle(.card(selected: selected, fresh: fresh, lifted: lifted))
     // The halo is held for 6 s by the model; `.card` fades its removal over 0.4 s (`Motion.freshFade`, Reduce Motion:
     // instant).
     .draggable(containerItemID: card.id)

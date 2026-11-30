@@ -2,9 +2,12 @@
 // [status, due, tags, links], sub-issues, activity + composer, footer [run / Delete]). It renders ONE `InspectorFacts`
 // presentation value (GnomeModel), never a domain task.
 //
-// Draft lifetime = the reference's semantics for free: `.id(issue.id)` gives the inspector a fresh identity per issue,
-// so view @State (description edit mode, sub-issue add row, comment draft, tag/link drafts) survives board polls of the
-// SAME issue and is discarded when switching or closing: exactly the reference's "panel DOM built once per task id".
+// Draft lifetime = the reference's semantics for free: `.id(issue.id)` on the scroll content gives everything that can
+// hold a draft a fresh identity per issue, so view @State (description edit mode, sub-issue add row, comment draft,
+// tag/link drafts) survives board polls of the SAME issue and is discarded when switching or closing: exactly the
+// reference's "panel DOM built once per task id". The scroll view, the header and the footer hold no draft and are not
+// keyed: a switch updates them in place instead of rebuilding them and the safe-area machinery around them (about a
+// fifth of the cost of a switch), and the scroll position is reset to the top explicitly, as a fresh scroll view did.
 // No draft lives in the model (rule U1). `.onKeyPress` is allowed in this file only, for the description read view.
 
 import GnomeDesign
@@ -16,7 +19,7 @@ struct InspectorHost: View {
 
   var body: some View {
     if let issue = gnome.inspector {
-      IssueInspector(issue: issue).id(issue.id)
+      IssueInspector(issue: issue)
     }
   }
 }
@@ -24,6 +27,8 @@ struct InspectorHost: View {
 struct IssueInspector: View {
   @Environment(Gnome.self) private var gnome
   let issue: InspectorFacts  // a fresh value from the model on every snapshot
+
+  @State private var scroll = ScrollPosition(edge: .top)
 
   var body: some View {
     ScrollView {
@@ -34,8 +39,13 @@ struct IssueInspector: View {
         SubIssuesSection(issue: issue).padding(.top, Metric.sectionSpacing)
         ActivitySection(issue: issue).padding(.top, Metric.sectionSpacing)
       }
+      // Rule U1: everything that can hold a draft is keyed by the issue; the scroll view and the bars hold none.
+      .id(issue.id)
       .padding(Metric.inspectorPadding)
     }
+    .scrollPosition($scroll)
+    // The scroll view itself persists across issues, so the new one is scrolled to the top by hand.
+    .onChange(of: issue.id) { scroll.scrollTo(edge: .top) }
     // Head and foot are bars, so they get the system scroll-edge treatment instead of hairlines.
     .safeAreaBar(edge: .top) { InspectorHeader(issue: issue) }
     .safeAreaBar(edge: .bottom) { InspectorFooter(issue: issue) }
@@ -490,7 +500,12 @@ struct ActivitySection: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
       Text(verbatim: gnome.l10n.activity).textRole(.bodySemibold).padding(.bottom, 4)
-      ForEach(issue.timeline) { ActivityRow(row: $0) }
+      // Lazy: switching issues builds and measures only the rows near the viewport (a timeline has no upper bound, and
+      // the inspector's width is probed more than once). The composer stays eager: it holds the draft (rule U1), which a
+      // row that scrolled out of a lazy stack would lose.
+      LazyVStack(alignment: .leading, spacing: 2) {
+        ForEach(issue.timeline) { ActivityRow(row: $0) }
+      }
       Composer(issueID: issue.id).padding(.top, 12)
     }
   }

@@ -62,14 +62,19 @@ struct DirLock {
   func release() { _ = rmdir(path) }
 }
 
+/// `atomicWrite` of `text` as UTF-8 (`writeFile(path, text, 'utf8')`).
+func atomicWrite(_ file: String, _ text: JSString, random: any RandomSource) throws(TaskboardError) {
+  try atomicWrite(file, text.utf8Bytes, random: random)
+}
+
 /// `<file>.tmp-<Math.random().toString(36).slice(2,10)>` in the same directory, then rename(2).
 /// No fsync (reference parity). On failure the tmp file is unlinked (divergence D6, invisible).
-func atomicWrite(_ file: String, _ text: JSString, random: any RandomSource) throws(TaskboardError) {
+/// Takes bytes so that a caller that remembers what it put on disk encodes once.
+func atomicWrite(_ file: String, _ bytes: [UInt8], random: any RandomSource) throws(TaskboardError) {
   let suffix = JSNumber.toString(random.next(), radix: 36).slice(2, 10)
   let tmp = file + ".tmp-" + suffix.string
   let fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0o666)
   guard fd >= 0 else { throw .fileSystem(nodeErrorText(errno: errno, syscall: "open", path: tmp)) }
-  let bytes = text.utf8Bytes
   var written = 0
   var failure: Int32?
   while written < bytes.count {
@@ -95,6 +100,11 @@ func atomicWrite(_ file: String, _ text: JSString, random: any RandomSource) thr
 
 /// Reads a file as Node's `fs.readFile(path, 'utf8')`; nil on ENOENT.
 func readText(_ file: String) throws(TaskboardError) -> JSString? {
+  try readBytes(file).map { JSString(utf8Decoding: $0) }
+}
+
+/// The raw bytes of a file; nil on ENOENT. `readText` adds the UTF-8 decoding.
+func readBytes(_ file: String) throws(TaskboardError) -> [UInt8]? {
   var fd = open(file, O_RDONLY)
   while fd < 0 && errno == EINTR { fd = open(file, O_RDONLY) }
   guard fd >= 0 else {
@@ -113,7 +123,15 @@ func readText(_ file: String) throws(TaskboardError) -> JSString? {
     if n == 0 { break }
     bytes.append(contentsOf: buffer[0..<n])
   }
-  return JSString(utf8Decoding: bytes)
+  return bytes
+}
+
+/// Byte equality as one `memcmp`: the board is about a megabyte, an element loop is not free.
+func bytesEqual(_ a: [UInt8], _ b: [UInt8]) -> Bool {
+  guard a.count == b.count else { return false }
+  return a.withUnsafeBytes { x in
+    b.withUnsafeBytes { y in x.isEmpty || memcmp(x.baseAddress, y.baseAddress, x.count) == 0 }
+  }
 }
 
 /// `fs.mkdir(path, { recursive: true })`: creates missing parents; an existing directory is fine; an existing
