@@ -175,7 +175,10 @@ struct ColumnView: View {
           ForEach(column.cards) { CardView(card: $0) }
         }
         .padding(Metric.columnBodyPadding)
-        .animation(Motion.cardMove(reduceMotion: reduceMotion), value: column.cards.map(\.id))
+        // Only changes another writer made animate; the user's own move snaps (`Gnome.indexOrigin`).
+        .animation(
+          Motion.cardMove(reduceMotion: reduceMotion, animated: gnome.indexOrigin == .external),
+          value: column.cards.map(\.id))
       }
       // Blank space inside a column also closes the inspector (cards are Buttons, so their clicks stay on the card).
       .background { Color.clear.contentShape(.rect).onTapGesture { gnome.perform(.closeInspector) } }
