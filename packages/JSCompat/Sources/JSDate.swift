@@ -83,6 +83,39 @@ public enum JSDate {
   /// character ends the input, `Jan 5` has year 2001).
   /// NOTE: JavaScriptCore disagrees with V8 here (`2026-02-30` is NaN in JSC): this is V8's rule.
   public static func parse(_ s: JSString, in zone: any JSTimeZone) -> Double? {
+    if let canonical = parseCanonicalISO(s.units) { return canonical }
+    return parseGeneral(s, in: zone)
+  }
+
+  /// `Date.parse` for the one spelling every Gnome write uses, `YYYY-MM-DDTHH:mm:ss.sssZ` (`toISOString` form,
+  /// year 0000-9999), without the general scanner. It answers only when the text is exactly that shape with an
+  /// uppercase `T` and `Z`, month 01-12, day 01-31, hour 00-23, minute and second 00-59 and three millisecond
+  /// digits; V8's `ParseES5DateTime` then accepts it as UTC with those very fields (day 29-31 of a short month
+  /// rolls over in `MakeDay`, as in `parseGeneral`: the arithmetic below is the same). Anything else is `nil`
+  /// here and goes to `parseGeneral`; `DateTests` pins both paths to each other on shape-near inputs.
+  static func parseCanonicalISO(_ u: [UInt16]) -> Double? {
+    guard u.count == 24, u[4] == 0x2D, u[7] == 0x2D, u[10] == 0x54, u[13] == 0x3A, u[16] == 0x3A, u[19] == 0x2E,
+      u[23] == 0x5A
+    else { return nil }
+    func digits(_ from: Int, _ count: Int) -> Int? {
+      var value = 0
+      for index in from..<from + count {
+        guard JSRegexClass.isDigit(u[index]) else { return nil }
+        value = value * 10 + Int(u[index] - 0x30)
+      }
+      return value
+    }
+    guard let year = digits(0, 4), let month = digits(5, 2), let day = digits(8, 2), let hour = digits(11, 2),
+      let minute = digits(14, 2), let second = digits(17, 2), let millisecond = digits(20, 3),
+      (1...12).contains(month), (1...31).contains(day), hour <= 23, minute <= 59, second <= 59
+    else { return nil }
+    let days = Double(daysFromCivil(year: year, month: month - 1, day: day))
+    let time = Double(hour) * 3_600_000 + Double(minute) * 60_000 + Double(second) * 1000 + Double(millisecond)
+    return timeClip(days * msPerDay + time)
+  }
+
+  /// The full `Date.parse`: V8's ES5 parser plus the legacy fallback, any zone.
+  static func parseGeneral(_ s: JSString, in zone: any JSTimeZone) -> Double? {
     var parser = V8DateParser(s.units)
     guard let fields = parser.parse() else { return nil }
     guard abs(Double(fields.year)) <= 1_000_000 else { return nil }  // MakeDay: kMinYear...kMaxYear
