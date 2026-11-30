@@ -28,6 +28,10 @@ public enum Status: CaseIterable, Sendable, Hashable {
 
   public static let `default`: Status = .todo
 
+  /// Backlog or Todo: work has not begun, so a recorded agent run moves the task to In Progress (and the app offers
+  /// to hand it to an agent).
+  public var isUnstarted: Bool { self == .backlog || self == .todo }
+
   public var id: JSString {
     switch self {
     case .backlog: Status.backlogID

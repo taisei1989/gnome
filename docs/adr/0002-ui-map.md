@@ -25,7 +25,7 @@ App (GnomeMain, 15 lines)                       AppLifecycle (NSApplicationDeleg
 │      .focusedSceneValue(\.boardWindow) enables board commands only while this window is key
 ├─ Settings { TabView: 一般 · 連携 · MCP }       Form(.grouped), width 560, ⌘, automatic
 └─ .commands                                    File ▸ New issue ⌘N · Edit ▸ Search issues ⌘F · View ▸ sidebar ·
-                                                Edit ▸ text editing · Issue ▸ Status ▸ / エージェントで実行… / Delete…
+                                                Edit ▸ text editing · Issue ▸ Status ▸ / エージェントに任せる… / Delete…
 ```
 
 Chrome vs content (05 §4.1): sidebar, toolbar, search field, sheets, menus, popovers, Settings, alerts and
@@ -45,7 +45,7 @@ and composer are drawn with `GnomeDesign` tokens on `--bg`.
 | Parent / sub-issues | Parent crumb in the header; sub-issue rows; inline add row | selection change; `addSubIssue` |
 | Activity feed | `作成` + timeline items in time order, comment cards, composer at the bottom | `gnome.activity(for:)` |
 | `C` create | `c` (router), ⌘N, toolbar button, column `+` (preset status) | `gnome.sheet = .newIssue(status)` |
-| Right-click an issue | Card context menu (Status ▸, エージェントで実行…, Delete…) — re-exposes existing actions only | same intents |
+| Right-click an issue | Card context menu (Status ▸, エージェントに任せる…, Delete…) — re-exposes existing actions only | same intents |
 
 Selection semantics: one selected issue (`selection: TaskID?`). The inspector is shown iff that id resolves
 in the current board, so a deleted or not-yet-arrived issue simply has no inspector; ids are never reused.
@@ -85,8 +85,9 @@ Legend: **keep** = tokens/metrics/behaviour preserved; **CHANGE** = intentional 
 | 16 | Card meta: checklist `d/t`, due label, overdue red | `CardMeta`: glyph + text, `.monospacedDigit` via `.meta`; due from `Presentation.dueMark(due, status, clock.now)` | meta colours, 12 pt glyphs | keep; repaint driven by a minute-aligned `LocalClock` (+ wake / zone / clock-change) instead of a 1.5 s poll |
 | 17 | Tag and link chips (favicon or letter tile) | `Chip` in `FlowLayout(spacing: 6)`; `FaviconTile`; `.help("label\nurl")` | chip tokens, palette | keep |
 | 18 | Agent marker + "エージェント実行 N件" | `GnomeGlyph.agent` + `.help` | glyph | keep |
+| 18a | (no card button) | Backlog and Todo cards (`StatusID.isUnstarted`) show a small `.borderedProminent` `CommandButton(.runWithAgent)` at the card's bottom-leading corner, an `.overlay` of the card `Button` over a hidden placeholder row that reserves its space, so a click on it never opens the card; plus a VoiceOver action | – | **NEW** surface, owner-requested; same intent as the menus and the inspector footer |
 | 19 | HTML5 DnD, whole-column target, `.over`, polling paused | source `dragContainer(for: CardDragItem.self)` + card `.draggable(containerItemID:)`; `.onDragSessionUpdated` on the BOARD container → `dragBegan`/`dragEnded`; target `dropDestination(for:action:isTargeted:)` on the whole column (`contentShape`); `DragConfiguration` in-app move only; exported UTType `dev.gnome.task-reference` | `--card-hover` + `--border-strong` target, 0.4 dim | **CHANGE** system drag preview and cancel spring-back. Snapshots held while dragging, merged (`added` unioned) and applied on end; 10 s watchdog |
-| 20 | (no context menu) | `.contextMenu`: Status picker (icons), エージェントで実行…, Delete… | – | **NEW** surface, zero new capability (owner may drop) |
+| 20 | (no context menu) | `.contextMenu`: Status picker (icons), エージェントに任せる…, Delete… | – | **NEW** surface, zero new capability (owner may drop) |
 | 21 | Empty states | none (empty columns), as in the reference | – | keep |
 | 22 | (VoiceOver) drag | `.accessibilityActions`: "{Status}に移動" for every other status | – | **NEW** a11y-only |
 
@@ -108,7 +109,7 @@ Legend: **keep** = tokens/metrics/behaviour preserved; **CHANGE** = intentional 
 | 34 | Timeline: 作成, run (+ T3 Code で開く), 完了 (+ report card), 再開, comment cards | `ActivityRow` per `ActivityEntry`; cards `.contentBox(radius: 8)`; `T3 Code で開く` = `.inlineLink` → `openURL` (toast on failure) | all `tl-*` tokens, `M/d HH:mm` ja_JP | keep |
 | 35 | Read-only checklists in timeline cards (60 % accent mix) | `Toggle(.checkbox).disabled(true)` | – | **CHANGE** system disabled look; the `color-mix` token is retired |
 | 36 | Composer: grows to 240, round send, ⌘Enter sends, Esc blurs non-blank | `GrowingTextView(.draft, .newline, escape: .blurIfNotBlank, max 240)` + `Button(.send)` with `.keyboardShortcut(focused && !composing ? ⌘↩ : nil)`; field clears first, restored on failure if still empty | r8 box, 28 pt send, accent focus border | **CHANGE** focus shown by accent border only (no 2 pt ring) |
-| 37 | Footer: エージェントで実行 / Delete | `.safeAreaBar(edge: .bottom)` | padding 10/24, labels verbatim | keep (run is always available natively) |
+| 37 | Footer: エージェントに任せる / Delete | `.safeAreaBar(edge: .bottom)` | padding 10/24, labels verbatim | keep (run is always available natively) |
 | 38 | Inline delete confirm (削除しますか? / キャンセル / 削除する) | root `.confirmationDialog` driven by `gnome.deleteRequest` | strings verbatim | **CHANGE** system dialog; reachable from inspector, context menu and Issue menu |
 
 ### 3.4 Sheets, Settings, system
@@ -162,7 +163,7 @@ arrow-key card navigation, Linear's `S`/`L`/⇧D/⌘K/Space peek.
 
 `期限を追加` (empty due chip), `時刻を指定` (due popover toggle), `{Status}に移動` (VoiceOver action /
 context), `ステータス` (Issue menu, context submenu), `Issue` (menu title), `切断`, `User OAuth Token`,
-`保存`, `Slack アプリを作成`, `クライアント ID`, `クライアントシークレット`, `Google Cloud で OAuth クライアントを作成`, `Google でログイン`, help texts for
+`保存`, `エージェントに任せる` (owner-requested rename of the reference's `エージェントで実行`; also the Issue-menu and context-menu `エージェントに任せる…`, the run sheet title, the inspector footer and the card button), `Slack アプリを作成`, `クライアント ID`, `クライアントシークレット`, `Google Cloud で OAuth クライアントを作成`, `Google でログイン`, help texts for
 `notion_not_connected`, `slack_not_connected`, `slack_not_found`, `google_not_connected`, `google_not_found`, and `needs_reauth` reworded without "claude.ai".
 
 ## 6. Info.plist / project facts the shell needs

@@ -11,6 +11,10 @@ struct StatusTests {
     #expect(Status.default == .todo)
   }
 
+  @Test func onlyBacklogAndTodoAreUnstarted() {
+    #expect(Status.allCases.filter(\.isUnstarted) == [.backlog, .todo])
+  }
+
   @Test func lookupIsExactAndCaseSensitive() {
     #expect(Status(id: "in_progress") == .inProgress)
     #expect(Status(id: "Todo") == nil)
