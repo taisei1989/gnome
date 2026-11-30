@@ -242,7 +242,7 @@ struct CardBody: View {
     Button {
       gnome.open(card.id)
     } label: {
-      VStack(alignment: .trailing, spacing: Metric.cardInnerSpacing) {
+      VStack(alignment: .leading, spacing: Metric.cardInnerSpacing) {
         CardContent(card: card)
         // Reserves the row the live button is drawn in below; hidden, so it neither hit-tests nor is announced.
         if card.status.isUnstarted { runButton.hidden() }
@@ -251,7 +251,7 @@ struct CardBody: View {
     .buttonStyle(.card(selected: selected, fresh: fresh, lifted: lifted))
     // A sibling overlay, not a Button nested in the card's label: a click lands on the overlay's own Button and never
     // reaches the card's open action.
-    .overlay(alignment: .bottomTrailing) {
+    .overlay(alignment: .bottomLeading) {
       if card.status.isUnstarted { runButton.padding(Metric.cardPadding) }
     }
     // The halo is held for 6 s by the model; `.card` fades its removal over 0.4 s (`Motion.freshFade`, Reduce Motion:

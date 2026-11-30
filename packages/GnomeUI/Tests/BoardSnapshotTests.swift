@@ -54,11 +54,11 @@ extension GnomeUISuite {
       }
     }
 
-    @Test func backlogAndTodoCardsOfferTheHandOffAtTheBottomTrailingCorner() {
+    @Test func backlogAndTodoCardsOfferTheHandOffAtTheBottomLeadingCorner() {
       // The same card (TB-4, Todo) before and after it starts: accent fill only while unstarted.
       let started = Fixture.gnome()
       started.setStatus(Fixture.issue(4), .inProgress)
-      let corner = CGRect(x: 150, y: 70, width: 98, height: 60)
+      let corner = CGRect(x: 16, y: 70, width: 98, height: 60)
       for (number, name) in [(4, "card-handoff-todo"), (1, "card-handoff-backlog")] {
         for shot in cardShots(name, number: number, height: 160) {
           Expect.contains(shot, .accent, in: corner, tolerance: 0.06, "\(name) hand-off button")
