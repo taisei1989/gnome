@@ -63,13 +63,15 @@ nonisolated public enum Presentation {
   }
 
   /// Card VoiceOver label (docs/spec/05 section 5.3): "title, TB-n, status, 期限/期限切れ date, チェックリスト n/m".
+  /// `now` is an autoclosure: only a card with a due reads it, so a view that passes `gnome.clock.now` depends on the
+  /// minute tick only for those cards.
   public static func cardAccessibilityLabel(
-    _ card: CardFacts, now: LocalMinute, language: AppLanguage = .ja
+    _ card: CardFacts, now: @autoclosure () -> LocalMinute, language: AppLanguage = .ja
   ) -> String {
     let l10n = L10n(language)
     var parts = [card.title, card.idText, l10n.status(card.status)]
     if let due = card.due {
-      parts.append(dueMark(due, status: card.status, now: now, language: language).accessibilityLabel)
+      parts.append(dueMark(due, status: card.status, now: now(), language: language).accessibilityLabel)
     }
     if let progress = card.checklist { parts.append(l10n.checklistProgress(progress.done, progress.total)) }
     return parts.joined(separator: ", ")

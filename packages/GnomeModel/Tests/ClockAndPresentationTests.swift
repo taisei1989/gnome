@@ -116,6 +116,31 @@ struct MinuteClockTests {
     #expect(fired.withLock { $0 } == 1)
   }
 
+  @Test func aCardLabelFollowsTheMinuteOnlyWhenTheCardHasADue() {
+    let at = Mutex(instant("Asia/Tokyo", 2026, 11, 30, 8, 59, 10))
+    let clock = LocalClock(calendar: calendar("Asia/Tokyo"), source: { at.withLock { $0 } })
+    var builder = TestBoard()
+    builder.add("Timed", due: "2026-11-30T09:00")
+    builder.add("Undated")
+    let gnome = makeGnome(clock: clock)
+    deliver(gnome, builder.board)
+
+    func notifications(of id: Int, whenTheClockMovesTo minute: Int) -> Int {
+      let card = gnome.index.card(issue(id))!
+      let fired = Mutex(0)
+      withObservationTracking {
+        _ = Presentation.cardAccessibilityLabel(card, now: clock.now)
+      } onChange: {
+        fired.withLock { $0 += 1 }
+      }
+      at.withLock { $0 = instant("Asia/Tokyo", 2026, 11, 30, 9, minute, 1) }
+      clock.refresh()
+      return fired.withLock { $0 }
+    }
+    #expect(notifications(of: 2, whenTheClockMovesTo: 0) == 0)  // a card without a due never reads the clock
+    #expect(notifications(of: 1, whenTheClockMovesTo: 1) == 1)
+  }
+
   @Test func theProcessCalendarHonoursTZ() {
     #expect(LocalClock.processCalendar(environment: ["TZ": "Asia/Tokyo"]).timeZone.identifier == "Asia/Tokyo")
     #expect(
