@@ -79,7 +79,7 @@ public final class Gnome {
     case failed(TaskboardError)
   }
   private var storedConnection: StoredConnection = .connecting
-  /// host -> PNG. Written only by the favicon stream.
+  /// favicon key (`FaviconKey.of`) -> PNG. Written only by the favicon stream.
   public private(set) var favicons: [String: Data] = [:]
   /// `LinkRow.url` -> the encoded preview image of a Google link (Drive's thumbnail), for the links of the issues that were
   /// open this session while Google was connected, at most `Gnome.maxLinkPreviews` of them. Written only by

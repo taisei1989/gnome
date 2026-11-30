@@ -362,7 +362,7 @@ struct LinkChipView: View {
 
   var body: some View {
     Chip {
-      FaviconTile(png: gnome.favicons[link.host], host: link.host, size: Metric.faviconChip)
+      FaviconTile(png: gnome.favicons[link.faviconKey], host: link.faviconKey, size: Metric.faviconChip)
       Text(verbatim: link.label).textRole(.chip)
     }
     .help(link.label + "\n" + link.url)

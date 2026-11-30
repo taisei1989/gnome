@@ -44,7 +44,7 @@ extension GnomeUISuite {
         Expect.pixel(shot, x: 4, y: 700, is: .bg, "inspector background")
         // the run row's `T3 Code で開く` inline link is accent text; the In Progress glyph is --warn
         Expect.contains(
-          shot, .accent, in: CGRect(x: 280, y: 740, width: 200, height: 50), tolerance: 0.15, "T3 Code link")
+          shot, .accent, in: CGRect(x: 280, y: 708, width: 200, height: 50), tolerance: 0.15, "T3 Code link")
         Expect.contains(shot, .warn, in: CGRect(x: 20, y: 300, width: 400, height: 220), tolerance: 0.1, "status glyph")
       }
     }
@@ -127,8 +127,12 @@ extension GnomeUISuite {
       let links = section("inspector-links", height: 230) { facts, _ in LinkList(issue: facts) }
       Expect.rendered(links, width: width, height: 230)
       for shot in links {
-        // the third link is in the error state: the 取得失敗 badge is --warn
-        Expect.contains(shot, .warn, in: CGRect(x: 24, y: 120, width: 470, height: 60), tolerance: 0.12, "取得失敗 badge")
+        // the third link is in the error state: the 取得失敗 badge is --warn. The rows are unboxed, Metric.linkRowHeight
+        // tall with 2 pt between them, from the 24 pt gutter.
+        let third = 24 + 2 * (Metric.linkRowHeight + 2)
+        Expect.contains(
+          shot, .warn, in: CGRect(x: 24, y: third, width: 470, height: Metric.linkRowHeight), tolerance: 0.12,
+          "取得失敗 badge")
       }
     }
 
@@ -143,16 +147,18 @@ extension GnomeUISuite {
           .tint(GnomeColor.accent.color)
       }
       Expect.rendered(shots, width: width, height: 260)
-      // the row (36 pt) is the first thing in the box; the image, at most 160 pt tall, sits under it
-      let image = CGRect(x: 24, y: 24 + 36, width: 472, height: Metric.linkPreviewMaxHeight + 12)
+      // the row (Metric.linkRowHeight) is the first thing in the list; the image, at most 160 pt tall, sits under it
+      let row = Metric.linkRowHeight
+      let image = CGRect(x: 24, y: 24 + row, width: 472, height: Metric.linkPreviewMaxHeight + 12)
       for shot in shots {
         #expect(
           shot.contains(imageBlue, in: image, tolerance: 0.03), "\(shot.mode): the preview is drawn under the row")
         #expect(
-          !shot.contains(imageBlue, in: CGRect(x: 24, y: 24, width: 472, height: 36), tolerance: 0.03),
+          !shot.contains(imageBlue, in: CGRect(x: 24, y: 24, width: 472, height: row), tolerance: 0.03),
           "\(shot.mode): nothing of it in the title row")
         #expect(
-          !shot.contains(imageBlue, in: CGRect(x: 24, y: 24 + 36 + 172, width: 472, height: 28), tolerance: 0.03),
+          !shot.contains(
+            imageBlue, in: CGRect(x: 24, y: 24 + row + 172, width: 472, height: 28), tolerance: 0.03),
           "\(shot.mode): at most Metric.linkPreviewMaxHeight tall")
       }
       var without = PreviewBoard.withLinkPreview

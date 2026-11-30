@@ -4,15 +4,15 @@
 // (`gh api`, offline for a repository), the web (URLSession), and the injected Notion, Slack and Google resolvers (a
 // missing credential is the persisted code `notion_not_connected` / `slack_not_connected` / `google_not_connected`, so the
 // UI shows "取得失敗" with a help text). Results go back through the store as `.setLinkMeta` (rule I3; it does not bump `updatedAt`, so cards never
-// reorder). Favicons: google s2 at 64 px, pool of 2, once per host per session, persisted through `store.saveFavicons`
-// in the `favicons.json` format and published on `favicons`.
+// reorder). Favicons: google s2 at 64 px, pool of 2, once per `FaviconKey` per session, persisted through
+// `store.saveFavicons` in the `favicons.json` format (host keys only) and published on `favicons`.
 //
 // MARK: Usage
 //
 //   let enricher = LinkEnricher(store: store, processes: ProcessRunner(), notion: notionConnector, slack: slackConnector,
 //                               google: googleConnector)
 //   for await event in store.events() { if case .board(let board, _, _) = event { await enricher.consider(board) } }
-//   Task { for await map in enricher.favicons { model.setFavicons(map) } }       // host -> PNG bytes, full map each time
+//   Task { for await map in enricher.favicons { model.setFavicons(map) } }       // favicon key -> PNG bytes, full map each time
 //   await enricher.forgetAttempts()          // Settings > リンク情報を再取得 (right after `.resetLinkMeta`)
 //   await enricher.retry(.notion)            // right after a successful Notion connect: pending/error links resolve now
 
@@ -246,18 +246,18 @@ public actor LinkEnricher {
     if let lastBoard { enqueueFavicons(lastBoard) }
   }
 
-  /// `enqueueFavicons`: per link `host = new URL(url).hostname.toLowerCase()`, matching `^[a-z0-9.-]+$`, not cached and not
-  /// tried this session.
+  /// `enqueueFavicons`: per link `FaviconKey.of(url)` (the lowercased hostname, or an app's key on a shared host), a table
+  /// key or a host matching `^[a-z0-9.-]+$`, not cached and not tried this session.
   private func enqueueFavicons(_ board: Board) {
     for task in board.tasks {
       for link in task.links {
-        let host = link.url.hostname.toLowerCase()
-        guard Self.isFetchableHost(host), faviconData[host] == nil, faviconsTried.insert(host).inserted else {
-          continue
-        }
+        let key = FaviconKey.of(link.url)
+        guard FaviconKey.page(for: key) != nil || Self.isFetchableHost(key), faviconData[key] == nil,
+          faviconsTried.insert(key).inserted
+        else { continue }
         enqueue(.favicons) { [self] in
-          guard let png = await WebTitles.favicon(host: host, client: self.preview) else { return }
-          await self.faviconFetched(host, png)
+          guard let png = await WebTitles.favicon(key: key, client: self.preview) else { return }
+          await self.faviconFetched(key, png)
         }
       }
     }
@@ -268,9 +268,13 @@ public actor LinkEnricher {
       && host.units.allSatisfy { ($0 >= 0x61 && $0 <= 0x7A) || ($0 >= 0x30 && $0 <= 0x39) || $0 == 0x2E || $0 == 0x2D }
   }
 
-  private func faviconFetched(_ host: JSString, _ png: Data) async {
-    faviconData[host] = WebTitles.dataURL(png)
-    try? await store.saveFavicons(faviconData)
+  /// A host key is written to `favicons.json`, which the store reads back host-shaped keys only. An app's key
+  /// (`docs.google.com/document`) stays in memory: it is fetched again once per session.
+  private func faviconFetched(_ key: JSString, _ png: Data) async {
+    faviconData[key] = WebTitles.dataURL(png)
+    if Self.isFetchableHost(key) {
+      try? await store.saveFavicons(faviconData.filter { Self.isFetchableHost($0.key) })
+    }
     publish()
   }
 
@@ -283,7 +287,7 @@ public actor LinkEnricher {
     for continuation in subscribers.values { continuation.yield(map) }
   }
 
-  /// host -> PNG bytes: the whole map on subscription (once the saved cache is loaded) and again whenever a favicon
+  /// favicon key -> PNG bytes: the whole map on subscription (once the saved cache is loaded) and again whenever a favicon
   /// arrives. Any number of subscribers.
   public nonisolated var favicons: AsyncStream<[JSString: Data]> {
     AsyncStream { continuation in

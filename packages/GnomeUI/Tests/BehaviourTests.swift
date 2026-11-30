@@ -234,7 +234,7 @@ extension GnomeUISuite {
       let gnome = Fixture.gnome()
       let facts = Fixture.facts(5, in: gnome)
       let letters = facts.links.map { link -> String in
-        let bare = link.host.hasPrefix("www.") ? String(link.host.dropFirst(4)) : link.host
+        let bare = link.faviconKey.hasPrefix("www.") ? String(link.faviconKey.dropFirst(4)) : link.faviconKey
         return bare.first.map { String($0).uppercased() } ?? "?"
       }
       #expect(letters == ["G", "A", "N"])

@@ -370,7 +370,7 @@ struct LinkList: View {
 
   var body: some View {
     let l10n = gnome.l10n
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: 2) {
       ForEach(issue.links) { row in LinkRowView(issueID: issue.id, row: row) }
       HStack(spacing: 4) {
         GnomeGlyph.link.image(size: Metric.glyphAgent).foregroundStyle(GnomeColor.tertiary.color)
@@ -395,7 +395,7 @@ struct LinkRowView: View {
     let l10n = gnome.l10n
     VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 8) {
-        FaviconTile(png: gnome.favicons[row.host], host: row.host, size: Metric.faviconRow)
+        FaviconTile(png: gnome.favicons[row.faviconKey], host: row.faviconKey, size: Metric.faviconRow)
         // Only https is clickable (reference); SwiftUI's Link opens the default browser.
         if row.isClickable, let url = URL(string: row.url) {
           // The reference's link title is --text (underlined on hover), not the system link blue.
@@ -412,17 +412,17 @@ struct LinkRowView: View {
         Button(l10n.removeLink, systemImage: "xmark") { gnome.removeLink(issueID, url: row.url) }
           .labelStyle(.iconOnly).buttonStyle(.icon).help(l10n.removeLink)
       }
-      .padding(.leading, 10).padding(.trailing, 4).frame(minHeight: Metric.linkRowHeight)
+      .frame(minHeight: Metric.linkRowHeight)
       if let image = gnome.linkPreviews[row.url] {
         // Decorative (the title above names the link): a click opens the link like the title does, https only.
-        LinkPreview(data: image).padding(.horizontal, 6).padding(.bottom, 6)
+        LinkPreview(data: image).padding(.bottom, 6)
           .contentShape(.rect)
           .onTapGesture {
             if row.isClickable, let url = URL(string: row.url) { openURL(url) }
           }
       }
     }
-    .contentBox(radius: Radius.row)
+    .padding(.leading, 10).padding(.trailing, 4)
   }
 }
 

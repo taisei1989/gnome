@@ -16,6 +16,7 @@
 //   let sparse = Gnome.preview(board)
 
 public import Foundation
+internal import GnomeIntegrations
 internal import JSCompat
 internal import TaskboardCore
 
@@ -57,7 +58,8 @@ nonisolated public struct PreviewBoard: Sendable {
       due: card.due, tags: card.tags,
       links: card.links.map {
         LinkRow(
-          url: $0.url, label: $0.label, host: $0.host, isClickable: $0.url.hasPrefix("https://"), errorHelp: nil)
+          url: $0.url, label: $0.label, faviconKey: $0.faviconKey, isClickable: $0.url.hasPrefix("https://"),
+          errorHelp: nil)
       }, parent: nil, subIssues: [], subIssueProgress: nil, timeline: [.created(id: "created", time: "11/27 09:00")])
   }
 
@@ -103,7 +105,7 @@ nonisolated extension CardFacts {
       checklist: checkboxes.isEmpty
         ? nil : ChecklistFraction(done: checkboxes.filter { $0 }.count, total: checkboxes.count),
       due: due, tags: tags.map { TagChip(label: $0, paletteIndex: PreviewBoard.paletteIndex($0)) },
-      links: links.map { LinkChip(label: $0.label, url: $0.url, host: PreviewBoard.host(of: $0.url)) },
+      links: links.map { LinkChip(label: $0.label, url: $0.url, faviconKey: PreviewBoard.faviconKey(of: $0.url)) },
       haystack: JSString(
         (["TB-\(number)", title, description] + tags).joined(separator: "\n").lowercased()),
       tagKeys: Set(tags.map { TagList.key(JSString($0)) }))
@@ -156,9 +158,9 @@ nonisolated extension PreviewBoard {
     return Int(hash % 8)
   }
 
-  static func host(of url: String) -> String {
-    let rest = url.split(separator: "://", maxSplits: 1).last.map(String.init) ?? url
-    return String(rest.prefix { $0 != "/" }).lowercased()
+  /// The real key rule (`FaviconKey`), so a fixture link draws the icon the live app would.
+  static func faviconKey(of url: String) -> String {
+    HTTPURL(normalizing: JSString(url)).map { FaviconKey.of($0).string } ?? ""
   }
 
   /// One row per source line; `- [ ]`, `* [x]`, `+ [X]` lines (any indentation) are checkboxes. `caretOffset` is the
@@ -274,7 +276,7 @@ nonisolated extension PreviewBoard {
       descriptionRows: rows(of: tb5Description), status: .inProgress, due: tb5.due, tags: tb5.tags,
       links: tb5.links.enumerated().map { index, link in
         LinkRow(
-          url: link.url, label: link.label, host: link.host, isClickable: true,
+          url: link.url, label: link.label, faviconKey: link.faviconKey, isClickable: true,
           errorHelp: index == 2 ? l10n.linkErrorHelp("notion_not_connected") : nil)
       }, parent: nil, subIssues: [subRow(7), subRow(8)], subIssueProgress: ChecklistFraction(done: 1, total: 2),
       timeline: [
