@@ -40,6 +40,8 @@ struct AppServices: Sendable {
   /// The running bundle (the target of an update) and this process (what the swap waits for).
   var bundlePath = ""
   var processID: Int32 = 0
+  /// The OAuth client this build signs in to Google with (Info.plist, `GoogleClient`). nil: Settings asks for the user's own.
+  var googleClient: GoogleClient?
 
   /// The store location honours TASKBOARD_FILE, so the Debug scheme points at .gnome-dev/ (rule R6).
   static func live(
@@ -90,6 +92,7 @@ struct AppServices: Sendable {
       zone: SystemTimeZone(), updater: updater,
       updateEligibility: AppUpdater.eligibility(
         bundlePath: bundle.bundleURL.path, home: home, isReleaseBuild: isRelease && updater != nil),
-      bundlePath: bundle.bundleURL.path, processID: ProcessInfo.processInfo.processIdentifier)
+      bundlePath: bundle.bundleURL.path, processID: ProcessInfo.processInfo.processIdentifier,
+      googleClient: GoogleClient(bundle: bundle))
   }
 }

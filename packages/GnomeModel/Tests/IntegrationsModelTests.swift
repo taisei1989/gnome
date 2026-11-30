@@ -61,6 +61,66 @@ struct IntegrationsModelTests {
     #expect(!Model.connectorRow(.notion, .needsReauth).offersGoogleClientFields)
   }
 
+  @Test func withABuiltInClientTheGoogleRowIsOneClickWithoutClientFields() {
+    typealias Model = IntegrationsModel
+    let fresh = Model.connectorRow(.google, .notConnected, hasBuiltInGoogleClient: true)
+    #expect(fresh.action == .signIn && !fresh.offersGoogleClientFields && !fresh.offersGoogleDisconnect)
+    #expect(fresh.status == L10n.notConnected)
+    // 再接続が必要です signs in again with the built-in client: no fields, no separate 切断
+    let dead = Model.connectorRow(.google, .needsReauth, hasBuiltInGoogleClient: true)
+    #expect(dead.action == .signIn && dead.status == L10n.reconnectNeeded && dead.tone == .bad)
+    #expect(!dead.offersGoogleClientFields && !dead.offersGoogleDisconnect)
+    let connected = Model.connectorRow(.google, .connected(account: "me@example.com"), hasBuiltInGoogleClient: true)
+    #expect(connected.action == .disconnect && connected.status == "接続済み (me@example.com)")
+    #expect(L10n.googleSignIn == "Google でログイン")
+  }
+
+  @Test func theBuiltInClientIsReadFromTheBundleKeysAndNeedsBothParts() {
+    #expect(
+      GoogleClient(id: " id.apps.googleusercontent.com\n", secret: " GOCSPX-x ")
+        == GoogleClient(id: "id.apps.googleusercontent.com", secret: "GOCSPX-x"))
+    #expect(GoogleClient(id: "id", secret: "") == nil)
+    #expect(GoogleClient(id: "  ", secret: "secret") == nil)
+    #expect(GoogleClient(id: nil, secret: "secret") == nil)
+    #expect(GoogleClient(bundle: Bundle.main) == nil)  // the test host's bundle has neither key
+  }
+
+  @Test func withABuiltInClientRefreshShowsTheSignInRowAndNoClientFields() async throws {
+    let harness = try Harness(googleClient: GoogleClient(id: "built-in.apps.googleusercontent.com", secret: "GOCSPX-b"))
+    defer { harness.finish() }
+    let integrations = harness.gnome.integrations
+    integrations.refresh()
+    #expect(await eventually { integrations.google.action == .signIn })
+    #expect(!integrations.google.offersGoogleClientFields)
+  }
+
+  @Test func theSignInButtonUsesTheBuiltInClientAndPastedFieldsStillWin() async throws {
+    let harness = try Harness(googleClient: GoogleClient(id: "built-in.apps.googleusercontent.com", secret: "GOCSPX-b"))
+    defer { harness.finish() }
+    let integrations = harness.gnome.integrations
+    integrations.refresh()
+    #expect(await eventually { integrations.google.action == .signIn })
+    let seen = Mutex<[String]>([])
+    let capture: BrowserAuthorizer = { url, _ in
+      let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "client_id" }?
+        .value
+      seen.withLock { $0.append(id ?? "") }
+      throw CancellationError()  // the user closes the sheet
+    }
+    let first = await harness.completion {
+      integrations.connectGoogle(clientID: nil, clientSecret: nil, using: capture, then: $0)
+    }
+    #expect(first == false)
+    #expect(integrations.google.action == .signIn && integrations.google.isBusy == false)
+    #expect(integrations.google.detail == nil)  // closing the sheet is not an error
+    let second = await harness.completion {
+      integrations.connectGoogle(
+        clientID: "mine.apps.googleusercontent.com", clientSecret: "s", using: capture, then: $0)
+    }
+    #expect(second == false)
+    #expect(seen.withLock { $0 } == ["built-in.apps.googleusercontent.com", "mine.apps.googleusercontent.com"])
+  }
+
   @Test func refreshChecksEveryRowOnceSettingsOpens() async throws {
     let harness = try Harness(notifier: FakeNotifier(.denied))
     defer { harness.finish() }

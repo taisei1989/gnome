@@ -104,7 +104,8 @@ func deadSession() -> URLSession {
 @MainActor
 func makeServices(
   _ box: Sandbox, store: TaskboardStore? = nil, bridge: any T3Bridging = FakeBridge(),
-  notifier: any SystemNotifier = FakeNotifier(), secrets: any SecretStore = InMemorySecretStore()
+  notifier: any SystemNotifier = FakeNotifier(), secrets: any SecretStore = InMemorySecretStore(),
+  googleClient: GoogleClient? = nil
 ) -> AppServices {
   let store = store ?? box.store()
   let processes = ProcessRunner(environment: ["HOME": box.directory, "PATH": ""], searchPrefix: [])
@@ -117,7 +118,7 @@ func makeServices(
     store: store, bridge: bridge, enricher: enricher, notion: notion, slack: slack, google: google,
     processes: processes,
     notifier: notifier, installer: nil, helperPath: nil, home: box.directory,
-    zone: SystemTimeZone(identifier: "Asia/Tokyo"))
+    zone: SystemTimeZone(identifier: "Asia/Tokyo"), googleClient: googleClient)
 }
 
 /// A `UserDefaults` that no other test and no real preference shares.
@@ -318,7 +319,8 @@ struct Harness {
 
   init(
     bridge: FakeBridge = FakeBridge(), notifier: FakeNotifier = FakeNotifier(), timing: Attention.Timing = .reference,
-    active: Bool = true, defaults: UserDefaults = freshDefaults(), secrets: any SecretStore = InMemorySecretStore()
+    active: Bool = true, defaults: UserDefaults = freshDefaults(), secrets: any SecretStore = InMemorySecretStore(),
+    googleClient: GoogleClient? = nil
   ) throws {
     box = try Sandbox()
     store = box.store()
@@ -326,7 +328,9 @@ struct Harness {
     self.notifier = notifier
     self.defaults = defaults
     gnome = makeGnome(
-      makeServices(box, store: store, bridge: bridge, notifier: notifier, secrets: secrets), defaults: defaults,
+      makeServices(
+        box, store: store, bridge: bridge, notifier: notifier, secrets: secrets, googleClient: googleClient),
+      defaults: defaults,
       timing: timing,
       active: active)
   }

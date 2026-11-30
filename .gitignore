@@ -28,3 +28,5 @@ conformance/node_modules/
 *.pfx
 *.pem
 *.mobileprovision
+# The Google OAuth client a release build signs in with (apps/macos/Config/App.xcconfig includes it when present)
+apps/macos/Config/GoogleClient.xcconfig

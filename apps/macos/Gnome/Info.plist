@@ -38,6 +38,14 @@
 	<key>GnomeUpdateRepository</key>
 	<string>taisei1989/gnome</string>
 
+	<!-- The Google OAuth client the app signs in with (Settings > 連携 > Google), from Config/App.xcconfig and the gitignored
+	     Config/GoogleClient.xcconfig. Empty in a build that has none: Settings then asks for the user's own client. Google
+	     documents that an installed app's client secret is not a secret (docs/GOOGLE.md). Read by GnomeModel (GoogleClient). -->
+	<key>GnomeGoogleClientID</key>
+	<string>$(GNOME_GOOGLE_CLIENT_ID)</string>
+	<key>GnomeGoogleClientSecret</key>
+	<string>$(GNOME_GOOGLE_CLIENT_SECRET)</string>
+
 	<!-- OAuth redirect of the Notion connector: `dev.gnome.app:/oauth/notion` (RFC 8252 private-use scheme).
 	     ADR 0002 section 6 says ASWebAuthenticationSession intercepts this scheme itself, so no registration is
 	     required. It is kept as a defensive fallback (a redirect that reaches LaunchServices still lands in this

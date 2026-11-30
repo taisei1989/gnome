@@ -145,6 +145,7 @@ nonisolated public enum L10n {
   public static let googleClientID = "クライアント ID"  // NEW
   public static let googleClientSecret = "クライアントシークレット"  // NEW
   public static let createGoogleClient = "Google Cloud で OAuth クライアントを作成"  // NEW
+  public static let googleSignIn = "Google でログイン"  // NEW
 
   // Settings > MCP: the names of the copy boxes (product names, not translated) and the helper install failure, which the
   // reference worded `${label}の書き出しに失敗しました: ${msg}` with the label `MCPサーバー`.

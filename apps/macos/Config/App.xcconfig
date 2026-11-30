@@ -8,3 +8,11 @@ PRODUCT_MODULE_NAME = GnomeShell
 // The shell is UI-facing code: every declaration is @MainActor unless it says otherwise (as in the app packages).
 SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor
 LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/../Frameworks
+
+// The Google OAuth client ("Desktop app") that Settings > 連携 > Google signs in with. Empty in the committed file: a build
+// without a client offers the paste-your-own-client fields instead. GoogleClient.xcconfig (gitignored) sets both values for a
+// build that ships one; the release workflow writes it from its repository secrets. Info.plist carries them as
+// GnomeGoogleClientID / GnomeGoogleClientSecret (docs/GOOGLE.md).
+GNOME_GOOGLE_CLIENT_ID =
+GNOME_GOOGLE_CLIENT_SECRET =
+#include? "GoogleClient.xcconfig"

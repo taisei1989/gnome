@@ -56,6 +56,17 @@ jobs:
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      # The Google OAuth client the app signs in with (docs/GOOGLE.md). Optional: without both secrets the bundle has no client
+      # and Settings asks the user for their own. The values only pass through `env:` into a gitignored xcconfig; nothing echoes them.
+      - name: Write the Google OAuth client for the build
+        env:
+          GNOME_GOOGLE_CLIENT_ID: ${{ secrets.GNOME_GOOGLE_CLIENT_ID }}
+          GNOME_GOOGLE_CLIENT_SECRET: ${{ secrets.GNOME_GOOGLE_CLIENT_SECRET }}
+        run: |
+          if [ -n "$GNOME_GOOGLE_CLIENT_ID" ] && [ -n "$GNOME_GOOGLE_CLIENT_SECRET" ]; then
+            printf 'GNOME_GOOGLE_CLIENT_ID = %s\nGNOME_GOOGLE_CLIENT_SECRET = %s\n' \
+              "$GNOME_GOOGLE_CLIENT_ID" "$GNOME_GOOGLE_CLIENT_SECRET" > apps/macos/Config/GoogleClient.xcconfig
+          fi
       - name: Build and test Gnome.app (Release) with the embedded helper
         env:
           GNOME_SIGN_IDENTITY: ${{ secrets.GNOME_SIGN_IDENTITY }}

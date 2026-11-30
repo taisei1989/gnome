@@ -43,7 +43,7 @@ struct IntegrationsPane: View {
           Button(L10n.createSlackApp) { openURL(integrations.slackCreateAppURL) }.buttonStyle(.link)
         }
         IntegrationRowView(row: integrations.google) {
-          // 再接続: the stored client is reused.
+          // Google でログイン / 再接続: the model picks the client (the build's own, else the stored one).
           integrations.connectGoogle(clientID: nil, clientSecret: nil, using: browser)
         }
         if integrations.google.offersGoogleClientFields {
@@ -110,6 +110,8 @@ struct IntegrationRowView: View {
       EmptyView()
     case .connect, .reconnect:  // the status line already says 再接続が必要です; both run the same one-click flow
       Button(L10n.connect) { connect?() }.disabled(row.isBusy)
+    case .signIn:
+      Button(L10n.googleSignIn) { connect?() }.disabled(row.isBusy)
     case .disconnect:
       Button(L10n.disconnect) { gnome.integrations.disconnect(row.service) }.disabled(row.isBusy)
     }

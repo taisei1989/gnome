@@ -57,6 +57,16 @@ private final class BundleAnchor {}
     #expect(plist["GnomeUpdateRepository"] as? String == "taisei1989/gnome")
   }
 
+  /// The Google OAuth client comes from build settings (Config/App.xcconfig, GoogleClient.xcconfig): both keys are always
+  /// there, empty in a build without a client, and never the unexpanded `$(...)` of a build setting that did not resolve.
+  @Test func carriesTheGoogleClientKeysExpandedOrEmpty() throws {
+    let plist = try #require(infoPlist)
+    let id = try #require(plist["GnomeGoogleClientID"] as? String)
+    let secret = try #require(plist["GnomeGoogleClientSecret"] as? String)
+    #expect(!id.contains("$(") && !secret.contains("$("))
+    #expect(id.isEmpty == secret.isEmpty, "a client is both parts or nothing")
+  }
+
   /// The release workflow zips THIS bundle and the updater validates it: the identity it checks must be the real one.
   @Test func hasTheIdentityTheUpdaterValidates() throws {
     let plist = try #require(infoPlist)
