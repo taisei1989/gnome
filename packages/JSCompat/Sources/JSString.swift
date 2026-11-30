@@ -67,7 +67,78 @@ public struct JSString: Hashable, Comparable, Sendable, ExpressibleByStringLiter
   }
 
   /// WHATWG Encoding Standard, "UTF-8 decoder" (without BOM handling), emitting UTF-16 code units.
-  private static func decodeUTF8(_ bytes: UnsafeBufferPointer<UInt8>) -> [UInt16] {
+  ///
+  /// Well-formed sequences (ASCII, 2-, 3- and 4-byte forms with the standard's lower / upper bounds for E0, ED, F0
+  /// and F4) are decoded here in one pass into an exactly bounded buffer (a byte never yields more than one unit,
+  /// a 4-byte sequence yields two). At the first byte that is not the start of a well-formed sequence the original
+  /// state machine (`decodeUTF8General`) takes over from that character boundary, where its state is the initial
+  /// one, so the invalid-sequence replacement rules are untouched.
+  static func decodeUTF8(_ bytes: UnsafeBufferPointer<UInt8>) -> [UInt16] {
+    var resume = bytes.count
+    var out = [UInt16](unsafeUninitializedCapacity: bytes.count) { buffer, initialized in
+      var written = 0
+      var index = 0
+      let count = bytes.count
+      scan: while index < count {
+        let lead = bytes[index]
+        if lead < 0x80 {
+          buffer[written] = UInt16(lead)
+          written += 1
+          index += 1
+        } else if lead < 0xC2 {
+          break scan  // a stray continuation byte or an overlong 2-byte lead
+        } else if lead < 0xE0 {
+          guard index + 1 < count, bytes[index + 1] & 0xC0 == 0x80 else { break scan }
+          buffer[written] = UInt16(lead & 0x1F) << 6 | UInt16(bytes[index + 1] & 0x3F)
+          written += 1
+          index += 2
+        } else if lead < 0xF0 {
+          guard index + 2 < count else { break scan }
+          let second = bytes[index + 1]
+          let third = bytes[index + 2]
+          guard third & 0xC0 == 0x80 else { break scan }
+          switch lead {
+          case 0xE0: guard second >= 0xA0 && second <= 0xBF else { break scan }
+          case 0xED: guard second >= 0x80 && second <= 0x9F else { break scan }
+          default: guard second & 0xC0 == 0x80 else { break scan }
+          }
+          buffer[written] = UInt16(lead & 0x0F) << 12 | UInt16(second & 0x3F) << 6 | UInt16(third & 0x3F)
+          written += 1
+          index += 3
+        } else if lead <= 0xF4 {
+          guard index + 3 < count else { break scan }
+          let second = bytes[index + 1]
+          let third = bytes[index + 2]
+          let fourth = bytes[index + 3]
+          guard third & 0xC0 == 0x80, fourth & 0xC0 == 0x80 else { break scan }
+          switch lead {
+          case 0xF0: guard second >= 0x90 && second <= 0xBF else { break scan }
+          case 0xF4: guard second >= 0x80 && second <= 0x8F else { break scan }
+          default: guard second & 0xC0 == 0x80 else { break scan }
+          }
+          let scalar =
+            UInt32(lead & 0x07) << 18 | UInt32(second & 0x3F) << 12 | UInt32(third & 0x3F) << 6
+            | UInt32(fourth & 0x3F)
+          let offset = scalar - 0x10000
+          buffer[written] = UInt16(truncatingIfNeeded: 0xD800 + (offset >> 10))
+          buffer[written + 1] = UInt16(truncatingIfNeeded: 0xDC00 + (offset & 0x3FF))
+          written += 2
+          index += 4
+        } else {
+          break scan  // 0xF5...0xFF never start a sequence
+        }
+      }
+      resume = index
+      initialized = written
+    }
+    if resume < bytes.count {
+      out.append(contentsOf: decodeUTF8General(UnsafeBufferPointer(rebasing: bytes[resume...])))
+    }
+    return out
+  }
+
+  /// The WHATWG "UTF-8 decoder" as a byte-at-a-time state machine, from its initial state.
+  static func decodeUTF8General(_ bytes: UnsafeBufferPointer<UInt8>) -> [UInt16] {
     var out: [UInt16] = []
     out.reserveCapacity(bytes.count)
     var codePoint: UInt32 = 0
@@ -139,36 +210,49 @@ public struct JSString: Hashable, Comparable, Sendable, ExpressibleByStringLiter
   /// `writeFile(..., 'utf8')` / `Buffer.from(s, 'utf8')`: lone surrogates encode as U+FFFD (never happens for
   /// JSON text, because `JSON.stringify` escapes them). Spec: USVString conversion (WebIDL), then UTF-8 encode.
   public var utf8Bytes: [UInt8] {
-    var out: [UInt8] = []
-    out.reserveCapacity(units.count)
-    var index = 0
-    while index < units.count {
-      let unit = units[index]
-      index += 1
-      var scalar = UInt32(unit)
-      if unit >= 0xD800 && unit <= 0xDBFF, index < units.count, units[index] >= 0xDC00, units[index] <= 0xDFFF {
-        scalar = 0x10000 + ((UInt32(unit) - 0xD800) << 10) + (UInt32(units[index]) - 0xDC00)
-        index += 1
-      } else if unit >= 0xD800 && unit <= 0xDFFF {
-        scalar = 0xFFFD
+    units.withUnsafeBufferPointer { text -> [UInt8] in
+      // One pass into a buffer that cannot overflow (3 bytes a unit: a surrogate pair is 4 bytes for 2 units).
+      var out = [UInt8](unsafeUninitializedCapacity: text.count * 3) { out, initialized in
+        var written = 0
+        var index = 0
+        while index < text.count {
+          let unit = text[index]
+          index += 1
+          if unit < 0x80 {
+            out[written] = UInt8(truncatingIfNeeded: unit)
+            written += 1
+          } else if unit < 0x800 {
+            out[written] = UInt8(truncatingIfNeeded: 0xC0 | (unit >> 6))
+            out[written + 1] = UInt8(truncatingIfNeeded: 0x80 | (unit & 0x3F))
+            written += 2
+          } else if unit >= 0xD800 && unit <= 0xDBFF, index < text.count, text[index] >= 0xDC00, text[index] <= 0xDFFF {
+            let scalar = 0x10000 + ((UInt32(unit) - 0xD800) << 10) + (UInt32(text[index]) - 0xDC00)
+            index += 1
+            out[written] = UInt8(truncatingIfNeeded: 0xF0 | (scalar >> 18))
+            out[written + 1] = UInt8(truncatingIfNeeded: 0x80 | ((scalar >> 12) & 0x3F))
+            out[written + 2] = UInt8(truncatingIfNeeded: 0x80 | ((scalar >> 6) & 0x3F))
+            out[written + 3] = UInt8(truncatingIfNeeded: 0x80 | (scalar & 0x3F))
+            written += 4
+          } else {
+            let scalar: UInt16 = unit >= 0xD800 && unit <= 0xDFFF ? 0xFFFD : unit
+            out[written] = UInt8(truncatingIfNeeded: 0xE0 | (scalar >> 12))
+            out[written + 1] = UInt8(truncatingIfNeeded: 0x80 | ((scalar >> 6) & 0x3F))
+            out[written + 2] = UInt8(truncatingIfNeeded: 0x80 | (scalar & 0x3F))
+            written += 3
+          }
+        }
+        initialized = written
       }
-      switch scalar {
-      case 0..<0x80: out.append(UInt8(truncatingIfNeeded: scalar))
-      case 0x80..<0x800:
-        out.append(UInt8(truncatingIfNeeded: 0xC0 | (scalar >> 6)))
-        out.append(UInt8(truncatingIfNeeded: 0x80 | (scalar & 0x3F)))
-      case 0x800..<0x10000:
-        out.append(UInt8(truncatingIfNeeded: 0xE0 | (scalar >> 12)))
-        out.append(UInt8(truncatingIfNeeded: 0x80 | ((scalar >> 6) & 0x3F)))
-        out.append(UInt8(truncatingIfNeeded: 0x80 | (scalar & 0x3F)))
-      default:
-        out.append(UInt8(truncatingIfNeeded: 0xF0 | (scalar >> 18)))
-        out.append(UInt8(truncatingIfNeeded: 0x80 | ((scalar >> 12) & 0x3F)))
-        out.append(UInt8(truncatingIfNeeded: 0x80 | ((scalar >> 6) & 0x3F)))
-        out.append(UInt8(truncatingIfNeeded: 0x80 | (scalar & 0x3F)))
+      // Trim the over-allocation unless the text was mostly multi-byte (then it is at most a third too large).
+      if out.count * 2 < out.capacity {
+        let filled = out
+        out = [UInt8](unsafeUninitializedCapacity: filled.count) { buffer, initialized in
+          _ = filled.withUnsafeBufferPointer { buffer.initialize(from: $0) }
+          initialized = filled.count
+        }
       }
+      return out
     }
-    return out
   }
 
   /// Lossy bridge for UI. Lone surrogates become U+FFFD.
