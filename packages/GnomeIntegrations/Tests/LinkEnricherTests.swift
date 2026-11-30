@@ -342,12 +342,93 @@ extension LinkEnricherTests {
       request.query["domain"] == "github.com" ? .bytes(Self.png) : .text("<html>404</html>", status: 404)
     }
     let session = FakeServer.session(for: [google])
-    #expect(await WebTitles.favicon(host: "github.com", client: .fixture(session)) == Self.png)
-    #expect(await WebTitles.favicon(host: "other.example", client: .fixture(session)) == nil)
+    #expect(await WebTitles.favicon(key: "github.com", client: .fixture(session)) == Self.png)
+    #expect(await WebTitles.favicon(key: "other.example", client: .fixture(session)) == nil)
     #expect(google.requests.compactMap { $0.query["domain"] } == ["github.com"])
-    #expect(await WebTitles.favicon(host: "slack.com", client: .fixture(session)) == nil)  // reject non-PNG replies
+    #expect(await WebTitles.favicon(key: "slack.com", client: .fixture(session)) == nil)  // reject non-PNG replies
     let request = try #require(google.requests.first)
     #expect(request.path == "/s2/favicons" && request.query["sz"] == "64")
+  }
+
+  /// A PNG body that differs per `tag`, so a test can tell which request an icon came from.
+  private static func png(tag: UInt8) -> Data { Data(Array(png.prefix(8)) + Array(repeating: tag, count: 40)) }
+
+  @Test func anAppKeyAsksTheIconServiceAboutItsOwnPageAndNothingElse() async throws {
+    let google = FakeServer(host: "www.google.com") { request in
+      switch request.query["domain_url"] {
+      case "https://docs.google.com/document/": .bytes(Self.png(tag: 1))
+      case "https://docs.google.com/spreadsheets/": .bytes(Self.png(tag: 2))
+      case "https://docs.google.com/presentation/": .bytes(Self.png(tag: 3))
+      case "https://drive.google.com/": .bytes(Self.png(tag: 4))
+      default: .text("<html>404</html>", status: 404)
+      }
+    }
+    let client = PreviewClient.fixture(FakeServer.session(for: [google]))
+    #expect(await WebTitles.favicon(key: "docs.google.com/document", client: client) == Self.png(tag: 1))
+    #expect(await WebTitles.favicon(key: "docs.google.com/spreadsheets", client: client) == Self.png(tag: 2))
+    #expect(await WebTitles.favicon(key: "docs.google.com/presentation", client: client) == Self.png(tag: 3))
+    #expect(await WebTitles.favicon(key: "drive.google.com/", client: client) == Self.png(tag: 4))
+    // a Google host that is not in the table is not a fixed service: nothing is asked
+    #expect(await WebTitles.favicon(key: "docs.google.com", client: client) == nil)
+    #expect(await WebTitles.favicon(key: "docs.google.com/forms", client: client) == nil)
+    #expect(google.requests.count == 4)
+    #expect(
+      google.requests.allSatisfy { $0.path == "/s2/favicons" && $0.query["sz"] == "64" && $0.query["domain"] == nil })
+  }
+
+  @Test func eachGoogleDocumentKindDrawsItsOwnIconAndOnlyHostKeysArePersisted() async throws {
+    let rig = try EnricherRig()
+    defer { rig.remove() }
+    let google = FakeServer(host: "www.google.com") { request in
+      switch request.query["domain_url"] {
+      case "https://docs.google.com/document/": .bytes(Self.png(tag: 1))
+      case "https://docs.google.com/spreadsheets/": .bytes(Self.png(tag: 2))
+      case "https://docs.google.com/presentation/": .bytes(Self.png(tag: 3))
+      case .some: .text("<html>404</html>", status: 404)
+      case nil: request.query["domain"] == "github.com" ? .bytes(Self.png(tag: 9)) : .text("404", status: 404)
+      }
+    }
+    // the cache an older taskboard left behind: every docs.google.com link shared one host key and its "G"
+    try await rig.store.saveFavicons(["docs.google.com": WebTitles.dataURL(Self.png(tag: 7))])
+    let ids = ["1AbCdEfGhIjKlMnOp", "1QrStUvWxYzAbCdEf", "1GhIjKlMnOpQrStUv"]
+    let board = try await rig.add(links: [
+      "https://docs.google.com/document/u/0/d/\(ids[0])/edit",
+      "https://docs.google.com/spreadsheets/d/\(ids[1])/edit#gid=0",
+      "https://docs.google.com/presentation/d/\(ids[2])/edit",
+      "https://docs.google.com/forms/d/e/1FAIpQLSdPublishedFormId/viewform",
+      "https://github.com/acme/repo",
+    ])
+    let seen = Mutex<[JSString: Data]>([:])
+    let collector = Task { for await map in rig.enricher.favicons { seen.withLock { $0 = map } } }
+    defer { collector.cancel() }
+    await rig.enricher.consider(board)
+    let deadline = ContinuousClock.now + .seconds(10)
+    while ContinuousClock.now < deadline, seen.withLock({ $0.count }) < 5 {
+      try await Task.sleep(for: .milliseconds(25))
+    }
+    let latest = seen.withLock { $0 }
+    #expect(
+      latest == [
+        "docs.google.com/document": Self.png(tag: 1), "docs.google.com/spreadsheets": Self.png(tag: 2),
+        "docs.google.com/presentation": Self.png(tag: 3), "github.com": Self.png(tag: 9),
+        "docs.google.com": Self.png(tag: 7),
+      ], "\(latest.keys.sorted())")
+    // favicons.json keeps host keys only, and the older cache entry is untouched: the form link still has its host key
+    let saved = await rig.store.favicons()
+    #expect(Set(saved.keys) == ["docs.google.com", "github.com"], "\(saved.keys.sorted())")
+    #expect(saved["docs.google.com"] == WebTitles.dataURL(Self.png(tag: 7)))
+    // the icon service saw the three app pages and github.com, never a document id
+    try await Task.sleep(for: .milliseconds(300))
+    let asked = google.requests.map { $0.query["domain_url"] ?? $0.query["domain"] ?? "?" }.sorted()
+    #expect(
+      asked == [
+        "github.com", "https://docs.google.com/document/", "https://docs.google.com/presentation/",
+        "https://docs.google.com/spreadsheets/",
+      ], "\(asked)")
+    #expect(google.requests.allSatisfy { request in ids.allSatisfy { !request.url.absoluteString.contains($0) } })
+    await rig.enricher.consider(board)
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(google.requests.count == 4, "an app key is fetched once per session")
   }
 
   @Test func faviconsAreFetchedOncePerHostPersistedAndPublished() async throws {

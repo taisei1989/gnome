@@ -388,7 +388,7 @@ struct CardContent: View {
       }
       Text(verbatim: card.title).textRole(.cardTitle).foregroundStyle(GnomeColor.text.color)
         .fixedSize(horizontal: false, vertical: true)  // wraps, no line clamp (reference)
-      if !card.tags.isEmpty || !card.links.isEmpty {
+      if !card.tags.isEmpty {
         FlowLayout {
           ForEach(card.tags, id: \.self) { tag in
             Chip {
@@ -396,7 +396,11 @@ struct CardContent: View {
               Text(verbatim: tag.label).textRole(.chip)
             }
           }
-          ForEach(card.links, id: \.self) { link in LinkChipView(link: link) }
+        }
+      }
+      if !card.links.isEmpty {
+        VStack(alignment: .leading, spacing: 2) {
+          ForEach(card.links, id: \.self) { link in CardLinkRow(link: link) }
         }
       }
     }
@@ -436,15 +440,20 @@ struct CardMeta: View {
   }
 }
 
-struct LinkChipView: View {
+/// A card's link: one unboxed line as wide as the card, inset like a chip's content so its favicon sits under the tag dots.
+struct CardLinkRow: View {
   @Environment(Gnome.self) private var gnome
   let link: LinkChip
 
   var body: some View {
-    Chip {
-      FaviconTile(png: gnome.favicons[link.host], host: link.host, size: Metric.faviconChip)
-      Text(verbatim: link.label).textRole(.chip)
+    HStack(spacing: Metric.chipGap) {
+      FaviconTile(png: gnome.favicons[link.faviconKey], host: link.faviconKey, size: Metric.faviconChip)
+      Text(verbatim: link.label).lineLimit(1).truncationMode(.tail)
     }
+    .textRole(.chip)
+    .foregroundStyle(GnomeColor.muted.color)
+    .padding(.horizontal, 8)
+    .frame(maxWidth: .infinity, alignment: .leading)
     .help(link.label + "\n" + link.url)
   }
 }

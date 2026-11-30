@@ -16,6 +16,7 @@
 //   let sparse = Gnome.preview(board)
 
 public import Foundation
+internal import GnomeIntegrations
 internal import JSCompat
 internal import TaskboardCore
 
@@ -25,8 +26,6 @@ nonisolated public struct PreviewBoard: Sendable {
   /// The inspector of an issue; an issue without an entry gets `PreviewBoard.basicInspector`.
   public var inspectors: [IssueID: InspectorFacts]
   public var favicons: [String: Data] = [:]
-  /// `LinkRow.url` -> the preview image `Gnome.linkPreviews` holds.
-  public var linkPreviews: [String: Data] = [:]
   public var linkErrorCounts: [LinkErrorCount] = []
   /// The frozen local minute of the preview clock.
   public var now: LocalMinute
@@ -57,7 +56,8 @@ nonisolated public struct PreviewBoard: Sendable {
       due: card.due, tags: card.tags,
       links: card.links.map {
         LinkRow(
-          url: $0.url, label: $0.label, host: $0.host, isClickable: $0.url.hasPrefix("https://"), errorHelp: nil)
+          url: $0.url, label: $0.label, faviconKey: $0.faviconKey, isClickable: $0.url.hasPrefix("https://"),
+          errorHelp: nil)
       }, parent: nil, subIssues: [], subIssueProgress: nil, timeline: [.created(id: "created", time: "11/27 09:00")])
   }
 
@@ -103,7 +103,7 @@ nonisolated extension CardFacts {
       checklist: checkboxes.isEmpty
         ? nil : ChecklistFraction(done: checkboxes.filter { $0 }.count, total: checkboxes.count),
       due: due, tags: tags.map { TagChip(label: $0, paletteIndex: PreviewBoard.paletteIndex($0)) },
-      links: links.map { LinkChip(label: $0.label, url: $0.url, host: PreviewBoard.host(of: $0.url)) },
+      links: links.map { LinkChip(label: $0.label, url: $0.url, faviconKey: PreviewBoard.faviconKey(of: $0.url)) },
       haystack: JSString(
         (["TB-\(number)", title, description] + tags).joined(separator: "\n").lowercased()),
       tagKeys: Set(tags.map { TagList.key(JSString($0)) }), completedAt: completedAt)
@@ -157,9 +157,9 @@ nonisolated extension PreviewBoard {
     return Int(hash % 8)
   }
 
-  static func host(of url: String) -> String {
-    let rest = url.split(separator: "://", maxSplits: 1).last.map(String.init) ?? url
-    return String(rest.prefix { $0 != "/" }).lowercased()
+  /// The real key rule (`FaviconKey`), so a fixture link draws the icon the live app would.
+  static func faviconKey(of url: String) -> String {
+    HTTPURL(normalizing: JSString(url)).map { FaviconKey.of($0).string } ?? ""
   }
 
   /// One row per source line; `- [ ]`, `* [x]`, `+ [X]` lines (any indentation) are checkboxes. `caretOffset` is the
@@ -277,7 +277,7 @@ nonisolated extension PreviewBoard {
       descriptionRows: rows(of: tb5Description), status: .inProgress, due: tb5.due, tags: tb5.tags,
       links: tb5.links.enumerated().map { index, link in
         LinkRow(
-          url: link.url, label: link.label, host: link.host, isClickable: true,
+          url: link.url, label: link.label, faviconKey: link.faviconKey, isClickable: true,
           errorHelp: index == 2 ? l10n.linkErrorHelp("notion_not_connected") : nil)
       }, parent: nil, subIssues: [subRow(7), subRow(8)], subIssueProgress: ChecklistFraction(done: 1, total: 2),
       timeline: [
@@ -363,47 +363,6 @@ nonisolated extension PreviewBoard {
     ]
     return board
   }
-}
-
-// MARK: - The seed with a link preview
-
-nonisolated extension PreviewBoard {
-  /// The Google Docs link that `withLinkPreview` puts on TB-4.
-  public static let previewLinkURL = "https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUv/edit"
-
-  /// The seed with a Google Docs link on TB-4 and its preview image (a 320 x 180 page): the inspector of a connected
-  /// Google account. A separate board, so the seed's other snapshots keep their layout.
-  public static var withLinkPreview: PreviewBoard {
-    var board = seed
-    guard let at = board.cards.firstIndex(where: { $0.idText == "TB-4" }) else {
-      preconditionFailure("fixture card TB-4 missing")  // SAFETY: the seed defines TB-1...TB-9
-    }
-    let card = board.cards[at]
-    board.cards[at] = CardFacts(
-      number: 4, title: card.title, status: card.status, tags: card.tags.map(\.label),
-      links: [("MCP サーバーの接続手順", previewLinkURL)])
-    board.linkPreviews[previewLinkURL] = previewImage
-    return board
-  }
-
-  /// A 320 x 180 PNG: a blue title block and grey text lines on an off-white page.
-  static let previewImage: Data = {
-    let base64 = """
-      iVBORw0KGgoAAAANSUhEUgAAAUAAAAC0CAIAAABqhmJGAAACLElEQVR42u3csQmFMBSG0WxlL67meIKVjWtYWdlaqQjGm+Qc/gke
-      76tuMPXjZmaFLvkJzARsZgI2MwGbCdjMwge8A8USMAgYEDAgYBAwIGBAwICAQcCAgAEBg4ABAQMCBgQMAgYEDEQO2MdN7DxpCdgE
-      jIBNwAIWsAlYwCZgBGwCRsAmYAEL2AQsYBMwAjYBC1jAJmABm4ARsAkYAZuABSxgE7CATcDEChgQMCBgEDAgYEDAgIBBwICAAQGD
-      gAEBAwIGBAwCBgQMCBgQMAgYEDDwd8DTvJjZ7QRsJmABmwlYwGYCNhOwgM0EDLgDAwIGBAwCBgQMCBgQMAjYQw6zb55qCNhMwAI2
-      E7CZgAVsJmABmwkYcAcGBAwCBgQMCBgQMAgYqDFg53uz/I89BGwmYAGbCdhMwAI2E7CAzdoJGHAHBgQMAgYEDAgYEDAIGKgrYKd5
-      89BCwGYCFrCZgAVsAhawmYAFbCZgZyRwRgIEDAgYBAwIGBAwIGAQ8DNO/2b5n4UI2EzAAjYTsJmABWwmYAGbtRMw4A4MCBgEDAgY
-      EDAgYBAwUFfAjvUeGyBgEzACNgELWMACRsAmYARsAsYZCQQMCBgQMAgYEDAgYEDAIGBAwICAAQGDgAEBAwIGAQMtBrwOnV3MXw0B
-      CxgELGAELGABI2ABg4AFjIAFLGAEbAKmtIABAQMCBgEDAgYEDAgYBAwIGBAwCBgQMCBgQMAgYEDAgIABAYOAAQEDLx0Gk+9mw4bO
-      GQAAAABJRU5ErkJggg==
-      """
-    guard let data = Data(base64Encoded: base64.filter { !$0.isNewline && $0 != " " }) else {
-      preconditionFailure("fixture preview image is not base64")  // SAFETY: the literal above
-    }
-    return data
-  }()
 }
 
 // MARK: - The seed with a saved context

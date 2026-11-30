@@ -65,7 +65,7 @@ struct SnapshotOrderingTests {
     #expect(card?.due == DueValue(year: 2026, month: 12, day: 3, hour: 14, minute: 30))
     #expect(card?.tags == [TagChip(label: "Bug", paletteIndex: tagPaletteIndex("Bug"))])
     #expect(card?.links.first?.label == "example.com/a/b?c=1")
-    #expect(card?.links.first?.host == "example.com")
+    #expect(card?.links.first?.faviconKey == "example.com")
     // a card without checklist items has no progress item
     #expect(gnome.index.card(issue(2))?.checklist == nil)
     #expect(gnome.index.card(issue(2))?.runCount == 0)

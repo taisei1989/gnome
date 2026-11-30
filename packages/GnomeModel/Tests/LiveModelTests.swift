@@ -223,8 +223,8 @@ struct LiveModelTests {
   }
 
   @Test func theGoogleConnectorsSessionKeepsNoCacheAndNoCookies() {
-    // Drive answers and preview images are fetched with a Bearer: none of it may land in a URL cache (the shared session's
-    // is on disk) or a cookie store.
+    // Drive answers are fetched with a Bearer: none of it may land in a URL cache (the shared session's is on disk) or a
+    // cookie store.
     let configuration = AppServices.googleSession().configuration
     #expect(configuration.urlCache == nil)
     #expect(configuration.httpCookieStorage == nil)

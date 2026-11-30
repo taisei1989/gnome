@@ -3,7 +3,7 @@
 // MARK: Usage
 //
 //   let title = try await WebTitles.title(href: link.url.href, client: client)       // throws LinkResolveError
-//   let png = await WebTitles.favicon(host: "github.com", client: client)           // nil unless a PNG came back
+//   let png = await WebTitles.favicon(key: FaviconKey.of(url), client: client)      // nil unless a PNG came back
 
 internal import Foundation
 internal import JSCompat
@@ -94,16 +94,24 @@ enum WebTitles {
     return String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(converted))
   }
 
-  /// `curl -sL --max-time 6 'https://www.google.com/s2/favicons?domain=<service>&sz=64'`: the body when it is a PNG whose
-  /// base64 form fits the persisted pattern (`[A-Za-z0-9+/=]{16,100000}`).
-  static func favicon(host: JSString, client: PreviewClient) async -> Data? {
-    // Use a fixed service name. Workspace subdomains and arbitrary board hosts must stay off the icon service.
-    let services: [JSString] = ["github.com", "slack.com", "notion.so", "notion.site", "notion.com"]
-    guard let service = services.first(where: { host == $0 || host.endsWith("." + $0) }),
-      let url = URL(string: "https://www.google.com/s2/favicons?domain=\(service.string)&sz=64")
-    else { return nil }
+  /// `curl -sL --max-time 6 'https://www.google.com/s2/favicons?...&sz=64'`: the body when it is a PNG whose base64 form
+  /// fits the persisted pattern (`[A-Za-z0-9+/=]{16,100000}`).
+  static func favicon(key: JSString, client: PreviewClient) async -> Data? {
+    guard let url = faviconURL(key: key) else { return nil }
     let fetched = await client.get(url, maxBytes: 75_001, within: .seconds(6))
     return validPNG(fetched.data) ? fetched.data : nil
+  }
+
+  /// A `FaviconKey` table key asks about its app's own page (`domain_url`): the icon service answers the bare host of a
+  /// shared site such as docs.google.com with one icon for every app. Any other key is a host, asked about by a fixed
+  /// service name (`domain`). Either way the request names a constant of ours: workspace subdomains, arbitrary board
+  /// hosts and document ids stay off the icon service.
+  private static func faviconURL(key: JSString) -> URL? {
+    let base = "https://www.google.com/s2/favicons"
+    if let page = FaviconKey.page(for: key) { return URL(string: "\(base)?domain_url=\(page.string)&sz=64") }
+    let services: [JSString] = ["github.com", "slack.com", "notion.so", "notion.site", "notion.com"]
+    guard let service = services.first(where: { key == $0 || key.endsWith("." + $0) }) else { return nil }
+    return URL(string: "\(base)?domain=\(service.string)&sz=64")
   }
 
   private static let pngSignature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]

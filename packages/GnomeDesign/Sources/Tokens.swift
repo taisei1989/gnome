@@ -215,7 +215,9 @@ nonisolated public enum Metric {
   public static let sectionSpacing: CGFloat = 24
   public static let subRowHeight: CGFloat = 32
   public static let timelineRowHeight: CGFloat = 24
-  public static let linkRowHeight: CGFloat = 36
+  /// Gnome-only (style.css `.link-row` was min 36 = 4 + 28 + 4 inside a bordered box): the native link row has no box,
+  /// so it is as tall as its remove button.
+  public static let linkRowHeight: CGFloat = controlHeight
   public static let tagInputMinWidth: CGFloat = 96
   public static let composerMaxTextHeight: CGFloat = 240
   public static let descriptionEditorMinHeight: CGFloat = 88
@@ -241,8 +243,6 @@ nonisolated public enum Radius {
   public static let column: CGFloat = 8
   public static let timelineCard: CGFloat = 8
   public static let composer: CGFloat = 8
-  /// NEW (Gnome only, no reference rule): the preview image under a link row, a step inside the row's own radius 6.
-  public static let linkPreview: CGFloat = 4
   // No `modal: 10`: sheets use system corners (05 section 4.4).
 }
 

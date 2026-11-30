@@ -221,8 +221,8 @@ nonisolated public struct LinkChip: Hashable, Sendable {
   public let label: String
   /// Tooltip line 2.
   public let url: String
-  /// Favicon key (lowercased hostname).
-  public let host: String
+  /// `FaviconKey.of(url)`: the key of its icon in `Gnome.favicons`.
+  public let faviconKey: String
 }
 
 /// Everything a card draws, precomputed. Equatable so SwiftUI skips unchanged cards on a poll. The due LABEL and the
@@ -329,7 +329,8 @@ nonisolated public struct LinkRow: Identifiable, Hashable, Sendable {
   /// The normalized href (also the key of `removeLink`).
   public let url: String
   public let label: String
-  public let host: String
+  /// `FaviconKey.of(url)`: the key of its icon in `Gnome.favicons`.
+  public let faviconKey: String
   /// Only https links are clickable (reference).
   public let isClickable: Bool
   /// Non-nil when the link is in the error state: the tooltip text for "取得失敗".
@@ -440,7 +441,7 @@ nonisolated extension LinkRow {
     let href = link.url.href
     url = href.string
     label = linkLabel(link).string
-    host = link.url.hostname.toLowerCase().string
+    faviconKey = FaviconKey.of(link.url).string
     isClickable = href.startsWith("https://")
     if case .error(let code) = link.state {
       errorHelp = L10n(language).linkErrorHelp(code?.string ?? LinkErrorCode.failed.rawValue)
@@ -484,7 +485,7 @@ nonisolated extension CardFacts {
       tags: task.tags.map { TagChip(label: $0.string, paletteIndex: tagPaletteIndex($0)) },
       links: task.links.map {
         LinkChip(
-          label: linkLabel($0).string, url: $0.url.href.string, host: $0.url.hostname.toLowerCase().string)
+          label: linkLabel($0).string, url: $0.url.href.string, faviconKey: FaviconKey.of($0.url).string)
       },
       haystack: task.searchHaystack, tagKeys: Set(task.tags.map { TagList.key($0) }),
       completedAt: CardFacts.completionInstant(of: task, in: zone))

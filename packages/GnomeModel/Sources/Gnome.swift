@@ -12,7 +12,6 @@
 //                      window). The folded columns are `preferences.collapsedColumns`, written by collapseColumn /
 //                      expandColumn only.
 //   favicons        <- the enricher's favicon stream only
-//   linkPreviews    <- Gnome+LinkPreviews.swift only (the selected issue's Google links, loaded once each)
 //   mcpEnabled      <- refreshConfig() only (config.json is not on the event stream)
 //   attention / clock / preferences / integrations / context  <- their own objects, owned here for the app's lifetime
 //   update, pendingOffer, checkInFlight  <- the update intents (Update.swift) only
@@ -82,12 +81,8 @@ public final class Gnome {
     case failed(TaskboardError)
   }
   private var storedConnection: StoredConnection = .connecting
-  /// host -> PNG. Written only by the favicon stream.
+  /// favicon key (`FaviconKey.of`) -> PNG. Written only by the favicon stream.
   public private(set) var favicons: [String: Data] = [:]
-  /// `LinkRow.url` -> the encoded preview image of a Google link (Drive's thumbnail), for the links of the issues that were
-  /// open this session while Google was connected, at most `Gnome.maxLinkPreviews` of them. Written only by
-  /// `Gnome+LinkPreviews.swift`; emptied when the Google connection changes and by リンク情報を再取得.
-  public internal(set) var linkPreviews: [String: Data] = [:]
   /// nil = config.json unreadable: the Settings MCP switch is hidden (reference rule).
   public private(set) var mcpEnabled: Bool?
 
@@ -195,12 +190,6 @@ public final class Gnome {
   @ObservationIgnored var pendingOffer: UpdateOffer?
   /// A check is out (so a second one does not start). Written only by Update.swift.
   @ObservationIgnored var checkInFlight = false
-  /// The Google links whose preview was tried (or is being tried) since the last clear, the order `linkPreviews` filled in
-  /// (for eviction) and a counter that makes a load started before a clear drop its result. Written only by
-  /// `Gnome+LinkPreviews.swift`.
-  @ObservationIgnored var previewsAttempted: Set<String> = []
-  @ObservationIgnored var previewOrder: [String] = []
-  @ObservationIgnored var previewEpoch = 0
   /// When the update check first runs after launch, and how often after that (`Attention.Timing`, injectable).
   @ObservationIgnored let updateTiming: (first: Duration, every: Duration)
   /// T3 catalog cache (in memory, refreshed on every run-sheet open). Private: views get display rows. Written only by
@@ -225,8 +214,6 @@ public final class Gnome {
       notifier: notifier ?? services?.notifier ?? UnavailableNotifier(), timing: timing, spawn: { Gnome.spawn($0) })
     integrations = IntegrationsModel(services: services, preferences: preferences, spawn: { Gnome.spawn($0) })
     context = ContextModel(services: services, preferences: preferences, spawn: { Gnome.spawn($0) })
-    integrations.googleChanged = { [weak self] in self?.reloadLinkPreviews() }
-    integrations.googleDisconnecting = { [weak self] in self?.clearLinkPreviews() }
     context.showError = { [weak self] error in self?.showContextError(error) }
   }
 
@@ -247,7 +234,6 @@ public final class Gnome {
     gnome.index = BoardIndex(preview: initial)
     gnome.storedConnection = .ready
     gnome.favicons = initial.favicons
-    gnome.linkPreviews = initial.linkPreviews
     gnome.mcpEnabled = initial.mcpEnabled
     gnome.integrations.applyPreview(boards, notifications: initial.notifications)
     gnome.context.applyPreview(Dictionary(uniqueKeysWithValues: boards.map { ($0.key, $0.value.context) }))
@@ -416,7 +402,6 @@ public final class Gnome {
       // re-read (fixes reference Gotcha 8); the store excludes the task our own command created.
       attention.noteAdded(added.map { IssueID($0.id) })
       if let services { spawn { await services.enricher.consider(board) } }
-      refreshLinkPreviews()
     case .noticesMayHaveChanged:
       if services != nil { spawn { await self.deliverNotices() } }
     }
@@ -427,7 +412,6 @@ public final class Gnome {
   public func open(_ id: IssueID) {
     selection = id
     attention.opened(id)
-    refreshLinkPreviews()
   }
 
   public func closeInspector() { selection = nil }

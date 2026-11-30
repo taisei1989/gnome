@@ -62,11 +62,6 @@ nonisolated extension Metric {
   /// The scrollable release notes (sheet and Settings): about ten lines of body text.
   public static let updateNotesHeight: CGFloat = 180
 
-  // MARK: Link previews (NEW: Gnome only, no reference rule; the Drive thumbnail under a Google link row)
-
-  /// The tallest a link preview draws. The image is fitted inside this and the row's width, never stretched.
-  public static let linkPreviewMaxHeight: CGFloat = 160
-
   // MARK: Settings
 
   /// `.tile` image: 40 x 40 (A.5).

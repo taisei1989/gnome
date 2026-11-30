@@ -1,15 +1,11 @@
-# Connecting Google (link titles and previews for Docs, Sheets, Slides and Drive)
+# Connecting Google (link titles for Docs, Sheets, Slides and Drive)
 
 Once Gnome is connected to your Google account, links to Google Docs, Sheets, Slides, Forms, Drawings and Drive files or
-folders show
-
-- the **file name** as their title, and
-- a **preview image** (the file's thumbnail) under the link row in the inspector, for the issue you have open. Clicking the
-  preview opens the link. A folder, a form or a file Drive has no thumbnail for shows the title only.
+folders show the **file name** as their title.
 
 Without a connection, a private file shows "取得失敗" (`google_not_connected`), because Google answers an unauthenticated
-request with a login error page that has no title, and it has no preview. Files shared with "anyone with the link" still get
-their title without connecting.
+request with a login error page that has no title. Files shared with "anyone with the link" still get their title without
+connecting.
 
 ## Signing in
 
@@ -33,46 +29,27 @@ more: an earlier public-page fallback may have stored a sign-in or error page's 
 The only scope the app requests is `https://www.googleapis.com/auth/drive.readonly`: read-only access to the files and
 metadata of the files you can open. Google classes it as a restricted scope. It does not allow changing or deleting anything.
 
-The app itself makes three kinds of request with it, and no others:
+The app itself makes two kinds of request with it, and no others:
 
 - `files.get?fields=name` for the title (and `supportsAllDrives=true`);
-- `files.get?fields=thumbnailLink`, then a GET of that link for the preview image. The link is short-lived (Google says "on the
-  order of hours"), so it is asked for again each session and never stored;
 - `about?fields=user(emailAddress)` for the email shown in the Settings row.
 
-It never downloads or exports a file's content. Why not the narrower `drive.metadata.readonly`: Drive fills in
-`thumbnailLink` only when the requesting app can access the file's content, so a metadata-only token gets titles but no
-preview.
+It never downloads or exports a file's content.
 
-Where your data goes: the Drive file ids found in your board links go to the Google Drive API with your token. A preview
-image is fetched with your token from Google's image host, and only from an `https` URL on `googleusercontent.com` or one of
-its subdomains (any other host gets no request and no token, and a redirect is not followed). Preview images are kept in
-memory for the session (at most 50), never in `board.json` or on disk.
+Where your data goes: the Drive file ids found in your board links go to the Google Drive API with your token.
 
-**Connected before previews existed?** The earlier token only had `drive.metadata.readonly`, so it gets titles but no
-previews. Gnome records the scopes Google grants (the `scope` of every token answer), and a connection that has not recorded
-`drive.readonly` shows 再接続が必要です, while its titles keep working. Press 接続: the stored client is reused, so there is
-nothing to paste, and Google asks for the new scope once. (A local build's Google でログイン signs in with the build's own
-client instead, which replaces the stored one.) The row also shows 切断,
-in both builds. The same happens when you untick the Drive permission on Google's consent screen.
-
-## Previews
-
-- Only the issue open in the inspector loads previews, and each of its Google links is tried once per session, only while
-  Google is connected with `drive.readonly`. A failed attempt is not retried until the cache is cleared. Closing the issue,
-  or opening another, stops its load before the next link; the links left are tried when that issue is opened again.
-- The cache is cleared when the Google connection changes (so another account never sees the last account's files) and by
-  Settings > 連携 > リンク情報を再取得. 切断 clears it at once, not when Google's revocation answers.
-- The image is fitted inside the row's width and 160 pt, never enlarged beyond its own size, and read as an image of at
-  most 4 MB (`image/*`, not SVG).
-- A preview needs a credential: there is no public fallback, because Drive gives no thumbnail to an anonymous caller.
+**Connected by an older version?** A token from before Gnome recorded the scopes Google grants (the `scope` of every token
+answer) may hold only `drive.metadata.readonly`. A connection that has not recorded `drive.readonly` shows 再接続が必要です,
+while its titles keep working. Press 接続: the stored client is reused, so there is nothing to paste, and Google asks for the
+scope once. (A local build's Google でログイン signs in with the build's own client instead, which replaces the stored one.)
+The row also shows 切断, in both builds. The same happens when you untick the Drive permission on Google's consent screen.
 
 ## Behaviour of titles
 
 - The title is the Drive file name, without the ` - Google ドキュメント` suffix the web page adds (divergence D15).
 - A link to a file you cannot open shows `google_not_found` ("Googleで見つかりません。アクセス権があるか確認してください。").
 - Older link-shared files need a resource key. The `resourcekey` query parameter of the link is sent to Drive as
-  `X-Goog-Drive-Resource-Keys: <id>/<key>`, for the title and for the thumbnail.
+  `X-Goog-Drive-Resource-Keys: <id>/<key>`.
 - Recognised links: `docs.google.com` (document, spreadsheets, presentation, drawings, file, forms), `drive.google.com`
   (`file/d/<id>`, `drive/folders/<id>`, exactly `/open?id=` or `/uc?id=`) and `drive.usercontent.google.com`
   (exactly `/download?id=` or `/uc?id=`).
@@ -84,10 +61,8 @@ in both builds. The same happens when you untick the Drive permission on Google'
 - Once connected, the Drive API is asked first, even for a public file; the public page is only the fallback.
 - A download link (`drive.usercontent.google.com/download|uc`, `drive.google.com/uc|open`) is never fetched as a page by the
   fallback: Gnome fetches the file's view page (`drive.google.com/file/d/<id>/view`, with the resource key when present).
-- A title and a preview's Drive API request share one token refresh: a 401 refreshes once per connection (single flight) and
-  asks again, and an answer obtained with a replaced or disconnected account's token is dropped. The preview image itself is
-  a single request with the current token, and only while the account that answered the Drive API request is still
-  connected: it never refreshes, retries or marks the credential, and any answer but a 2xx image is just no preview.
+- A title's Drive API request refreshes the token once per connection after a 401 (single flight) and asks again, and an
+  answer obtained with a replaced or disconnected account's token is dropped.
 - Nothing Google answers is cached: Gnome's Google session has no URL cache and no cookie store.
 - The sign-in sheet ends when Google redirects back (the loopback `http://127.0.0.1:<port>/` only answers a request with
   `state` and `code` or `error`; anything else gets a 404) or when you close it, which cancels the connect. The flow uses PKCE.
