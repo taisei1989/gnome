@@ -33,22 +33,6 @@ final class FakeGoogle: Sendable {
     var forbidden = false
     /// Holds the answer to a revocation back until opened.
     var revokeGate: Gate?
-    /// Drive file id -> the `thumbnailLink` files.get?fields=thumbnailLink answers with (none: the field is absent).
-    var thumbnailLinks: [String: String] = [:]
-    /// What the image host answers (a redirect when `imageRedirect` is set).
-    var image = Data("fake-png-bytes".utf8)
-    var imageType = "image/png"
-    var imageStatus = 200
-    var imageRedirect: String?
-    /// Extra headers of the image answer (a `content-length` longer than the body: a transfer that ends short), and the
-    /// seconds between the body and the end of the response (a transfer that hangs).
-    var imageHeaders: [String: String] = [:]
-    var imageTrailingDelay = 0.0
-    /// Statuses for the next image requests, consumed in order (401 = the Bearer is refused); then the normal logic.
-    var imageScript: [Int] = []
-    /// Holds the thumbnail metadata answer / the image answer back until opened.
-    var thumbnailGate: Gate?
-    var imageGate: Gate?
     /// The `scope` the token endpoint answers with on an authorization-code exchange and on a refresh (nil: no such field).
     var exchangeScope: String? = GoogleConnector.scope
     var refreshScope: String? = GoogleConnector.scope
@@ -58,21 +42,11 @@ final class FakeGoogle: Sendable {
   static let docURL = HTTPURL(normalizing: JSString("https://docs.google.com/document/d/\(fileID)/edit"))!
 
   let server: FakeServer
-  /// The thumbnail host: `*.googleusercontent.com`, like the real one, so the connector's host rule lets the Bearer through.
-  let images = FakeServer(host: "fake-\(UUID().uuidString.prefix(8).lowercased()).googleusercontent.com")
   let state = Mutex(State())
 
   init() {
     server = FakeServer()
     server.setHandler { [unowned self] request in self.handle(request) }
-    images.setHandler { [unowned self] request in self.serveImage(request) }
-  }
-
-  /// files.get answers `thumbnailLink` = a link on the image host, ending in the size suffix Drive uses.
-  func serveThumbnail(
-    for id: String = FakeGoogle.fileID, path: String = "/drive-storage/thumb-1", suffix: String = "=s220"
-  ) {
-    update { $0.thumbnailLinks[id] = "https://\(images.host)\(path)\(suffix)" }
   }
 
   func update(_ change: (inout State) -> Void) { state.withLock { change(&$0) } }
@@ -117,33 +91,12 @@ final class FakeGoogle: Sendable {
       guard authorized(request) else { return unauthorized }
       let id = String(request.path.dropFirst("/drive/v3/files/".count))
       guard !snapshot.missing.contains(id) else { return .json(["error": ["code": 404]], status: 404) }
-      if request.query["fields"] == "thumbnailLink" {
-        var reply = FakeResponse.json(snapshot.thumbnailLinks[id].map { ["thumbnailLink": $0] } ?? [:])
-        reply.gate = snapshot.thumbnailGate
-        return reply
-      }
       return .json(["name": snapshot.names[id] ?? "Untitled"])
     default: return .notFound
     }
   }
 
   private var unauthorized: FakeResponse { .json(["error": ["code": 401]], status: 401) }
-
-  /// The image host: the same Bearer rule as the Drive API, then the configured image (or redirect).
-  private func serveImage(_ request: FakeRequest) -> FakeResponse {
-    if let scripted = state.withLock({ $0.imageScript.isEmpty ? nil : $0.imageScript.removeFirst() }), scripted == 401 {
-      return unauthorized
-    }
-    guard authorized(request) else { return unauthorized }
-    let current = snapshot
-    if let location = current.imageRedirect { return FakeResponse(status: 302, headers: ["Location": location]) }
-    var reply = FakeResponse(
-      status: current.imageStatus, headers: current.imageHeaders.merging(["content-type": current.imageType]) { $1 },
-      body: current.image)
-    reply.trailingDelay = current.imageTrailingDelay
-    reply.gate = current.imageGate
-    return reply
-  }
 
   private func authorized(_ request: FakeRequest) -> Bool {
     let current = snapshot
@@ -514,12 +467,12 @@ struct GoogleFlowTests {
 
   // MARK: Refresh racing a reconnect
 
-  func waitFor(_ condition: () -> Bool) async throws {
+  private func waitFor(_ condition: () -> Bool) async throws {
     let deadline = ContinuousClock.now + .seconds(60)
     while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
   }
 
-  func reconnectAsAnotherAccount(_ rig: Rig) async throws {
+  private func reconnectAsAnotherAccount(_ rig: Rig) async throws {
     rig.google.update {
       $0.refreshToken = "rt-B"
       $0.email = "b@example.com"
@@ -929,6 +882,98 @@ struct GoogleFlowTests {
     let title = try await WebTitles.googlePublicTitle(
       href: JSString("\(docs.origin)/document/d/\(FakeGoogle.fileID)/edit"), client: .fixture(FakeServer.session()))
     #expect(title == "Shared plan - Google ドキュメント")
+  }
+
+  // MARK: Credentials stored by earlier versions
+
+  @Test func aCredentialStoredByAnEarlierVersionKeepsRefreshingWithItsOwnClient() async throws {
+    let rig = Rig()
+    let snapshot = rig.google.snapshot
+    // The shape every earlier version wrote: the user's own client id and secret next to the tokens, and no record of the
+    // granted scopes. `expiresAt` 0 is 2001-01-01, long gone, so the first request refreshes.
+    let stored = """
+      {"clientID":"\(snapshot.clientID)","clientSecret":"\(snapshot.clientSecret)",\
+      "tokens":{"accessToken":"at-old","refreshToken":"\(snapshot.refreshToken)","expiresAt":0},\
+      "redirectURI":"http://127.0.0.1:1/","account":"me@example.com","needsReauth":false}
+      """
+    try rig.secrets.write(Data(stored.utf8), for: .googleCredential)
+    #expect(await rig.connector.status() == .needsReauth, "no recorded scope: a reconnect is offered")
+    #expect(try await rig.connector.title(for: FakeGoogle.docURL) == "Quarterly plan")
+    let refresh = try #require(rig.google.server.requests(path: "/token").first).form
+    #expect(refresh["grant_type"] == "refresh_token" && refresh["client_id"] == snapshot.clientID)
+    #expect(refresh["client_secret"] == snapshot.clientSecret)
+    #expect(try rig.decodedCredential().clientSecret == snapshot.clientSecret)
+    #expect(
+      await rig.connector.status() == .connected(account: "me@example.com"),
+      "the refresh answer names drive.readonly, so the scope is learned")
+  }
+
+  @Test func aCredentialWithoutRecordedScopesNeedsAReconnectButStillTitlesFiles() async throws {
+    let rig = Rig()
+    let snapshot = rig.google.snapshot
+    // `at-1` is the token the fake Drive API accepts; no `expiresAt`, so it is used as it is.
+    let stored = """
+      {"clientID":"\(snapshot.clientID)","clientSecret":"\(snapshot.clientSecret)",\
+      "tokens":{"accessToken":"at-1","refreshToken":"\(snapshot.refreshToken)"},\
+      "redirectURI":"http://127.0.0.1:1/","account":"me@example.com","needsReauth":false}
+      """
+    try rig.secrets.write(Data(stored.utf8), for: .googleCredential)
+    #expect(await rig.connector.status() == .needsReauth)
+    #expect(try await rig.connector.title(for: FakeGoogle.docURL) == "Quarterly plan", "Drive, with the stored token")
+    #expect(rig.web.calls == 0 && rig.google.server.requests(path: "/token").isEmpty)
+    let drive = try #require(rig.google.server.requests.last { $0.path.hasPrefix("/drive/v3/files/") })
+    #expect(drive.header("authorization") == "Bearer at-1")
+    #expect(try rig.decodedCredential().needsReauth == false, "the flag is the rejected-refresh flag: not set here")
+    // the stored client is reused by the one-click reconnect, and the answer records what was granted
+    #expect(
+      try await rig.connector.connect(clientID: nil, clientSecret: nil, authorize: rig.browser)
+        == .connected(account: "me@example.com"))
+    #expect(try rig.decodedCredential().grantedScopes == [GoogleConnector.scope])
+  }
+
+  @Test func anExchangeThatGrantsDriveReadIsConnectedAndRecordsTheScopes() async throws {
+    let rig = Rig()
+    rig.google.update { $0.exchangeScope = "openid \(GoogleConnector.scope)" }  // space-delimited, in any order
+    #expect(try await rig.connect() == .connected(account: "me@example.com"))
+    #expect(try rig.decodedCredential().grantedScopes == ["openid", GoogleConnector.scope])
+    #expect(await rig.connector.status() == .connected(account: "me@example.com"))
+  }
+
+  @Test func anExchangeThatGrantsOnlyMetadataAccessNeedsAReconnect() async throws {
+    let rig = Rig()
+    rig.google.update { $0.exchangeScope = "https://www.googleapis.com/auth/drive.metadata.readonly" }
+    #expect(try await rig.connect() == .needsReauth)
+    #expect(await rig.connector.status() == .needsReauth)
+    #expect(try rig.decodedCredential().needsReauth == false)
+    #expect(try await rig.connector.title(for: FakeGoogle.docURL) == "Quarterly plan", "titles keep working")
+  }
+
+  @Test func anExchangeWithoutAScopeGrantedWhatWasAsked() async throws {
+    let rig = Rig()
+    rig.google.update { $0.exchangeScope = nil }  // RFC 6749 section 5.1: an omitted scope is the requested one
+    #expect(try await rig.connect() == .connected(account: "me@example.com"))
+    #expect(try rig.decodedCredential().grantedScopes == [GoogleConnector.scope])
+  }
+
+  @Test func aRefreshWithoutAScopeKeepsTheRecordedOneAndAScopedRefreshReplacesIt() async throws {
+    let rig = Rig()
+    _ = try await rig.connect()
+    rig.google.update {
+      $0.expired.insert($0.accessToken)
+      $0.refreshScope = nil
+    }
+    #expect(try await rig.connector.title(for: FakeGoogle.docURL) == "Quarterly plan")
+    #expect(try rig.decodedCredential().tokens.accessToken == "at-3", "it did refresh")
+    #expect(try rig.decodedCredential().grantedScopes == [GoogleConnector.scope])
+    #expect(await rig.connector.status() == .connected(account: "me@example.com"))
+
+    rig.google.update {
+      $0.expired.insert($0.accessToken)
+      $0.refreshScope = "https://www.googleapis.com/auth/drive.metadata.readonly"
+    }
+    #expect(try await rig.connector.title(for: FakeGoogle.docURL) == "Quarterly plan")
+    #expect(try rig.decodedCredential().grantedScopes == ["https://www.googleapis.com/auth/drive.metadata.readonly"])
+    #expect(await rig.connector.status() == .needsReauth)
   }
 }
 

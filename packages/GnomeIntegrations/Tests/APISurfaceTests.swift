@@ -16,7 +16,7 @@ struct APISurfaceTests {
     // processes
     "ProcessRunner", "Outcome",
     // links
-    "LinkErrorCode", "NotionTitleResolver", "SlackTitleResolver", "GoogleTitleResolver", "GoogleThumbnailResolver",
+    "LinkErrorCode", "NotionTitleResolver", "SlackTitleResolver", "GoogleTitleResolver",
     "LinkSource", "LinkEnricher", "FaviconKey",
     "GitHubStatus",
     // connectors

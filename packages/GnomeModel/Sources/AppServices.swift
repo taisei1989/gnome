@@ -23,8 +23,6 @@ struct AppServices: Sendable {
   let notion: NotionConnector
   let slack: SlackConnector
   let google: GoogleConnector
-  /// Where link previews come from: `google` in the app, a fake in tests.
-  let thumbnails: any GoogleThumbnailResolver
   let processes: ProcessRunner
   let notifier: any SystemNotifier
   /// Release builds only: lockstep install of the embedded gnome-mcp (round 1). nil: never touches the install layout.
@@ -45,8 +43,8 @@ struct AppServices: Sendable {
   /// The OAuth client this build signs in to Google with (Info.plist, `GoogleClient`). nil: Settings asks for the user's own.
   var googleClient: GoogleClient?
 
-  /// The session the Google connector talks through (the Drive API, a preview image and the token endpoint all carry a Bearer
-  /// or a secret): ephemeral, with no URL cache and no cookie store, so none of it is cached or kept as a cookie.
+  /// The session the Google connector talks through (the Drive API and the token endpoint both carry a Bearer or
+  /// a secret): ephemeral, with no URL cache and no cookie store, so none of it is cached or kept as a cookie.
   static func googleSession() -> URLSession {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.urlCache = nil
@@ -99,7 +97,7 @@ struct AppServices: Sendable {
     #endif
     return AppServices(
       store: store, bridge: bridge, enricher: enricher, notion: notion, slack: slack, google: google,
-      thumbnails: google, processes: processes, notifier: notifier, installer: installer,
+      processes: processes, notifier: notifier, installer: installer,
       helperPath: installer == nil ? nil : helper,
       home: home,
       zone: SystemTimeZone(), updater: updater,

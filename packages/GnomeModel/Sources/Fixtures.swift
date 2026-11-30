@@ -26,8 +26,6 @@ nonisolated public struct PreviewBoard: Sendable {
   /// The inspector of an issue; an issue without an entry gets `PreviewBoard.basicInspector`.
   public var inspectors: [IssueID: InspectorFacts]
   public var favicons: [String: Data] = [:]
-  /// `LinkRow.url` -> the preview image `Gnome.linkPreviews` holds.
-  public var linkPreviews: [String: Data] = [:]
   public var linkErrorCounts: [LinkErrorCount] = []
   /// The frozen local minute of the preview clock.
   public var now: LocalMinute
@@ -333,47 +331,6 @@ nonisolated extension PreviewBoard {
       google: IntegrationsModel.Row(
         service: .google, name: "Google", status: l10n.notConnected, tone: .neutral, action: .enterClient))
   }
-}
-
-// MARK: - The seed with a link preview
-
-nonisolated extension PreviewBoard {
-  /// The Google Docs link that `withLinkPreview` puts on TB-4.
-  public static let previewLinkURL = "https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUv/edit"
-
-  /// The seed with a Google Docs link on TB-4 and its preview image (a 320 x 180 page): the inspector of a connected
-  /// Google account. A separate board, so the seed's other snapshots keep their layout.
-  public static var withLinkPreview: PreviewBoard {
-    var board = seed
-    guard let at = board.cards.firstIndex(where: { $0.idText == "TB-4" }) else {
-      preconditionFailure("fixture card TB-4 missing")  // SAFETY: the seed defines TB-1...TB-9
-    }
-    let card = board.cards[at]
-    board.cards[at] = CardFacts(
-      number: 4, title: card.title, status: card.status, tags: card.tags.map(\.label),
-      links: [("MCP サーバーの接続手順", previewLinkURL)])
-    board.linkPreviews[previewLinkURL] = previewImage
-    return board
-  }
-
-  /// A 320 x 180 PNG: a blue title block and grey text lines on an off-white page.
-  static let previewImage: Data = {
-    let base64 = """
-      iVBORw0KGgoAAAANSUhEUgAAAUAAAAC0CAIAAABqhmJGAAACLElEQVR42u3csQmFMBSG0WxlL67meIKVjWtYWdlaqQjGm+Qc/gke
-      76tuMPXjZmaFLvkJzARsZgI2MwGbCdjMwge8A8USMAgYEDAgYBAwIGBAwICAQcCAgAEBg4ABAQMCBgQMAgYEDEQO2MdN7DxpCdgE
-      jIBNwAIWsAlYwCZgBGwCRsAmYAEL2AQsYBMwAjYBC1jAJmABm4ARsAkYAZuABSxgE7CATcDEChgQMCBgEDAgYEDAgIBBwICAAQGD
-      gAEBAwIGBAwCBgQMCBgQMAgYEDDwd8DTvJjZ7QRsJmABmwlYwGYCNhOwgM0EDLgDAwIGBAwCBgQMCBgQMAjYQw6zb55qCNhMwAI2
-      E7CZgAVsJmABmwkYcAcGBAwCBgQMCBgQMAgYqDFg53uz/I89BGwmYAGbCdhMwAI2E7CAzdoJGHAHBgQMAgYEDAgYEDAIGKgrYKd5
-      89BCwGYCFrCZgAVsAhawmYAFbCZgZyRwRgIEDAgYBAwIGBAwIGAQ8DNO/2b5n4UI2EzAAjYTsJmABWwmYAGbtRMw4A4MCBgEDAgY
-      EDAgYBAwUFfAjvUeGyBgEzACNgELWMACRsAmYARsAsYZCQQMCBgQMAgYEDAgYEDAIGBAwICAAQGDgAEBAwIGAQMtBrwOnV3MXw0B
-      CxgELGAELGABI2ABg4AFjIAFLGAEbAKmtIABAQMCBgEDAgYEDAgYBAwIGBAwCBgQMCBgQMAgYEDAgIABAYOAAQEDLx0Gk+9mw4bO
-      GQAAAABJRU5ErkJggg==
-      """
-    guard let data = Data(base64Encoded: base64.filter { !$0.isNewline && $0 != " " }) else {
-      preconditionFailure("fixture preview image is not base64")  // SAFETY: the literal above
-    }
-    return data
-  }()
 }
 
 // MARK: - The seed with a saved context

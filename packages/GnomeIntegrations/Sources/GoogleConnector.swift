@@ -1,4 +1,4 @@
-// Native Google Docs / Sheets / Slides / Drive link titles and previews: the user's own Google Cloud "Desktop app" OAuth
+// Native Google Docs / Sheets / Slides / Drive link titles: the user's own Google Cloud "Desktop app" OAuth
 // client (pasted in Settings > 連携, or built into a local build) and the Drive API. Google has no dynamic client
 // registration, and a published release carries no client, so no one signs in through another person's project. The pasted
 // client mirrors the Slack connector's pasted credential, with the OAuth dance Notion's connector uses.
@@ -11,7 +11,6 @@
 //   }                                                        // .connected(account: "me@example.com")
 //   try await google.connect(clientID: nil, clientSecret: nil, authorize: browser)   // 再接続: the stored client is reused
 //   let title = try await google.title(for: link.url)       // the Drive file name; throws LinkResolveError(code:)
-//   let image = await google.thumbnail(for: link.url)       // the file's preview image bytes, nil on any trouble
 //   let status = await google.disconnect()                   // .notConnected, or the unchanged status if the Keychain refused
 
 public import Foundation
@@ -36,8 +35,7 @@ struct GoogleCredential: Codable, Sendable, Equatable {
   /// asks for a reconnect while titles keep working. Optional, so an older item still decodes.
   var grantedScopes: [String]?
 
-  /// Previews need `drive.readonly` (`GoogleConnector.scope`): Drive fills in `thumbnailLink` only for a token that can read
-  /// the file's content.
+  /// Whether the token carries `drive.readonly` (`GoogleConnector.scope`), the scope this app asks for.
   var grantsDriveRead: Bool { grantedScopes?.contains(GoogleConnector.scope) == true }
 }
 
@@ -56,20 +54,11 @@ struct GoogleCredential: Codable, Sendable, Equatable {
 ///     rejected refresh is `needs_reauth`; a refresh or a 401 only touches the credential it started with (a reconnect
 ///     in between wins). A 403 for a rate limit or quota is `fetch_failed` (no fallback); other 403s and 404 and a missing credential fall back to the public web page, which
 ///     still titles files shared with "anyone with the link" (never a sign-in or error page); the codes are `google_not_found` / `google_not_connected`.
-///  5. `thumbnail(for:)`: `files.get?fields=thumbnailLink`, then that link (size suffix `=s640`) with the Bearer, only when it
-///     is an https URL on `googleusercontent.com` and without following a redirect. The metadata request runs through the
-///     same authorized loop as `title(for:)` (one refresh per epoch, a replaced or disconnected account's answer is dropped).
-///     The image request does not: it is made once with the current token, only while the account that answered the
-///     metadata request is still connected, and never refreshes, retries or marks the credential (any non-2xx is nil).
-public actor GoogleConnector: GoogleTitleResolver, GoogleThumbnailResolver {
+public actor GoogleConnector: GoogleTitleResolver {
   public static let callbackScheme = "dev.gnome.app"
   static let callbackPath = "/oauth/google"
-  /// Read-only access to the files the user can open. `drive.metadata.readonly` is not enough: Drive fills `thumbnailLink`
-  /// only for an app that can access the file's content.
+  /// Read-only access to the files the user can open.
   static let scope = "https://www.googleapis.com/auth/drive.readonly"
-  /// The thumbnail's longest side in pixels, and the most bytes of image the connector accepts.
-  static let thumbnailSize = 640
-  static let maxThumbnailBytes = 4_000_000
 
   /// Tests point the connector at a fake server.
   struct Endpoints: Sendable {
@@ -314,7 +303,7 @@ public actor GoogleConnector: GoogleTitleResolver, GoogleThumbnailResolver {
       return try await publicTitle(url, file: file, otherwise: .googleNotConnected)
     }
     guard !current.needsReauth else { return try await publicTitle(url, file: file, otherwise: .needsReauth) }
-    let (reply, _) = try await authorized { [self] token in
+    let reply = try await authorized { [self] token in
       try await driveGET(
         "files/\(OAuthFlow.percentEncode(file.id))", query: [("fields", "name"), ("supportsAllDrives", "true")],
         accessToken: token, headers: Self.resourceKeyHeaders(file))
@@ -334,16 +323,14 @@ public actor GoogleConnector: GoogleTitleResolver, GoogleThumbnailResolver {
     }
   }
 
-  /// The one authorized Drive API request loop (titles and the thumbnail's metadata): runs `send` with the current
-  /// credential's Bearer until a reply counts. A 401 refreshes once per credential epoch (single flight), then asks
-  /// again; a rejected refresh is `needs_reauth`. A 401 or a refresh only touches the credential it started with, and a
-  /// 2xx obtained with a disconnected or replaced account's token is never returned (the epoch it started in is no
-  /// longer the current one): the loop asks again as whoever is connected now. Any other status is the caller's to
-  /// interpret. The epoch comes back so a caller that makes several requests can tell whether the account changed
-  /// between them.
+  /// The one authorized Drive API request loop (titles): runs `send` with the current credential's Bearer until a reply
+  /// counts. A 401 refreshes once per credential epoch (single flight), then asks again; a rejected refresh is
+  /// `needs_reauth`. A 401 or a refresh only touches the credential it started with, and a 2xx obtained with a
+  /// disconnected or replaced account's token is never returned (the epoch it started in is no longer the current one):
+  /// the loop asks again as whoever is connected now. Any other status is the caller's to interpret.
   private func authorized(
     _ send: (_ accessToken: String) async throws -> DriveReply
-  ) async throws(LinkResolveError) -> (reply: DriveReply, epoch: Int) {
+  ) async throws(LinkResolveError) -> DriveReply {
     var retriedInEpoch: Int?
     while true {
       let used: Int
@@ -363,7 +350,7 @@ public actor GoogleConnector: GoogleTitleResolver, GoogleThumbnailResolver {
       switch reply.status {
       case 200...299:
         if epoch != startedEpoch { continue }
-        return (reply, startedEpoch)
+        return reply
       case 401:
         if generation != used { continue }  // the credential changed while the request ran: ask again with the new one
         guard retriedInEpoch != startedEpoch else {
@@ -377,7 +364,7 @@ public actor GoogleConnector: GoogleTitleResolver, GoogleThumbnailResolver {
           throw LinkResolveError(code: (error as? RefreshError) == .unavailable ? .fetchFailed : .needsReauth)
         }
       default:
-        return (reply, startedEpoch)
+        return reply
       }
     }
   }
@@ -410,7 +397,6 @@ public actor GoogleConnector: GoogleTitleResolver, GoogleThumbnailResolver {
   struct DriveReply: Sendable {
     let status: Int
     let data: Data
-    let contentType: String?
   }
 
   private func driveGET(
@@ -426,111 +412,7 @@ public actor GoogleConnector: GoogleTitleResolver, GoogleThumbnailResolver {
     for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
     let (data, response) = try await session.data(for: request, delegate: RefuseHTTPRedirects())
     guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-    return DriveReply(
-      status: http.statusCode, data: data, contentType: http.value(forHTTPHeaderField: "content-type"))
-  }
-
-  // MARK: Thumbnails
-
-  /// The file's preview image, best effort: nil without a usable credential (no public fallback: Drive gives no thumbnail
-  /// to an anonymous caller), for a file without a thumbnail, for a link that is not on `googleusercontent.com`, and for any
-  /// answer that is not a 2xx image of at most `maxThumbnailBytes`. Re-asking the Drive API for the link each time is
-  /// deliberate: `thumbnailLink` is short-lived ("on the order of hours"), so the link is never stored.
-  public func thumbnail(for url: HTTPURL) async -> Data? {
-    guard let file = GoogleDriveURL.file(in: url) else { return nil }
-    loadIfNeeded()
-    guard let current = credential, !current.needsReauth, current.grantsDriveRead else { return nil }
-    guard
-      let metadata = try? await authorized({ [self] token in
-        try await driveGET(
-          "files/\(OAuthFlow.percentEncode(file.id))",
-          query: [("fields", "thumbnailLink"), ("supportsAllDrives", "true")], accessToken: token,
-          headers: Self.resourceKeyHeaders(file))
-      }),
-      (200...299).contains(metadata.reply.status),
-      let body = try? JSON.parse(JSString(utf8Decoding: metadata.reply.data)),
-      let link = body["thumbnailLink"]?.stringValue,
-      let imageURL = Self.thumbnailURL(link.string, size: Self.thumbnailSize)
-    else { return nil }
-    // The image host is not the Drive API, so this request stays out of the `authorized` loop: no refresh, no needs_reauth,
-    // no retry. It is made once, with the current token, and only while the account that answered the metadata request is
-    // still the connected one (before the request and again when its answer arrives); anything but a 2xx image is nil.
-    guard
-      epoch == metadata.epoch, let bearer = credential, !bearer.needsReauth,
-      let image = try? await fetchImage(imageURL, accessToken: bearer.tokens.accessToken),
-      epoch == metadata.epoch,  // the account changed while the image came: not its file's preview
-      (200...299).contains(image.status),
-      Self.isRasterImage(contentType: image.contentType),
-      !image.data.isEmpty, image.data.count <= Self.maxThumbnailBytes
-    else { return nil }
-    return image.data
-  }
-
-  /// The thumbnail link with its size suffix (`=s220`) set to `size`, or nil unless it is an https URL whose host is
-  /// `googleusercontent.com` or one of its subdomains: the Bearer is sent only there, so a link that points anywhere else
-  /// is refused before any request. The URL is parsed once, by `URL`, and that same URL is requested (no second parser
-  /// to disagree about the host); user info, an explicit non-443 port and any host character outside `[a-z0-9.-]` (a `%`
-  /// included) are refused too.
-  static func thumbnailURL(_ link: String, size: Int) -> URL? {
-    guard let url = URL(string: link), url.scheme?.lowercased() == "https", url.user() == nil, url.password() == nil,
-      url.port == nil || url.port == 443, let host = url.host(percentEncoded: true)?.lowercased(),
-      host.utf8.allSatisfy({ ($0 >= 0x61 && $0 <= 0x7A) || ($0 >= 0x30 && $0 <= 0x39) || $0 == 0x2E || $0 == 0x2D }),
-      host == "googleusercontent.com" || host.hasSuffix(".googleusercontent.com")
-    else { return nil }
-    guard let marker = link.range(of: "=s", options: .backwards),
-      case let digits = link[marker.upperBound...], !digits.isEmpty, digits.allSatisfy({ $0 >= "0" && $0 <= "9" })
-    else { return url }
-    return URL(string: String(link[..<marker.lowerBound]) + "=s\(size)")
-  }
-
-  /// `image/*` except SVG (a raster the system decoder takes; no document format).
-  private static func isRasterImage(contentType: String?) -> Bool {
-    guard let type = contentType?.lowercased().split(separator: ";").first?.trimmingCharacters(in: .whitespaces) else {
-      return false
-    }
-    return type.hasPrefix("image/") && !type.hasPrefix("image/svg")
-  }
-
-  /// GET of the thumbnail with the Bearer. It is an authenticated request, so it follows ADR 0004's rule for those (not the
-  /// anonymous `PreviewClient`, which carries no header): the session answers a redirect with the 3xx itself
-  /// (`RefuseHTTPRedirects`), so the Bearer never leaves the host `thumbnailURL` checked; no cookies and no cached answer.
-  /// The whole exchange has `requestTimeout` seconds. A status other than 2xx is the answer, without its body. A 2xx body
-  /// stops at one byte over the cap (so the caller can tell), and one that ends short of its announced length, fails or
-  /// is still coming when the time is up is a failure, not a partial image.
-  private func fetchImage(_ url: URL, accessToken: String) async throws -> DriveReply {
-    var draft = URLRequest(url: url)
-    draft.timeoutInterval = endpoints.requestTimeout
-    draft.setValue("Bearer \(accessToken)", forHTTPHeaderField: "authorization")
-    draft.setValue("image/*", forHTTPHeaderField: "accept")
-    draft.httpShouldHandleCookies = false
-    draft.cachePolicy = .reloadIgnoringLocalCacheData
-    let (session, request, budget) = (session, draft, Duration.seconds(endpoints.requestTimeout))
-    let limit = Self.maxThumbnailBytes + 1
-    return try await withThrowingTaskGroup(of: DriveReply.self) { group in
-      defer { group.cancelAll() }
-      group.addTask {
-        let (bytes, response) = try await session.bytes(for: request, delegate: RefuseHTTPRedirects())
-        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-        let contentType = http.value(forHTTPHeaderField: "content-type")
-        guard (200...299).contains(http.statusCode) else {
-          return DriveReply(status: http.statusCode, data: Data(), contentType: contentType)
-        }
-        var data = Data()
-        for try await byte in bytes {
-          data.append(byte)
-          if data.count >= limit { break }
-        }
-        let announced = http.expectedContentLength
-        if announced > 0, Int64(data.count) < min(announced, Int64(limit)) { throw URLError(.networkConnectionLost) }
-        return DriveReply(status: http.statusCode, data: data, contentType: contentType)
-      }
-      group.addTask {
-        try await Task.sleep(for: budget)
-        throw URLError(.timedOut)
-      }
-      guard let first = try await group.next() else { throw URLError(.timedOut) }
-      return first
-    }
+    return DriveReply(status: http.statusCode, data: data)
   }
 
   // MARK: Tokens

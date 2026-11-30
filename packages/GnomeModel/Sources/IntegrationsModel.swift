@@ -55,7 +55,7 @@ public final class IntegrationsModel {
     public let detail: String?
     /// A connect is in flight (the button shows a ProgressView).
     public let isBusy: Bool
-    /// The connector reports 再接続が必要です (a rejected refresh, or a token without the scope previews need). The action
+    /// The connector reports 再接続が必要です (a rejected refresh, or a token without `drive.readonly`). The action
     /// alone cannot say so: with a built-in Google client it is `.signIn` for 未接続 and 再接続が必要です alike.
     public let needsReconnect: Bool
 
@@ -150,12 +150,6 @@ public final class IntegrationsModel {
   let services: AppServices?
   private let preferences: Preferences
   @ObservationIgnored private let spawn: Spawn
-  /// Told after the Google connection changed (a connect that succeeded, a disconnect): `Gnome` drops its link previews and
-  /// loads the open issue's again.
-  @ObservationIgnored var googleChanged: (@MainActor () -> Void)?
-  /// Told when the user asks to disconnect Google, before the Keychain item and Google's revocation are done: `Gnome` drops
-  /// its link previews at once (without loading any), so none stay visible while the revoke is out.
-  @ObservationIgnored var googleDisconnecting: (@MainActor () -> Void)?
 
   /// `Gnome.spawn`, result ignored: nothing here cancels its work.
   private func later(_ work: @escaping @MainActor () async -> Void) { _ = spawn(work) }
@@ -271,7 +265,6 @@ public final class IntegrationsModel {
         let status = try await services.google.connect(
           clientID: clientID, clientSecret: clientSecret, authorize: authorize)
         self.googleState = StoredRow(state: .connector(status))
-        self.googleChanged?()
         await services.enricher.retry(.google)
         then?(true)
       } catch {
@@ -297,11 +290,9 @@ public final class IntegrationsModel {
         self.slackState = StoredRow(state: .connector(.notConnected))
       }
     case .google:
-      googleDisconnecting?()  // harmless if the Keychain refuses: `googleChanged` below loads them again
       later {
         // The status afterwards: a Keychain that refused the delete leaves the connection (and its row) in place.
         self.googleState = StoredRow(state: .connector(await services.google.disconnect()))
-        self.googleChanged?()
       }
     }
   }
