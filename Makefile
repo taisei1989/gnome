@@ -21,17 +21,19 @@ XCODEBUILD    := xcodebuild -project $(XCODE_PROJECT) -derivedDataPath $(XCODE_D
 APP_RELEASE   := $(XCODE_DERIVED)/Build/Products/Release/Gnome.app
 APP_DEBUG     := $(XCODE_DERIVED)/Build/Products/Debug/Gnome.app
 
-.PHONY: help bootstrap fmt fmt-lint lint build test check conformance mcp-release doctor app app-test run-dev run-fixture seed-dev install migrate release install-app
+.PHONY: help bootstrap install-push-checks fmt fmt-lint lint build test check conformance mcp-release doctor app app-test run-dev run-fixture seed-dev install migrate release install-app
 
 help:                 ## list the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
 
-bootstrap:            ## verify the toolchain, resolve packages, create the dev board dir, install git hooks
+bootstrap: install-push-checks  ## verify the toolchain, resolve packages, create the dev board dir, install git hooks
 	@swift --version 2>&1 | grep -q 'Swift version 6\.[3-9]' || { echo "need Xcode 26.x / Swift 6.3+ (see swift --version)"; exit 1; }
 	swift package resolve
 	@mkdir -p .gnome-dev
-	git config core.hooksPath .githooks
-	@echo "bootstrap ok (hooks: .githooks, dev board dir: .gnome-dev/)"
+	@echo "bootstrap ok (hooks: installed, dev board dir: .gnome-dev/)"
+
+install-push-checks:  ## install shared Git hooks and the verified Gitleaks binary
+	scripts/install-push-checks.sh
 
 fmt:                  ## format in place (toolchain swift-format, .swift-format)
 	swift format --in-place --recursive $(SWIFT_SOURCES)
