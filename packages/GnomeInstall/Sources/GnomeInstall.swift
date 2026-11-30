@@ -61,7 +61,7 @@ public struct InstallLayout: Sendable {
 public struct MCPVersion: Sendable, Comparable, CustomStringConvertible {
   public let semver: (Int, Int, Int)
   /// Bumped per release; repo-checks `version-sync` asserts it equals the app's MARKETING_VERSION once apps/macos exists.
-  public static let current = MCPVersion(semver: (1, 1, 0))
+  public static let current = MCPVersion(semver: (1, 1, 1))
   public static func < (l: Self, r: Self) -> Bool { l.semver < r.semver }
   public static func == (l: Self, r: Self) -> Bool { l.semver == r.semver }
 
