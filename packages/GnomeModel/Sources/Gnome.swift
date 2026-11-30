@@ -156,6 +156,12 @@ public final class Gnome {
   }
   /// The columns folded into a strip (`Preferences.collapsedColumns`, persisted).
   public var collapsedColumns: Set<StatusID> { preferences.collapsedColumns }
+  /// The Done column's footer row: only while something is hidden or everything is shown; no other column has one.
+  public func footer(of column: ColumnFacts) -> ColumnFooter? {
+    guard column.status == .done else { return nil }
+    if showsAllCompleted { return .showingAll }
+    return column.hiddenCount > 0 ? .hidden(count: column.hiddenCount) : nil
+  }
   public var sidebarSelection: SidebarItem { tagFilter.map(SidebarItem.tag) ?? .issues }
 
   // MARK: Owned sub-models (app lifetime)

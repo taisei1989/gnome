@@ -266,6 +266,15 @@ nonisolated public struct ColumnFacts: Hashable, Sendable, Identifiable {
   }
 }
 
+/// The row at the end of the Done column body: what the age window hides, or that it is lifted. Produced by
+/// `Gnome.footer(of:)`; the view draws the text and the command button for the case.
+nonisolated public enum ColumnFooter: Hashable, Sendable {
+  /// `count` completed issues older than the window are not listed (`すべて表示` offered).
+  case hidden(count: Int)
+  /// Every completed issue is listed (`最近7日間のみ表示` offered).
+  case showingAll
+}
+
 nonisolated public enum SidebarItem: Hashable, Sendable {
   case issues
   case tag(TagKey)

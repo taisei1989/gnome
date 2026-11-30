@@ -194,6 +194,29 @@ struct CompletedWindowTests {
     #expect(done(gnome).cards.count == 1 && done(gnome).hiddenCount == 1)
   }
 
+  @Test func theFooterAppearsOnlyInDoneAndOnlyWhileSomethingIsHiddenOrEverythingIsShown() {
+    var builder = TestBoard()
+    completed(&builder, "recent", at: cutoff + day)
+    let old = completed(&builder, "old", at: cutoff - day)
+    builder.add("a todo")
+    let gnome = gnome(builder)
+    func footer(_ status: StatusID) -> ColumnFooter? {
+      gnome.footer(of: gnome.index.column(status, matching: gnome.filter))
+    }
+
+    #expect(footer(.done) == .hidden(count: 1))
+    #expect(footer(.todo) == nil && footer(.backlog) == nil && footer(.inProgress) == nil)
+    gnome.showAllCompleted()
+    #expect(footer(.done) == .showingAll, "the way back stays offered even with nothing hidden")
+    #expect(footer(.todo) == nil)
+    gnome.showRecentCompleted()
+    gnome.query = "old"  // the search lifts the window: nothing is hidden, so no footer
+    #expect(gnome.index.column(.done, matching: gnome.filter).cards.map(\.idText) == [old.raw.string])
+    #expect(footer(.done) == nil)
+    gnome.query = ""
+    #expect(footer(.done) == .hidden(count: 1))
+  }
+
   @Test func aNewModelStartsTidyWhateverTheLastOneShowed() {
     let defaults = freshDefaults()
     let first = makeGnome(defaults: defaults)

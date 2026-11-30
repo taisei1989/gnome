@@ -56,3 +56,11 @@ apply; these add to them.
   cache holds at most `Gnome.maxLinkPreviews` images (`GnomeDesign.LinkPreviewCache` mirrors the cap for decoded images). The
   loads are `Gnome.spawn` tasks (M8) through `AppServices.thumbnails`
   (the connector in the app, a fake in tests). **[test]** (`LinkPreviewTests`)
+- **M14** The Done age window ([UI map](../../docs/adr/0002-ui-map.md) rows 13-14): `Gnome.filter` sets `BoardFilter.completedSince`
+  to `clock.recentCutoff` (the start of the local day six days back, assigned only when it changes, so a minute tick
+  re-evaluates no column) unless `showsAllCompleted` is on or the trimmed query is non-empty; the tag filter never lifts
+  it. `BoardIndex.column` applies it to `.done` only, against `CardFacts.completedAt` (the last `completed` timeline `at`,
+  else `updatedAt`, parsed once per snapshot with the model's zone), and counts the rest in `ColumnFacts.hiddenCount`;
+  `ColumnFacts.count` includes them. `showsAllCompleted` is transient (written only by `showAllCompleted()` /
+  `showRecentCompleted()`); the folded columns persist in `Preferences.collapsedColumns` (written only by
+  `collapseColumn` / `expandColumn`). **[test]** (`CompletedWindowTests`, `CollapsedColumnsTests`)
