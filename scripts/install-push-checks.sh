@@ -26,23 +26,26 @@ if [ ! -x "$tools/gitleaks-$version" ]; then
 fi
 
 case "${1:-}" in --scanner-only) exit 0 ;; '') ;; *) exit 2 ;; esac
-previous=$(git config --get core.hooksPath || true)
-case "$previous" in
-  ''|.githooks|"$hooks") ;;
-  *) echo "Custom core.hooksPath is active. Chain $root/.githooks/pre-push in your existing hook." >&2; exit 1 ;;
-esac
-if [ -z "$previous" ]; then
-  for hook in "$common"/hooks/*; do
-    case "$hook" in *.sample) continue ;; esac
-    if [ -f "$hook" ] && [ -x "$hook" ]; then
-      echo "An existing Git hook is installed. Keep your hooks and chain $root/.githooks/pre-push from your pre-push hook." >&2
-      exit 1
-    fi
-  done
+chained=$(git config --local --bool --get gnome.chainedPushChecks || true)
+if [ "$chained" != true ]; then
+  previous=$(git config --get core.hooksPath || true)
+  case "$previous" in
+    ''|.githooks|"$hooks") ;;
+    *) echo "Custom core.hooksPath is active. See the custom hook setup in README.md." >&2; exit 1 ;;
+  esac
+  if [ -z "$previous" ]; then
+    for hook in "$common"/hooks/*; do
+      case "$hook" in *.sample) continue ;; esac
+      if [ -f "$hook" ] && [ -x "$hook" ]; then
+        echo "An existing Git hook is installed. See the custom hook setup in README.md." >&2
+        exit 1
+      fi
+    done
+  fi
 fi
 for hook in "$root"/.githooks/*; do
   staged=$(mktemp "$hooks/install.XXXXXX")
   install -m 755 "$hook" "$staged"
   mv "$staged" "$hooks/${hook##*/}"
 done
-git config --local core.hooksPath "$hooks"
+if [ "$chained" != true ]; then git config --local core.hooksPath "$hooks"; fi
