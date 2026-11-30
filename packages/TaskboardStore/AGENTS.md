@@ -9,6 +9,12 @@ Root rules ([AGENTS.md](../../AGENTS.md)) apply; these add to them.
   writers (the old Node server, the old artifact app) depend on them. **[tool]** (lock interop in `make conformance`)
 - **S2** Every mutation re-reads the board under the lock. Never apply a command to a cached board. There is
   deliberately no `write(Board)`. **[tool]** (interop test: concurrent Node writers lose nothing)
+  The FILE is always read; only parsing is skipped, and only for bytes identical to what this store wrote last
+  (`lastWritten`, set after a successful write, never from a decode, and only for a board that decodes to itself:
+  `decodesToItself`, because `addTask` can mint an id that decode drops). Such a skip still ticks the injected clock
+  once per task, exactly like the decode it replaces (`tickingLikeADecode`). **[test]** (`WrittenBoardTests`; the
+  golden replay does not catch a wrong tick count, its normalizer renames the clock's instants by first appearance;
+  the seeded differential fuzz of `make conformance` does catch a board that does not decode to itself)
 - **S3** Actor methods are re-entrant across `await`. Anything that holds a lock goes through `SerialGate`. **[prose]**
 - **S4** OS errors surface as Node-formatted text (`EISDIR: illegal operation on a directory, read '<path>'`). Extend
   the errno table, never improvise strings. **[tool]** (goldens 18-10, 23)

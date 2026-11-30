@@ -175,6 +175,18 @@ public actor TaskboardStore {
   /// `deliverPendingNotices` is not re-entered while one is in flight (the app would present a notice twice).
   private var isDelivering = false
 
+  /// What `apply` last put on disk: the exact bytes and the board they decode to. Set only after a successful write,
+  /// never from a decode (a file with invalid dates decodes to a board that depends on the clock at that moment).
+  /// Not a cache of the board: every read still goes to the file, and any other bytes are decoded as before.
+  private struct WrittenBoard {
+    let bytes: [UInt8]
+    let board: Board
+  }
+  private var lastWritten: WrittenBoard?
+  /// Reads of board.json, and how many of them had to parse it (tests assert that our own bytes are not parsed again).
+  private(set) var boardReads = 0
+  private(set) var boardParses = 0
+
   public init(
     location: StoreLocation, clock: any TimestampClock = SystemClock(), zone: any JSTimeZone = SystemTimeZone(),
     random: any RandomSource = SystemRandom(), timing: LockTiming = .reference, timer: any StoreTimer = SystemTimer()
@@ -204,7 +216,9 @@ public actor TaskboardStore {
     defer { lock.release() }
     let board = try loadBoard()  // fresh, under the lock
     let result = try board.applying(command, now: isoNow(), zone: zone)
-    try atomicWrite(location.boardFile, result.board.encodedForDisk(), random: random)
+    let bytes = result.board.encodedForDisk().utf8Bytes
+    try atomicWrite(location.boardFile, bytes, random: random)
+    lastWritten = Self.decodesToItself(result.board) ? WrittenBoard(bytes: bytes, board: result.board) : nil
     publishLocal(command, result)
     return result
   }
@@ -321,11 +335,29 @@ public actor TaskboardStore {
 
   private func isoNow() -> Timestamp { Timestamp(epochMilliseconds: clock.epochMilliseconds()) }
 
-  /// Read + repair, no lock. `now` is only called for a task whose dates are invalid.
+  /// Read + repair, no lock. The file is ALWAYS read; its bytes are only parsed again when they are not the bytes this
+  /// store wrote last (`lastWritten`), because decoding is a pure function of the bytes and we know what they decode to.
   private func loadBoard() throws(TaskboardError) -> Board {
-    guard let text = try readText(location.boardFile) else { return .empty }
+    guard let bytes = try readBytes(location.boardFile) else { return .empty }
+    boardReads += 1
+    if let lastWritten, bytesEqual(lastWritten.bytes, bytes) { return tickingLikeADecode(lastWritten.board) }
+    boardParses += 1
     let clock = clock
-    return Board.decode(text, now: { Timestamp(epochMilliseconds: clock.epochMilliseconds()) }, zone: zone)
+    return Board.decode(
+      JSString(utf8Decoding: bytes), now: { Timestamp(epochMilliseconds: clock.epochMilliseconds()) }, zone: zone)
+  }
+
+  /// Whether `Board.decode` of this board's bytes gives this board back. `addTask` mints `TB-1e+21` once `nextNumber`
+  /// reaches 1e21 and decode then drops that task (`TaskID(minting:)`), so those bytes must be parsed, not remembered.
+  private static func decodesToItself(_ board: Board) -> Bool {
+    board.tasks.allSatisfy { TaskID(validating: $0.id.raw) != nil }
+  }
+
+  /// A decode reads the clock once per task (see `Board.decode`) and the frozen conformance clock advances on every
+  /// read, so a skipped decode must tick it as often or every later persisted timestamp would shift.
+  private func tickingLikeADecode(_ board: Board) -> Board {
+    for _ in board.tasks { _ = clock.epochMilliseconds() }
+    return board
   }
 
   private func readNotices() throws(TaskboardError) -> NoticeList {
