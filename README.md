@@ -34,7 +34,7 @@ Moving your agents (Claude Code ×2 profiles, Codex) from the legacy Node server
 
 ## Link previews and privacy
 
-Board files stay on the local machine. When a link is present, the app can contact the linked site or its GitHub, Notion or Slack API to resolve a title. Connected account credentials are stored in the macOS Keychain. For supported services, icon requests send Google only a fixed service domain. Other hosts use the local fallback icon. Starting an agent run sends the selected task prompt to the configured T3 provider.
+Board files stay on the local machine. When a link is present, the app can contact the linked site or its GitHub, Notion or Slack API to resolve a title. Connected account credentials are stored in the macOS Keychain. When Google is connected, the app sends the Drive file ids found in board links to the Google Drive API, with your token, to read the file names. For supported services, icon requests send Google only a fixed service domain. Other hosts use the local fallback icon. Starting an agent run sends the selected task prompt to the configured T3 provider.
 
 ## Layout
 

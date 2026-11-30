@@ -136,7 +136,7 @@
     {
       "id": "D15",
       "scenario": "",
-      "summary": "App only: Google Docs/Drive link titles resolve through the Drive API when the user connects Google; the title is the file name, without the ' - Google ドキュメント' suffix the web page gives. link kind stays web.",
+      "summary": "App only: Google Docs/Drive link titles resolve through the Drive API when the user connects Google; once connected the Drive API is used first, even for public files, and the title is the Drive file name, without the ' - Google ドキュメント' suffix the web page gives (no connection, or a 403/404, falls back to the public page). link kind stays web.",
       "pinnedBy": "GnomeIntegrationsTests GoogleFlowTests, GoogleDriveURLTests, LinkEnricherTests"
     }
   ]

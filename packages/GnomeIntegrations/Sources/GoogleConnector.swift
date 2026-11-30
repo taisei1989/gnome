@@ -57,6 +57,8 @@ public actor GoogleConnector: GoogleTitleResolver {
     var api = "https://www.googleapis.com/drive/v3"
     /// RFC 9207: the `iss` of an authorization response.
     var issuer = "https://accounts.google.com"
+    /// Seconds a Drive API request may take (tests hold answers back across a reconnect, so they raise it).
+    var requestTimeout: TimeInterval = 15
   }
 
   typealias WebTitle = @Sendable (HTTPURL) async throws(LinkResolveError) -> JSString
@@ -70,9 +72,15 @@ public actor GoogleConnector: GoogleTitleResolver {
   private var credential: GoogleCredential?
   private var loaded = false
   private var connecting = false
-  /// Bumped on every credential change, so a caller that saw a 401 can tell whether someone already refreshed.
+  /// Bumped on every credential change (connect, refresh, disconnect), so a caller that saw a 401 can tell whether
+  /// someone already refreshed.
   private var generation = 0
-  private var refreshTask: Task<Void, any Error>?
+  /// Bumped only when the credential's identity changes (a connect or a disconnect, not a refresh): a result obtained
+  /// under an older epoch belongs to another (possibly disconnected) account, and the one-retry budget is per epoch.
+  private var epoch = 0
+  /// The refresh in flight and the generation it refreshes: only a caller of that same generation joins it.
+  private var refreshTask: (generation: Int, serial: Int, task: Task<Void, any Error>)?
+  private var refreshSerial = 0
 
   public init(secrets: any SecretStore, session: URLSession = .shared) {
     self.init(
@@ -145,7 +153,8 @@ public actor GoogleConnector: GoogleTitleResolver {
     else { throw .discoveryFailed }
     let scheme = Self.callbackScheme
     let served = Task {
-      await listener.serveOnce(timeout: .seconds(600), accepts: Self.isAuthorizationResponse) { query in
+      let accepts: @Sendable (String) -> Bool = { Self.isAuthorizationResponse(query: $0, expectedState: state) }
+      _ = await listener.serveOnce(timeout: .seconds(600), accepts: accepts) { query in
         "\(scheme):\(Self.callbackPath)" + (query.isEmpty ? "" : "?\(query)")
       }
     }
@@ -161,9 +170,9 @@ public actor GoogleConnector: GoogleTitleResolver {
     }
     let items = OAuthFlow.queryItems(of: callback)
     guard items["error"] == nil, items["state"] == state, let code = items["code"], !code.isEmpty else {
-      throw .authorizationDenied
+      throw .googleAuthorizationDenied
     }
-    if let issuer = items["iss"], issuer != endpoints.issuer { throw .authorizationDenied }
+    if let issuer = items["iss"], issuer != endpoints.issuer { throw .googleAuthorizationDenied }
 
     let tokens: TokenSet
     do {
@@ -172,7 +181,7 @@ public actor GoogleConnector: GoogleTitleResolver {
         tokenEndpoint: tokenEndpoint, transport: transport, now: Date(), extra: [("client_secret", secret)])
     } catch {
       if case .rejected(let reason) = error, reason == "invalid_client" { throw .invalidClient }
-      throw .tokenExchangeFailed
+      throw .googleTokenExchangeFailed
     }
     var stored = GoogleCredential(
       clientID: id, clientSecret: secret, tokens: tokens, redirectURI: redirectURI, account: nil, needsReauth: false)
@@ -184,15 +193,40 @@ public actor GoogleConnector: GoogleTitleResolver {
     }
     credential = stored
     generation += 1
+    epoch += 1
     return status()
   }
 
-  /// The loopback serves only the authorization response: `state` together with `code` or `error`.
-  static func isAuthorizationResponse(query: String) -> Bool {
-    var components = URLComponents()
-    components.percentEncodedQuery = query
-    let names = Set((components.queryItems ?? []).map(\.name))
-    return names.contains("state") && (names.contains("code") || names.contains("error"))
+  /// The loopback serves only THIS connect's authorization response: exactly one `state` equal to `expectedState`, with a
+  /// non-empty `code` or an `error`. The query is raw socket input: it is parsed through the failable
+  /// `URLComponents(string:)` (malformed percent-encoding is a refusal, never a trap).
+  static func isAuthorizationResponse(query: String, expectedState: String) -> Bool {
+    guard hasValidPercentEncoding(query), let components = URLComponents(string: "http://x/?" + query) else {
+      return false
+    }
+    let items = components.queryItems ?? []
+    let states = items.filter { $0.name == "state" }
+    guard states.count == 1, states[0].value == expectedState else { return false }
+    let hasCode = items.contains { $0.name == "code" && !($0.value ?? "").isEmpty }
+    return hasCode || items.contains { $0.name == "error" }
+  }
+
+  /// Every `%` is followed by two hex digits (`URLComponents(string:)` alone lets some bad escapes through).
+  private static func hasValidPercentEncoding(_ text: String) -> Bool {
+    let bytes = Array(text.utf8)
+    func isHex(_ byte: UInt8) -> Bool {
+      (byte >= 0x30 && byte <= 0x39) || (byte >= 0x41 && byte <= 0x46) || (byte >= 0x61 && byte <= 0x66)
+    }
+    var index = 0
+    while index < bytes.count {
+      if bytes[index] == 0x25 {
+        guard index + 2 <= bytes.count - 1, isHex(bytes[index + 1]), isHex(bytes[index + 2]) else { return false }
+        index += 3
+      } else {
+        index += 1
+      }
+    }
+    return true
   }
 
   /// `about.get?fields=user(emailAddress)`; best effort, nil on any trouble.
@@ -214,14 +248,16 @@ public actor GoogleConnector: GoogleTitleResolver {
 
   // MARK: Disconnect
 
-  /// Best-effort revoke at Google, then the Keychain item goes. Idempotent. The result is the status afterwards: when the
-  /// Keychain refuses the delete the credential is still there and so is its status, never a false 未接続.
+  /// The Keychain item goes first, then the snapshotted token is revoked at Google, best effort. Idempotent. The result is
+  /// the status afterwards: when the Keychain refuses the delete the credential is still there and so is its status (no
+  /// revoke is sent), never a false 未接続. Deleting first means a failed delete can never leave a revoked token stored, and
+  /// a reconnect completing during the revoke is not deleted (the revoke names the old token, not whatever is stored now).
+  /// While a `connect` is in progress this refuses and returns the current status unchanged: the connect's result must
+  /// not be deleted by a click that raced it, and the user can disconnect once the connect has ended.
   public func disconnect() async -> ConnectorStatus {
     loadIfNeeded()
-    if let stored = credential, let revocation = URL(string: endpoints.revocation) {
-      _ = try? await transport.postForm(
-        revocation, [("token", stored.tokens.refreshToken ?? stored.tokens.accessToken)])
-    }
+    guard !connecting else { return status() }
+    let snapshot = credential
     do {
       try secrets.delete(.googleCredential)
     } catch {
@@ -229,6 +265,11 @@ public actor GoogleConnector: GoogleTitleResolver {
     }
     credential = nil
     generation += 1
+    epoch += 1
+    if let snapshot, let revocation = URL(string: endpoints.revocation) {
+      _ = try? await transport.postForm(
+        revocation, [("token", snapshot.tokens.refreshToken ?? snapshot.tokens.accessToken)])
+    }
     return status()
   }
 
@@ -237,15 +278,19 @@ public actor GoogleConnector: GoogleTitleResolver {
   public func title(for url: HTTPURL) async throws(LinkResolveError) -> JSString {
     guard let file = GoogleDriveURL.file(in: url) else { throw LinkResolveError(code: .unsupported) }
     loadIfNeeded()
-    guard let current = credential else { return try await publicTitle(url, otherwise: .googleNotConnected) }
-    guard !current.needsReauth else { return try await publicTitle(url, otherwise: .needsReauth) }
-    var retried = false
+    guard let current = credential else {
+      return try await publicTitle(url, file: file, otherwise: .googleNotConnected)
+    }
+    guard !current.needsReauth else { return try await publicTitle(url, file: file, otherwise: .needsReauth) }
+    var retriedInEpoch: Int?
     while true {
       let used: Int
+      let startedEpoch: Int
       let reply: (status: Int, data: Data)
       do {
         let bearer = try await accessToken()
         used = bearer.generation
+        startedEpoch = bearer.epoch
         reply = try await driveGET(
           "files/\(OAuthFlow.percentEncode(file.id))", query: [("fields", "name"), ("supportsAllDrives", "true")],
           accessToken: bearer.token,
@@ -258,17 +303,19 @@ public actor GoogleConnector: GoogleTitleResolver {
       }
       switch reply.status {
       case 200...299:
+        // A name fetched with a disconnected or replaced account's token is not stored: ask again as the current one.
+        if epoch != startedEpoch { continue }
         guard let body = try? JSON.parse(JSString(utf8Decoding: reply.data)),
           let name = body["name"]?.stringValue?.trim(), !name.isEmpty
         else { throw LinkResolveError(code: .noTitle) }
         return name
       case 401:
         if generation != used { continue }  // the credential changed while the request ran: ask again with the new one
-        guard !retried else {
+        guard retriedInEpoch != startedEpoch else {
           markNeedsReauth(ifGenerationIs: used)
           throw LinkResolveError(code: .needsReauth)
         }
-        retried = true
+        retriedInEpoch = startedEpoch  // one refresh per credential epoch: a reconnect in between earns a new one
         do {
           try await refresh(ifGenerationIs: used)
         } catch {
@@ -277,7 +324,7 @@ public actor GoogleConnector: GoogleTitleResolver {
       case 403 where Self.isRateLimit(reply.data):
         throw LinkResolveError(code: .fetchFailed)
       case 403, 404:
-        return try await publicTitle(url, otherwise: .googleNotFound)
+        return try await publicTitle(url, file: file, otherwise: .googleNotFound)
       default:
         throw LinkResolveError(code: .fetchFailed)
       }
@@ -295,9 +342,11 @@ public actor GoogleConnector: GoogleTitleResolver {
   }
 
   /// A file shared with "anyone with the link" still has a titled web page; a private one does not.
-  private func publicTitle(_ url: HTTPURL, otherwise code: LinkErrorCode) async throws(LinkResolveError) -> JSString {
+  private func publicTitle(
+    _ url: HTTPURL, file: GoogleDriveURL.File, otherwise code: LinkErrorCode
+  ) async throws(LinkResolveError) -> JSString {
     do {
-      return try await webTitle(url)
+      return try await webTitle(GoogleDriveURL.publicPage(for: url, file: file))
     } catch {
       throw LinkResolveError(code: code)
     }
@@ -310,7 +359,7 @@ public actor GoogleConnector: GoogleTitleResolver {
       throw URLError(.badURL)
     }
     var request = URLRequest(url: url)
-    request.timeoutInterval = 15
+    request.timeoutInterval = endpoints.requestTimeout
     request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "authorization")
     request.setValue("application/json", forHTTPHeaderField: "accept")
     for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
@@ -325,32 +374,35 @@ public actor GoogleConnector: GoogleTitleResolver {
 
   /// The Bearer for the next request: the stored access token, refreshed first when it has expired.
   /// With the generation it belongs to: a 401 for this token may only act on that generation.
-  private func accessToken() async throws -> (token: String, generation: Int) {
+  private func accessToken() async throws -> (token: String, generation: Int, epoch: Int) {
     loadIfNeeded()
     guard let stored = credential, !stored.needsReauth else { throw RefreshError.rejected }
     if let expiry = stored.tokens.expiresAt, expiry <= Date() { try await refresh(ifGenerationIs: generation) }
     guard let fresh = credential, !fresh.needsReauth else { throw RefreshError.rejected }
-    return (fresh.tokens.accessToken, generation)
+    return (fresh.tokens.accessToken, generation, epoch)
   }
 
-  /// Single flight: concurrent callers share one refresh task; a caller whose token is already older than the current
-  /// generation does not refresh again (someone just did).
+  /// Single flight per generation: concurrent callers of the same generation share one refresh task; a caller whose token
+  /// is already older than the current generation does not refresh again (someone just did), and a refresh still running
+  /// for an older generation (another account's) is never joined.
   private func refresh(ifGenerationIs seen: Int) async throws {
     if generation != seen { return }
-    if let running = refreshTask {
-      try await running.value
+    if let running = refreshTask, running.generation == seen {
+      try await running.task.value
       return
     }
-    let task = Task { try await self.performRefresh() }
-    refreshTask = task
-    defer { refreshTask = nil }
+    refreshSerial += 1
+    let serial = refreshSerial
+    let task = Task { try await self.performRefresh(started: seen) }
+    refreshTask = (seen, serial, task)
+    defer { if refreshTask?.serial == serial { refreshTask = nil } }
     try await task.value
   }
 
   /// A refresh answers for the credential it started with: if a connect or disconnect replaced it meanwhile, the
   /// answer (tokens or rejection) is dropped and the caller simply asks again with whatever is stored now.
-  private func performRefresh() async throws {
-    let started = generation
+  private func performRefresh(started: Int) async throws {
+    guard generation == started else { return }
     guard let stored = credential, let refreshToken = stored.tokens.refreshToken,
       let tokenEndpoint = URL(string: endpoints.token)
     else {

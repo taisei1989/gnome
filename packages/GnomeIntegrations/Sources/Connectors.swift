@@ -46,6 +46,8 @@ public enum ConnectError: Error, Sendable, Hashable {
   case invalidToken
   /// Google rejected the pasted client id / secret (or none is stored for a reconnect).
   case invalidClient
+  /// The Google flow's own wording (`authorizationDenied` / `tokenExchangeFailed` name Notion); only `GoogleConnector` throws these.
+  case googleAuthorizationDenied, googleTokenExchangeFailed
   case network(String)
   case keychain(Int32)
 
@@ -54,8 +56,10 @@ public enum ConnectError: Error, Sendable, Hashable {
     case .cancelled: nil
     case .discoveryFailed: "Notion に接続できませんでした。ネットワークを確認してください。"
     case .registrationFailed: "Notion にこのアプリを登録できませんでした。"
-    case .authorizationDenied: "許可が得られませんでした。"
-    case .tokenExchangeFailed: "認証を完了できませんでした。"
+    case .authorizationDenied: "Notion での許可が得られませんでした。"
+    case .tokenExchangeFailed: "Notion の認証を完了できませんでした。"
+    case .googleAuthorizationDenied: "Google での許可が得られませんでした。"
+    case .googleTokenExchangeFailed: "Google の認証を完了できませんでした。"
     case .invalidToken: "トークンが正しくありません。User OAuth Token を確認してください。"
     case .invalidClient: "クライアント ID またはクライアントシークレットが正しくありません。"
     case .network(let detail): "ネットワークエラー: \(detail)"

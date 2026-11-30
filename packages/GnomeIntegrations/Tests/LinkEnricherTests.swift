@@ -246,6 +246,44 @@ struct LinkEnricherTests {
     #expect(rig.google.calls.count == 2 && rig.notion.calls.count == 1)
   }
 
+  @Test func retryGoogleWhileTheLinkIsInFlightRunsItAgainAndDropsTheStaleResult() async throws {
+    let gate = Gate()
+    let rig = try EnricherRig(
+      google: ScriptedResolver { _ in
+        await withCheckedContinuation { continuation in gate.whenOpen { continuation.resume() } }
+        return "Older credential's title"
+      })
+    defer { rig.remove() }
+    let board = try await rig.add(links: [Self.googleDoc])
+    await rig.enricher.consider(board)
+    while rig.google.calls.isEmpty { try await Task.sleep(for: .milliseconds(10)) }  // the job is running, held
+    rig.google.setAnswer { _ in "Newer credential's title" }
+    await rig.enricher.retry(.google)  // the link is in flight right now
+    gate.open()
+    let healed = try await rig.eventually { rig.link($0, Self.googleDoc)?.title == "Newer credential's title" }
+    #expect(rig.link(healed, Self.googleDoc)?.title == "Newer credential's title")
+    try await Task.sleep(for: .milliseconds(100))
+    let final = try await rig.board()
+    #expect(rig.link(final, Self.googleDoc)?.title == "Newer credential's title")
+    #expect(rig.google.calls.count == 2)
+  }
+
+  @Test func retryGoogleNeverReplacesAnOkTitleWithAnError() async throws {
+    let rig = try EnricherRig(google: ScriptedResolver { _ in "Quarterly plan" })
+    defer { rig.remove() }
+    let board = try await rig.add(links: [Self.googleDoc])
+    await rig.enricher.consider(board)
+    let ok = try await rig.eventually(settled)
+    #expect(rig.link(ok, Self.googleDoc)?.title == "Quarterly plan")
+    await rig.enricher.consider(ok)  // the enricher is fed every snapshot, so it knows the link is ok
+    rig.google.setAnswer { _ in throw LinkResolveError(code: .fetchFailed) }
+    await rig.enricher.retry(.google)
+    while rig.google.calls.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+    try await Task.sleep(for: .milliseconds(150))
+    let after = try await rig.board()
+    #expect(rig.link(after, Self.googleDoc)?.title == "Quarterly plan" && rig.link(after, Self.googleDoc)?.state == .ok)
+  }
+
   @Test func retryNotionLeavesOkLinksAlone() async throws {
     let rig = try EnricherRig(notion: ScriptedResolver { _ in "Roadmap" })
     defer { rig.remove() }

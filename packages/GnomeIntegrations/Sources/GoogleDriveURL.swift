@@ -23,6 +23,23 @@ enum GoogleDriveURL {
     return File(id: id, resourceKey: query("resourcekey", in: parsed.search).flatMap(validKey))
   }
 
+  /// The page the public fallback may fetch. A download link (`drive.usercontent.google.com/download|uc`,
+  /// `drive.google.com/uc|open`) would stream the file's body, so it becomes the file's view page
+  /// (`drive.google.com/file/d/<id>/view`, with `?resourcekey=` when the link had one); every other link is its own page.
+  static func publicPage(for url: HTTPURL, file: File) -> HTTPURL {
+    guard let parsed = JSURL(url.href) else { return url }
+    let first = parsed.pathname.split("/").first { !$0.isEmpty }?.string
+    let isDownload =
+      switch parsed.hostname.string {
+      case "drive.usercontent.google.com": true
+      case "drive.google.com": first == "uc" || first == "open"
+      default: false
+      }
+    guard isDownload else { return url }
+    let key = file.resourceKey.map { "?resourcekey=\($0)" } ?? ""
+    return HTTPURL(normalizing: JSString("https://drive.google.com/file/d/\(file.id)/view\(key)")) ?? url
+  }
+
   private static func fileID(_ parsed: JSURL) -> String? {
     let segments = parsed.pathname.split("/").filter { !$0.isEmpty }.map(\.string)
     switch parsed.hostname.string {

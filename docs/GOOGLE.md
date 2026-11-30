@@ -6,19 +6,28 @@ Google answers an unauthenticated request with a login error page that has no ti
 link" still work without connecting.
 
 Google has no dynamic client registration, so Gnome cannot ship a client ID. You create your own OAuth client once (about
-five minutes) and paste its ID and secret into Gnome. The only scope requested is `drive.metadata.readonly`: Gnome reads
-file names and nothing else, and cannot read file contents or change anything. The client ID, secret and tokens are stored
-in the macOS Keychain only.
+five minutes) and paste its ID and secret into Gnome. The client ID, secret and tokens are stored in the macOS Keychain only.
+
+The only scope the app requests is `drive.metadata.readonly`. Google grants it as read access to file metadata (names,
+owners and so on; Google classes it as a restricted scope), and it does not allow reading file contents or changing
+anything. Gnome itself makes only two calls with it: `files.get?fields=name` (the title) and
+`about?fields=user(emailAddress)` (the email shown in Settings > 連携 > Google). Once connected, the Drive file ids found in
+your board links are sent to the Google Drive API with your token.
 
 ## Setup
 
-1. Open the [Google Cloud console](https://console.cloud.google.com/) and create a project (or pick one).
+1. Open the [Google Cloud console](https://console.cloud.google.com/) and create a **dedicated project for Gnome**. Do
+   not reuse a project that holds other OAuth clients: 切断 revokes the token at Google, and Google's revocation can
+   revoke the grants you gave to that project, including those of other OAuth clients in it
+   ([Google's revocation docs](https://developers.google.com/identity/protocols/oauth2/native-app#tokenrevoke)).
 2. **APIs & Services > Library**: enable the **Google Drive API**.
 3. **Google Auth Platform** (OAuth consent screen):
    - Workspace account: choose **Internal**.
    - Otherwise choose **External**, then under **Audience** add your own Google account as a **test user**. In Testing
      mode, refresh tokens expire after 7 days, so Gnome will show 再接続が必要です weekly. Press 再接続 (the stored client
-     is reused). Publishing the app to Production removes the limit but shows an "unverified app" warning on consent.
+     is reused). For personal use, keep the app in Testing (or Internal). Publishing an app that uses a restricted scope
+     to other users requires Google's verification; switching to Production without it shows an "unverified app" warning
+     and is not meant for sharing.
 4. **Clients > Create client**, application type **Desktop app**. Copy the **Client ID** and **Client secret**
    (Settings > 連携 > Google has a button that opens the page).
 5. In Gnome, **Settings > 連携 > Google**: paste the client ID and secret, then click **接続**. Approve the consent screen in
@@ -46,5 +55,9 @@ stored as titled are looked up once more: an earlier public-page fallback may ha
   was instead of showing 未接続.
 - The sign-in sheet ends when Google redirects back (the loopback only answers a request with `state` and `code` or
   `error`; anything else gets a 404) or when you close it, which cancels the connect.
-- 切断 revokes the token at Google (best effort) and deletes the Keychain item, including the client ID and secret.
+- 切断 first deletes the Keychain item (including the client ID and secret), then revokes that token at Google (best
+  effort). If the Keychain refuses the delete nothing is revoked. 切断 does nothing while a 接続 is still in progress.
+- Once connected, the Drive API is asked first, even for a public file; the public page is only the fallback.
+- A download link (`drive.usercontent.google.com/download|uc`, `drive.google.com/uc|open`) is never fetched as a page by the
+  fallback: Gnome fetches the file's view page (`drive.google.com/file/d/<id>/view`, with the resource key when present).
 - The sign-in uses a loopback redirect (`http://127.0.0.1:<port>/`), which Google allows for Desktop clients, and PKCE.

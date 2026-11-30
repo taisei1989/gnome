@@ -61,8 +61,12 @@ public actor LinkEnricher {
   /// Links tried this session, by resolver (`retry(_:)` forgets one resolver's links).
   private var attempted: [LinkKey: LinkSource] = [:]
   private var inFlight: Set<LinkKey> = []
-  /// Set by `retry(.google)`, spent by the next `consider`: Google links already `ok` resolve once more.
-  private var reresolveGoogle = false
+  /// Set by `retry(.google)`: the live Google links to resolve once more even when `ok` (an earlier fallback may have
+  /// stored a junk title). A link leaves the set when a job for it is enqueued.
+  private var healing: Set<LinkKey> = []
+  /// Marked links whose job was already running when `retry(.google)` came: that job used the older credential, so its
+  /// result is not written (or is followed by) a fresh job when it finishes.
+  private var rerun: Set<LinkKey> = []
   private var pools: [PoolKind: Pool] = [.links: Pool(), .favicons: Pool()]
 
   private var faviconData: [JSString: JSString] = [:]
@@ -102,15 +106,15 @@ public actor LinkEnricher {
       for link in task.links {
         let key = LinkKey(task: task.id, url: link.url)
         live.insert(key)
-        let source = LinkSource(link)
-        let healing = reresolveGoogle && source == .google
-        if (link.state == .ok && !healing) || attempted[key] != nil || inFlight.contains(key) { continue }
-        attempted[key] = source
+        if (link.state == .ok && !healing.contains(key)) || attempted[key] != nil || inFlight.contains(key) { continue }
+        attempted[key] = LinkSource(link)
+        healing.remove(key)
         enqueueLink(key, link)
       }
     }
     attempted = attempted.filter { live.contains($0.key) }
-    reresolveGoogle = false
+    healing.formIntersection(live)
+    rerun.formIntersection(live)
     if faviconsLoaded {
       enqueueFavicons(board)
     } else {
@@ -122,11 +126,21 @@ public actor LinkEnricher {
   public func forgetAttempts() { attempted.removeAll() }
 
   /// After a successful Notion/Slack/Google connect: forgets this session's attempts for links of that source (and only
-  /// those), so pending and error links resolve immediately, without a board write. Google also re-resolves its `ok`
-  /// links once: an earlier fallback may have stored a sign-in or error page's title as if it were the file's name.
+  /// those), so pending and error links resolve immediately, without a board write. Google also re-resolves every live
+  /// link once, `ok` ones included: an earlier fallback may have stored a sign-in or error page's title as if it were the
+  /// file's name. A link whose job is running now is re-run when that job ends, and the job's stale result is not written.
+  /// A re-resolution never turns an `ok` title into an error: only a success is written over it.
   public func retry(_ source: LinkSource) {
     attempted = attempted.filter { $0.value != source }
-    if source == .google { reresolveGoogle = true }
+    if source == .google, let lastBoard {
+      for task in lastBoard.tasks {
+        for link in task.links where LinkSource(link) == .google {
+          let key = LinkKey(task: task.id, url: link.url)
+          healing.insert(key)
+          if inFlight.contains(key) { rerun.insert(key) }
+        }
+      }
+    }
     if let lastBoard { consider(lastBoard) }
   }
 
@@ -156,13 +170,19 @@ public actor LinkEnricher {
 
   // MARK: Titles
 
-  private func enqueueLink(_ key: LinkKey, _ link: Link) {
+  /// `keepsTitle`: the link already shows a good title, which an error result must not replace.
+  private func enqueueLink(_ key: LinkKey, _ link: Link, keepsTitle: Bool? = nil) {
     inFlight.insert(key)
     let id = key.task.raw
+    let keeps = keepsTitle ?? (link.state == .ok)
     enqueue(.links) { [self] in
       let meta = await self.resolve(link)
-      await self.recorded(key, task: id, link: link, meta: meta)
+      await self.recorded(key, task: id, link: link, meta: meta, keepsTitle: keeps)
     }
+  }
+
+  private func currentLink(_ key: LinkKey) -> Link? {
+    lastBoard?.tasks.first { $0.id == key.task }?.links[url: key.url]
   }
 
   /// `resolveLink`: the resolver of the link's source; a failure is `{title: nil, state: error(code)}`.
@@ -188,10 +208,23 @@ public actor LinkEnricher {
     }
   }
 
-  private func recorded(_ key: LinkKey, task: JSString, link: Link, meta: LinkMeta) async {
+  /// Writes the result unless it is stale (a re-run was requested while the job ran) or would replace a good title with an
+  /// error. The key stays in flight until the write is done, so a `retry` arriving meanwhile queues a re-run, which starts
+  /// here, after this job's write: a stale result can never land after a newer one.
+  private func recorded(_ key: LinkKey, task: JSString, link: Link, meta: LinkMeta, keepsTitle: Bool) async {
+    var isError = false
+    if case .error = meta.state { isError = true }
+    var shownOK = keepsTitle
+    if !rerun.contains(key), !(keepsTitle && isError) {
+      // The task or link may have been removed while resolving: the write is then refused, which is fine.
+      try? await store.setLinkMeta(task: task, url: link.url.href, meta: meta)
+      shownOK = !isError
+    }
     inFlight.remove(key)
-    // The task or link may have been removed while resolving: the write is then refused, which is fine.
-    try? await store.setLinkMeta(task: task, url: link.url.href, meta: meta)
+    guard rerun.remove(key) != nil, let current = currentLink(key) else { return }
+    attempted[key] = LinkSource(current)
+    healing.remove(key)
+    enqueueLink(key, current, keepsTitle: shownOK || current.state == .ok)
   }
 
   // MARK: Favicons
