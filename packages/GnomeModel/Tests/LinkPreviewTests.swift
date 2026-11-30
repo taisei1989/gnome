@@ -2,13 +2,13 @@
 // and how it is bounded. The images come from a fake `GoogleThumbnailResolver`; nothing here reaches the network.
 
 import Foundation
-import GnomeIntegrations
 import JSCompat
 import Synchronization
 import TaskboardCore
 import TaskboardStore
 import Testing
 
+@testable import GnomeIntegrations
 @testable import GnomeModel
 
 /// Answers every Google link with its own href as the image bytes, and remembers what it was asked for.
@@ -209,6 +209,78 @@ struct LinkPreviewTests {
     #expect(await eventually { held.waiting == 3 })
     held.answer(2, with: Data("sheet".utf8))
     #expect(await eventually { gnome.linkPreviews[sheet] == Data("sheet".utf8) }, "the new load fetched the sheet")
+  }
+
+  @Test func disconnectingDropsThePreviewsAtOnceNotWhenGooglesRevocationAnswers() async throws {
+    let hold = HeldNetwork.Hold()
+    let secrets = InMemorySecretStore()
+    try secrets.write(Self.credential(), for: .googleCredential)
+    let fake = FakeThumbnails()
+    var endpoints = GoogleConnector.Endpoints()
+    endpoints.revocation = "https://\(hold.host)/revoke"
+    let google = GoogleConnector(
+      secrets: secrets, session: hold.session(), endpoints: endpoints,
+      webTitle: { _ async throws(LinkResolveError) in throw LinkResolveError(code: .noTitle) })
+    let harness = try Harness(secrets: secrets, thumbnails: fake, google: google)
+    defer { harness.finish() }
+    let id = try await harness.seed("A", links: [Self.doc])
+    try await harness.sync()
+    let gnome = harness.gnome
+    gnome.open(IssueID(text: id))
+    #expect(await eventually { !gnome.linkPreviews.isEmpty })
+
+    gnome.integrations.disconnect(.google)
+    #expect(await eventually { hold.arrived == 1 }, "the revocation is on the wire and unanswered")
+    #expect(
+      gnome.linkPreviews.isEmpty && gnome.previewsAttempted.isEmpty, "the previews went when the user disconnected")
+    #expect(await settles { fake.requested.count == 1 }, "and nothing was loaded again meanwhile")
+
+    hold.release()
+    #expect(await eventually { gnome.integrations.google.action == .enterClient })
+    #expect(gnome.linkPreviews.isEmpty)
+    #expect(await settles { fake.requested.count == 1 && gnome.linkPreviews.isEmpty })
+  }
+
+  @Test func closingTheIssueStopsALoadWithoutClaimingTheRemainingLinks() async throws {
+    let held = HeldThumbnails()
+    let secrets = InMemorySecretStore()
+    try secrets.write(Self.credential(), for: .googleCredential)
+    let harness = try Harness(secrets: secrets, thumbnails: held)
+    defer { harness.finish() }
+    let id = try await harness.seed("A", links: [Self.doc, Self.sheet])
+    try await harness.sync()
+    let gnome = harness.gnome
+    gnome.open(IssueID(text: id))
+    #expect(await eventually { held.waiting == 1 })
+    let sheet = try #require(hrefs(gnome).first { $0.contains("spreadsheets") })
+    gnome.closeInspector()
+    held.answer(0, with: Data("doc".utf8))
+    #expect(await settles { held.waiting == 1 }, "the second link is never requested for a closed issue")
+    #expect(!gnome.previewsAttempted.contains(sheet), "and it is not marked as tried")
+
+    gnome.open(IssueID(text: id))  // reopening loads it
+    #expect(await eventually { held.waiting == 2 })
+    held.answer(1, with: Data("sheet".utf8))
+    #expect(await eventually { gnome.linkPreviews[sheet] == Data("sheet".utf8) })
+    #expect(held.waiting == 2, "the first link was not asked for again")
+  }
+
+  @Test func switchingToAnotherIssueStopsTheLoadOfTheFirst() async throws {
+    let held = HeldThumbnails()
+    let secrets = InMemorySecretStore()
+    try secrets.write(Self.credential(), for: .googleCredential)
+    let harness = try Harness(secrets: secrets, thumbnails: held)
+    defer { harness.finish() }
+    let first = try await harness.seed("A", links: [Self.doc, Self.sheet])
+    let second = try await harness.seed("B", links: [Self.page])
+    try await harness.sync()
+    let gnome = harness.gnome
+    gnome.open(IssueID(text: first))
+    #expect(await eventually { held.waiting == 1 })
+    gnome.open(IssueID(text: second))
+    held.answer(0, with: nil)
+    #expect(await settles { held.waiting == 1 }, "B has no Google link, and A's second link is left alone")
+    #expect(gnome.previewsAttempted.count == 1)
   }
 
   @Test func theCacheKeepsTheNewestImagesAndForgetsThatTheOldestWereTried() {

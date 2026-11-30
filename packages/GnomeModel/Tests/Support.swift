@@ -101,17 +101,91 @@ func deadSession() -> URLSession {
   return URLSession(configuration: configuration)
 }
 
+/// A network whose answers (an empty 200) wait until the test calls `release()`: a request that is still out, like a Google
+/// revocation. A `Hold` owns one fake host, so tests running in parallel never share one.
+final class HeldNetwork: URLProtocol {
+  final class Hold: Sendable {
+    private struct State {
+      var arrived = 0
+      var released = false
+      var waiting: [@Sendable () -> Void] = []
+    }
+    private let state = Mutex(State())
+    fileprivate static let registry = Mutex<[String: Hold]>([:])
+    let host = "held-\(UUID().uuidString.prefix(8).lowercased()).test"
+
+    init() { Self.registry.withLock { $0[host] = self } }
+
+    /// The requests that reached the network (answered or not).
+    var arrived: Int { state.withLock { $0.arrived } }
+
+    func release() {
+      let waiting = state.withLock { state -> [@Sendable () -> Void] in
+        state.released = true
+        defer { state.waiting = [] }
+        return state.waiting
+      }
+      for answer in waiting { answer() }
+    }
+
+    fileprivate func arrive(_ answer: @escaping @Sendable () -> Void) {
+      let now = state.withLock { state -> Bool in
+        state.arrived += 1
+        if !state.released { state.waiting.append(answer) }
+        return state.released
+      }
+      if now { answer() }
+    }
+
+    /// A session that reaches only held hosts (this one and the others like it).
+    func session() -> URLSession {
+      let configuration = URLSessionConfiguration.ephemeral
+      configuration.protocolClasses = [HeldNetwork.self]
+      return URLSession(configuration: configuration)
+    }
+  }
+
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+  override func startLoading() {
+    guard let url = request.url, let host = url.host, let hold = Hold.registry.withLock({ $0[host] })
+    else {
+      client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+      return
+    }
+    let me = LoadingBox(self)
+    hold.arrive {
+      let instance = me.value
+      guard
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [:])
+      else { return }
+      instance.client?.urlProtocol(instance, didReceive: response, cacheStoragePolicy: .notAllowed)
+      instance.client?.urlProtocolDidFinishLoading(instance)
+    }
+  }
+
+  override func stopLoading() {}
+
+  /// URLProtocol instances are reference types the loading system hands to one queue; the answer closure only forwards to
+  /// its `client`, which is thread-safe for these calls.
+  private struct LoadingBox: @unchecked Sendable {  // SAFETY: see above; test support only
+    let value: HeldNetwork
+    init(_ value: HeldNetwork) { self.value = value }
+  }
+}
+
 @MainActor
 func makeServices(
   _ box: Sandbox, store: TaskboardStore? = nil, bridge: any T3Bridging = FakeBridge(),
   notifier: any SystemNotifier = FakeNotifier(), secrets: any SecretStore = InMemorySecretStore(),
-  googleClient: GoogleClient? = nil, thumbnails: (any GoogleThumbnailResolver)? = nil
+  googleClient: GoogleClient? = nil, thumbnails: (any GoogleThumbnailResolver)? = nil, google: GoogleConnector? = nil
 ) -> AppServices {
   let store = store ?? box.store()
   let processes = ProcessRunner(environment: ["HOME": box.directory, "PATH": ""], searchPrefix: [])
   let notion = NotionConnector(secrets: secrets, session: deadSession())
   let slack = SlackConnector(secrets: secrets, session: deadSession())
-  let google = GoogleConnector(secrets: secrets, session: deadSession())
+  let google = google ?? GoogleConnector(secrets: secrets, session: deadSession())
   let enricher = LinkEnricher(
     sink: store, processes: processes, notion: notion, slack: slack, google: google,
     preview: PreviewClient(resolve: { _, _ in [] }, hop: { _, _, _, _ in .empty }))
@@ -333,7 +407,8 @@ struct Harness {
   init(
     bridge: FakeBridge = FakeBridge(), notifier: FakeNotifier = FakeNotifier(), timing: Attention.Timing = .reference,
     active: Bool = true, defaults: UserDefaults = freshDefaults(), secrets: any SecretStore = InMemorySecretStore(),
-    googleClient: GoogleClient? = nil, thumbnails: (any GoogleThumbnailResolver)? = nil
+    googleClient: GoogleClient? = nil, thumbnails: (any GoogleThumbnailResolver)? = nil,
+    google: GoogleConnector? = nil
   ) throws {
     box = try Sandbox()
     store = box.store()
@@ -343,7 +418,7 @@ struct Harness {
     gnome = makeGnome(
       makeServices(
         box, store: store, bridge: bridge, notifier: notifier, secrets: secrets, googleClient: googleClient,
-        thumbnails: thumbnails),
+        thumbnails: thumbnails, google: google),
       defaults: defaults,
       timing: timing,
       active: active)

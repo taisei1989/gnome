@@ -2,10 +2,11 @@
 // `linkPreviews[row.url]`.
 //
 // Rules: only the selected issue's Google links (`LinkSource.google`) load, each tried once per session (a failure is not
-// retried until the cache is cleared), and only while Google is connected. The cache is cleared when the Google connection
-// changes (another account must not see the last one's files) and by リンク情報を再取得, and it holds at most
-// `maxLinkPreviews` images: the oldest goes first, and its link may load again when it comes back into view. All async work
-// goes through `Gnome.spawn` (M8).
+// retried until the cache is cleared), and only while Google is connected. A load belongs to the issue that was open when it
+// started: it stops when that issue is closed or another opened. The cache is cleared when the Google connection changes
+// (another account must not see the last one's files), when the user disconnects (at once, not when the revocation answers)
+// and by リンク情報を再取得, and it holds at most `maxLinkPreviews` images: the oldest goes first, and its link may load again
+// when it comes back into view. All async work goes through `Gnome.spawn` (M8).
 //
 // MARK: Usage
 //
@@ -27,14 +28,17 @@ extension Gnome {
     let wanted = task.links.filter { LinkSource($0) == .google && !previewsAttempted.contains($0.url.href.string) }
       .map(\.url)
     guard !wanted.isEmpty else { return }
-    spawn { await self.loadLinkPreviews(wanted, services: services) }
+    spawn { await self.loadLinkPreviews(wanted, for: selection, services: services) }
   }
 
-  /// Not connected (or needing a reconnect) loads nothing and marks nothing as tried, so connecting later loads them.
-  private func loadLinkPreviews(_ urls: [HTTPURL], services: AppServices) async {
+  /// Not connected (or needing a reconnect) loads nothing and marks nothing as tried, so connecting later loads them. The
+  /// load belongs to the issue that was open when it started: once another is open, or none, it stops before claiming the
+  /// next link (the links it left are tried when their issue is opened again).
+  private func loadLinkPreviews(_ urls: [HTTPURL], for opened: IssueID, services: AppServices) async {
     let epoch = previewEpoch
     guard case .connected = await services.google.status(), epoch == previewEpoch else { return }
     for url in urls {
+      guard selection == opened else { return }
       let key = url.href.string
       guard previewsAttempted.insert(key).inserted else { continue }
       let image = await services.thumbnails.thumbnail(for: url)

@@ -45,6 +45,16 @@ struct AppServices: Sendable {
   /// The OAuth client this build signs in to Google with (Info.plist, `GoogleClient`). nil: Settings asks for the user's own.
   var googleClient: GoogleClient?
 
+  /// The session the Google connector talks through (the Drive API, a preview image and the token endpoint all carry a Bearer
+  /// or a secret): ephemeral, with no URL cache and no cookie store, so none of it is cached or kept as a cookie.
+  static func googleSession() -> URLSession {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.urlCache = nil
+    configuration.httpCookieStorage = nil
+    configuration.httpShouldSetCookies = false
+    return URLSession(configuration: configuration)
+  }
+
   /// The store location honours TASKBOARD_FILE, so the Debug scheme points at .gnome-dev/ (rule R6).
   static func live(
     environment: [String: String] = ProcessInfo.processInfo.environment, bundle: Bundle = .main
@@ -56,7 +66,7 @@ struct AppServices: Sendable {
     let secrets = KeychainSecretStore()
     let notion = NotionConnector(secrets: secrets)
     let slack = SlackConnector(secrets: secrets)
-    let google = GoogleConnector(secrets: secrets)
+    let google = GoogleConnector(secrets: secrets, session: googleSession())
     let enricher = LinkEnricher(store: store, processes: processes, notion: notion, slack: slack, google: google)
     let t3Home = environment["T3CODE_HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? "\(home)/.t3"
     let bridge = T3Bridge(t3Home: t3Home, processes: processes, opener: CommandURLOpener(processes: processes))

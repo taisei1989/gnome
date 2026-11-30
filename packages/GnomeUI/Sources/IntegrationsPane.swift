@@ -67,6 +67,8 @@ struct IntegrationsPane: View {
             }
             Button(l10n.createGoogleClient) { openURL(integrations.googleCreateClientURL) }.buttonStyle(.link)
           }
+        } else if integrations.google.offersGoogleDisconnect {  // a built-in client: no fields, but still the way out
+          Button(l10n.disconnect) { integrations.disconnect(.google) }.disabled(integrations.google.isBusy)
         }
       }
       Section {

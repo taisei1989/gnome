@@ -54,8 +54,16 @@ private struct FittedImage: Layout {
 }
 
 /// Decoded previews by byte count and content hash: re-rendering a row never decodes the same bytes twice.
-private enum LinkPreviewCache {
-  static let images = NSCache<NSString, NSImage>()
+enum LinkPreviewCache {
+  /// The most decoded images kept. It mirrors `Gnome.maxLinkPreviews` (the model keeps that many images' bytes; GnomeDesign
+  /// cannot see GnomeModel), so a decoded copy never outlives the bytes it came from by much: the cache is bounded too.
+  static let imageLimit = 50
+
+  static let images: NSCache<NSString, NSImage> = {
+    let cache = NSCache<NSString, NSImage>()
+    cache.countLimit = imageLimit
+    return cache
+  }()
 
   static func image(for data: Data) -> NSImage? {
     guard !data.isEmpty else { return nil }

@@ -204,6 +204,7 @@ public final class Gnome {
       notifier: notifier ?? services?.notifier ?? UnavailableNotifier(), timing: timing, spawn: { Gnome.spawn($0) })
     integrations = IntegrationsModel(services: services, preferences: preferences, spawn: { Gnome.spawn($0) })
     integrations.googleChanged = { [weak self] in self?.reloadLinkPreviews() }
+    integrations.googleDisconnecting = { [weak self] in self?.clearLinkPreviews() }
   }
 
   isolated deinit {

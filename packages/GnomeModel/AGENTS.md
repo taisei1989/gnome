@@ -50,6 +50,9 @@ apply; these add to them.
 - **M13** Link previews: `Gnome.linkPreviews` (`LinkRow.url` -> image bytes) is written only by `Gnome+LinkPreviews.swift`. The
   model, never a view, decides what loads: the selected issue's Google links (`LinkSource.google`), each tried once per
   session and only while Google is connected; the cache and the tried set are cleared when the Google connection changes
-  (`IntegrationsModel.googleChanged`) and by リンク情報を再取得, a load that started before a clear drops its result, and the
-  cache holds at most `Gnome.maxLinkPreviews` images. The loads are `Gnome.spawn` tasks (M8) through `AppServices.thumbnails`
+  (`IntegrationsModel.googleChanged`) and by リンク情報を再取得, and at once when the user disconnects Google, before the
+  revocation answers (`IntegrationsModel.googleDisconnecting`); a load that started before a clear drops its result, a load
+  stops, without marking its remaining links tried, once the issue it started for is no longer the selection, and the
+  cache holds at most `Gnome.maxLinkPreviews` images (`GnomeDesign.LinkPreviewCache` mirrors the cap for decoded images). The
+  loads are `Gnome.spawn` tasks (M8) through `AppServices.thumbnails`
   (the connector in the app, a fake in tests). **[test]** (`LinkPreviewTests`)

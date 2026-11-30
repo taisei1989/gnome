@@ -67,13 +67,37 @@ struct IntegrationsModelTests {
     let fresh = Model.connectorRow(.google, .notConnected, hasBuiltInGoogleClient: true)
     #expect(fresh.action == .signIn && !fresh.offersGoogleClientFields && !fresh.offersGoogleDisconnect)
     #expect(fresh.status == L10n(.ja).notConnected)
-    // 再接続が必要です signs in again with the built-in client: no fields, no separate 切断
+    // 再接続が必要です signs in again with the built-in client: no fields, but 切断 stays the way out
     let dead = Model.connectorRow(.google, .needsReauth, hasBuiltInGoogleClient: true)
     #expect(dead.action == .signIn && dead.status == L10n(.ja).reconnectNeeded && dead.tone == .bad)
-    #expect(!dead.offersGoogleClientFields && !dead.offersGoogleDisconnect)
+    #expect(!dead.offersGoogleClientFields && dead.offersGoogleDisconnect)
     let connected = Model.connectorRow(.google, .connected(account: "me@example.com"), hasBuiltInGoogleClient: true)
     #expect(connected.action == .disconnect && connected.status == "接続済み (me@example.com)")
     #expect(L10n(.ja).googleSignIn == "Google でログイン")
+  }
+
+  @Test(arguments: [false, true])
+  func aGoogleCredentialWithoutARecordedScopeShowsReconnectAndOffersDisconnectInBothBuilds(builtIn: Bool) async throws {
+    // Written by a version that did not record the granted scopes: its token may hold only drive.metadata.readonly.
+    let secrets = InMemorySecretStore()
+    let legacy = """
+      {"clientID":"c","clientSecret":"s","tokens":{"accessToken":"a","refreshToken":"r"},\
+      "redirectURI":"http://127.0.0.1:1/","account":"me@example.com","needsReauth":false}
+      """
+    try secrets.write(Data(legacy.utf8), for: .googleCredential)
+    let client = builtIn ? GoogleClient(id: "built-in.apps.googleusercontent.com", secret: "GOCSPX-b") : nil
+    let harness = try Harness(secrets: secrets, googleClient: client)
+    defer { harness.finish() }
+    let integrations = harness.gnome.integrations
+    integrations.refresh()
+    #expect(await eventually { integrations.google.status == L10n(.ja).reconnectNeeded })
+    #expect(integrations.google.tone == .bad)
+    #expect(
+      integrations.google.action == (builtIn ? .signIn : .reconnect), "one click reuses the client: nothing to paste")
+    #expect(integrations.google.offersGoogleClientFields == !builtIn)
+    #expect(integrations.google.offersGoogleDisconnect, "切断 is offered either way")
+    integrations.disconnect(.google)
+    #expect(await eventually { integrations.google.status == L10n(.ja).notConnected })
   }
 
   @Test func theBuiltInClientIsReadFromTheBundleKeysAndNeedsBothParts() {

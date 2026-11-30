@@ -55,10 +55,13 @@ public final class IntegrationsModel {
     public let detail: String?
     /// A connect is in flight (the button shows a ProgressView).
     public let isBusy: Bool
+    /// The connector reports 再接続が必要です (a rejected refresh, or a token without the scope previews need). The action
+    /// alone cannot say so: with a built-in Google client it is `.signIn` for 未接続 and 再接続が必要です alike.
+    public let needsReconnect: Bool
 
     nonisolated public init(
       service: Service, name: String, status: String, tone: Tone, action: Action, detail: String? = nil,
-      isBusy: Bool = false
+      isBusy: Bool = false, needsReconnect: Bool = false
     ) {
       self.service = service
       self.name = name
@@ -67,19 +70,22 @@ public final class IntegrationsModel {
       self.action = action
       self.detail = detail
       self.isBusy = isBusy
+      self.needsReconnect = needsReconnect
     }
 
     /// Google without a built-in client shows the client ID / secret fields to connect (未接続) and also when the stored
     /// client is dead (再接続が必要): a new client can be pasted there, while the row's own 接続 reuses the stored one.
     public var offersGoogleClientFields: Bool { service == .google && (action == .enterClient || action == .reconnect) }
 
-    /// 切断 is the row's action when connected; a Google row that needs reconnecting offers it too, as the way out of a
-    /// client that no longer works.
-    public var offersGoogleDisconnect: Bool { service == .google && action == .reconnect }
+    /// 切断 is the row's action when connected; a Google row that needs reconnecting offers it too, with or without a
+    /// built-in client, as the way out of a client that no longer works.
+    public var offersGoogleDisconnect: Bool { service == .google && needsReconnect }
 
     /// The same row with a connect in flight (or not) and a detail line (the last failure's message, or none).
     func updating(isBusy: Bool, detail: String?) -> Row {
-      Row(service: service, name: name, status: status, tone: tone, action: action, detail: detail, isBusy: isBusy)
+      Row(
+        service: service, name: name, status: status, tone: tone, action: action, detail: detail, isBusy: isBusy,
+        needsReconnect: needsReconnect)
     }
 
     static func checking(_ service: Service, name: String, language: AppLanguage = .ja) -> Row {
@@ -144,8 +150,12 @@ public final class IntegrationsModel {
   let services: AppServices?
   private let preferences: Preferences
   @ObservationIgnored private let spawn: Spawn
-  /// Told after the Google connection changed (a connect that succeeded, a disconnect): `Gnome` drops its link previews.
+  /// Told after the Google connection changed (a connect that succeeded, a disconnect): `Gnome` drops its link previews and
+  /// loads the open issue's again.
   @ObservationIgnored var googleChanged: (@MainActor () -> Void)?
+  /// Told when the user asks to disconnect Google, before the Keychain item and Google's revocation are done: `Gnome` drops
+  /// its link previews at once (without loading any), so none stay visible while the revoke is out.
+  @ObservationIgnored var googleDisconnecting: (@MainActor () -> Void)?
 
   /// `Gnome.spawn`, result ignored: nothing here cancels its work.
   private func later(_ work: @escaping @MainActor () async -> Void) { _ = spawn(work) }
@@ -287,6 +297,7 @@ public final class IntegrationsModel {
         self.slackState = StoredRow(state: .connector(.notConnected))
       }
     case .google:
+      googleDisconnecting?()  // harmless if the Keychain refuses: `googleChanged` below loads them again
       later {
         // The status afterwards: a Keychain that refused the delete leaves the connection (and its row) in place.
         self.googleState = StoredRow(state: .connector(await services.google.disconnect()))
@@ -379,7 +390,8 @@ public final class IntegrationsModel {
         service: service, name: name, status: account.map(l10n.connectedAs) ?? l10n.connected, tone: .ok,
         action: .disconnect)
     case .needsReauth:
-      return Row(service: service, name: name, status: l10n.reconnectNeeded, tone: .bad, action: reconnect)
+      return Row(
+        service: service, name: name, status: l10n.reconnectNeeded, tone: .bad, action: reconnect, needsReconnect: true)
     }
   }
 }

@@ -66,6 +66,11 @@ struct LinkPreviewTests {
     #expect(fitting(Data()).height == 0)
   }
 
+  @Test func theDecodedImageCacheIsBoundedLikeTheModelsPreviewCache() {
+    #expect(LinkPreviewCache.imageLimit == 50, "mirrors Gnome.maxLinkPreviews, which GnomeDesign cannot see")
+    #expect(LinkPreviewCache.images.countLimit == LinkPreviewCache.imageLimit)
+  }
+
   @Test(arguments: SnapshotLook.allCases)
   func snapshots(look: SnapshotLook) throws {
     let rep = try #require(

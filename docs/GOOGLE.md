@@ -50,14 +50,18 @@ its subdomains (any other host gets no request and no token, and a redirect is n
 memory for the session (at most 50), never in `board.json` or on disk.
 
 **Connected before previews existed?** The earlier token only had `drive.metadata.readonly`, so it gets titles but no
-previews. Press 切断, then sign in again to grant the new scope.
+previews. Gnome records the scopes Google grants (the `scope` of every token answer), and a connection that has not recorded
+`drive.readonly` shows 再接続が必要です, while its titles keep working. Press 接続 (or Google でログイン in a local build):
+the stored client is reused, so there is nothing to paste, and Google asks for the new scope once. The row also shows 切断,
+in both builds. The same happens when you untick the Drive permission on Google's consent screen.
 
 ## Previews
 
 - Only the issue open in the inspector loads previews, and each of its Google links is tried once per session, only while
-  Google is connected. A failed attempt is not retried until the cache is cleared.
+  Google is connected with `drive.readonly`. A failed attempt is not retried until the cache is cleared. Closing the issue,
+  or opening another, stops its load before the next link; the links left are tried when that issue is opened again.
 - The cache is cleared when the Google connection changes (so another account never sees the last account's files) and by
-  Settings > 連携 > リンク情報を再取得.
+  Settings > 連携 > リンク情報を再取得. 切断 clears it at once, not when Google's revocation answers.
 - The image is fitted inside the row's width and 160 pt, never enlarged beyond its own size, and read as an image of at
   most 4 MB (`image/*`, not SVG).
 - A preview needs a credential: there is no public fallback, because Drive gives no thumbnail to an anonymous caller.
@@ -79,8 +83,11 @@ previews. Press 切断, then sign in again to grant the new scope.
 - Once connected, the Drive API is asked first, even for a public file; the public page is only the fallback.
 - A download link (`drive.usercontent.google.com/download|uc`, `drive.google.com/uc|open`) is never fetched as a page by the
   fallback: Gnome fetches the file's view page (`drive.google.com/file/d/<id>/view`, with the resource key when present).
-- A title and a preview share one token refresh: a 401 refreshes once per connection (single flight) and asks again, and an
-  answer obtained with a replaced or disconnected account's token is dropped.
+- A title and a preview's Drive API request share one token refresh: a 401 refreshes once per connection (single flight) and
+  asks again, and an answer obtained with a replaced or disconnected account's token is dropped. The preview image itself is
+  a single request with the current token, and only while the account that answered the Drive API request is still
+  connected: it never refreshes, retries or marks the credential, and any answer but a 2xx image is just no preview.
+- Nothing Google answers is cached: Gnome's Google session has no URL cache and no cookie store.
 - The sign-in sheet ends when Google redirects back (the loopback `http://127.0.0.1:<port>/` only answers a request with
   `state` and `code` or `error`; anything else gets a 404) or when you close it, which cancels the connect. The flow uses PKCE.
 - 切断 first deletes the Keychain item (including the client ID and secret), then revokes that token at Google (best
@@ -119,7 +126,7 @@ expiry. Anyone who is not a test user is refused by Google ("access blocked") ev
 Notes on the stored client:
 
 - 再接続が必要です keeps the row's 接続 (it reuses the stored client) and also shows the client ID and secret fields, so a
-  new client can be pasted there, and 切断.
+  new client can be pasted there, and 切断. With a built-in client the row has no fields, only Google でログイン and 切断.
 - A credential stored by an earlier version keeps refreshing with its own client: the stored client ID and secret are what
   every refresh sends, whichever client the build carries.
 - To switch to another client, press 切断 first (a connected row offers only that), then connect with the new one.
