@@ -111,10 +111,12 @@ func makeServices(
   let secrets = InMemorySecretStore()
   let notion = NotionConnector(secrets: secrets, session: deadSession())
   let slack = SlackConnector(secrets: secrets, session: deadSession())
+  let google = GoogleConnector(secrets: secrets, session: deadSession())
   let enricher = LinkEnricher(
-    store: store, processes: processes, notion: notion, slack: slack, session: deadSession())
+    store: store, processes: processes, notion: notion, slack: slack, google: google, session: deadSession())
   return AppServices(
-    store: store, bridge: bridge, enricher: enricher, notion: notion, slack: slack, processes: processes,
+    store: store, bridge: bridge, enricher: enricher, notion: notion, slack: slack, google: google,
+    processes: processes,
     notifier: notifier, installer: nil, helperPath: nil, home: box.directory,
     zone: SystemTimeZone(identifier: "Asia/Tokyo"))
 }

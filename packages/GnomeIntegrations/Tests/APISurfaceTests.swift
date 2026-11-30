@@ -16,9 +16,11 @@ struct APISurfaceTests {
     // processes
     "ProcessRunner", "Outcome",
     // links
-    "LinkErrorCode", "NotionTitleResolver", "SlackTitleResolver", "LinkEnricher", "GitHubStatus",
+    "LinkErrorCode", "NotionTitleResolver", "SlackTitleResolver", "GoogleTitleResolver", "LinkSource", "LinkEnricher",
+    "GitHubStatus",
     // connectors
     "WebAuthorizer", "ConnectorStatus", "ConnectError", "LinkResolveError", "NotionConnector", "SlackConnector",
+    "GoogleConnector",
     // secrets
     "SecretKey", "SecretStoreError", "SecretStore", "KeychainSecretStore", "InMemorySecretStore",
   ]
@@ -27,7 +29,8 @@ struct APISurfaceTests {
   static let wireTypes: Set<String> = [
     "TokenSet", "TokenResponse", "PKCE", "MCPHTTPSession", "AuthorizationServerMetadata", "ProtectedResourceMetadata",
     "ClientRegistration", "OAuthTransport", "OAuthFlow", "OAuthErrorBody", "LoopbackListener", "NotionCredential",
-    "SlackCredential", "T3Engine", "StartPlan", "HTTPFetch", "LinkTitles", "HTMLTitle", "HTMLEntities", "Deadline",
+    "SlackCredential", "GoogleCredential", "GoogleDriveURL", "T3Engine", "StartPlan", "HTTPFetch", "LinkTitles",
+    "HTMLTitle", "HTMLEntities", "Deadline",
     "Budget",
     "GithubTarget", "SlackTarget", "WebTitles", "GitHubTitles", "ToolResult", "Failure",
   ]

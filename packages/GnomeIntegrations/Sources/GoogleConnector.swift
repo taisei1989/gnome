@@ -1,0 +1,346 @@
+// Native Google Docs / Sheets / Slides / Drive link titles: the user's own OAuth client (a Google Cloud "Desktop app"
+// client, pasted in Settings > 連携) and the Drive API. Google has no dynamic client registration, so there is no client
+// id to ship; this mirrors the Slack connector's pasted credential, with the OAuth dance Notion's connector uses.
+//
+// MARK: Usage
+//
+//   // Settings > 連携 > Google: paste the client id and secret once, then "接続" (the system web-auth sheet)
+//   let status = try await google.connect(clientID: id, clientSecret: secret) { url, scheme in
+//     try await webAuth.authenticate(using: url, callback: .customScheme(scheme), ...)
+//   }                                                        // .connected(account: "me@example.com")
+//   try await google.connect(clientID: nil, clientSecret: nil, authorize: browser)   // 再接続: the stored client is reused
+//   let title = try await google.title(for: link.url)       // the Drive file name; throws LinkResolveError(code:)
+
+public import Foundation
+public import JSCompat
+public import TaskboardCore
+
+/// What the Keychain holds for Google: ONE item, so a half-written credential cannot exist.
+struct GoogleCredential: Codable, Sendable, Equatable {
+  var clientID: String
+  var clientSecret: String
+  var tokens: TokenSet
+  /// The loopback redirect the code was requested with (the token exchange must repeat it).
+  var redirectURI: String
+  /// The account email for the Settings row, when the Drive API told us.
+  var account: String?
+  /// A refresh was rejected: the user must connect again.
+  var needsReauth: Bool
+}
+
+/// Flow:
+///  1. A loopback listener on `127.0.0.1:<port>` (the redirect Google's desktop clients accept) serves `/` and answers the
+///     browser with a 302 to `dev.gnome.app:/oauth/google?<query>`, which the system web-authentication session
+///     intercepts: the `WebAuthorizer` contract is the one Notion uses.
+///  2. Authorization: PKCE S256, `state`, `scope=drive.metadata.readonly`, `access_type=offline`, `prompt=consent` (a
+///     refresh token is only issued on consent). No `resource`: Google does not implement RFC 8707.
+///  3. Token exchange with the client secret (a Desktop client has one, and Google requires it); `invalid_client` is
+///     `ConnectError.invalidClient`. The account email comes from `about.get`, best effort.
+///  4. `title(for:)`: `files.get?fields=name` with the Bearer. A 401 refreshes once (single-flight) and retries; a
+///     rejected refresh is `needs_reauth`. 403/404 and a missing credential fall back to the public web page, which
+///     still titles files shared with "anyone with the link"; the codes are `google_not_found` / `google_not_connected`.
+public actor GoogleConnector: GoogleTitleResolver {
+  public static let callbackScheme = "dev.gnome.app"
+  static let callbackPath = "/oauth/google"
+  static let scope = "https://www.googleapis.com/auth/drive.metadata.readonly"
+
+  /// Tests point the connector at a fake server.
+  struct Endpoints: Sendable {
+    var authorization = "https://accounts.google.com/o/oauth2/v2/auth"
+    var token = "https://oauth2.googleapis.com/token"
+    var revocation = "https://oauth2.googleapis.com/revoke"
+    var api = "https://www.googleapis.com/drive/v3"
+    /// RFC 9207: the `iss` of an authorization response.
+    var issuer = "https://accounts.google.com"
+  }
+
+  typealias WebTitle = @Sendable (HTTPURL) async throws(LinkResolveError) -> JSString
+
+  private let secrets: any SecretStore
+  private let session: URLSession
+  private let endpoints: Endpoints
+  private let transport: OAuthTransport
+  private let webTitle: WebTitle
+
+  private var credential: GoogleCredential?
+  private var loaded = false
+  private var connecting = false
+  /// Bumped on every credential change, so a caller that saw a 401 can tell whether someone already refreshed.
+  private var generation = 0
+  private var refreshTask: Task<Void, any Error>?
+
+  public init(secrets: any SecretStore, session: URLSession = .shared) {
+    self.init(
+      secrets: secrets, session: session, endpoints: Endpoints(),
+      webTitle: { (url) async throws(LinkResolveError) in
+        try await WebTitles.title(href: url.href, session: session)
+      })
+  }
+
+  init(secrets: any SecretStore, session: URLSession, endpoints: Endpoints, webTitle: @escaping WebTitle) {
+    self.secrets = secrets
+    self.session = session
+    self.endpoints = endpoints
+    self.webTitle = webTitle
+    transport = OAuthTransport(session: session)
+  }
+
+  // MARK: Status
+
+  private func loadIfNeeded() {
+    guard !loaded else { return }
+    loaded = true
+    if let data = try? secrets.read(.googleCredential),
+      let stored = try? JSONDecoder().decode(GoogleCredential.self, from: data)
+    {
+      credential = stored
+    }
+  }
+
+  public func status() -> ConnectorStatus {
+    loadIfNeeded()
+    guard let credential else { return .notConnected }
+    return credential.needsReauth ? .needsReauth : .connected(account: credential.account)
+  }
+
+  // MARK: Connect
+
+  /// Pasted client fields are trimmed; both nil or empty reuses the stored client (a reconnect), and none stored is
+  /// `.invalidClient`. Idempotent: connecting while connected re-authorizes and replaces the stored credential.
+  public func connect(
+    clientID: String?, clientSecret: String?, authorize: WebAuthorizer
+  ) async throws(ConnectError) -> ConnectorStatus {
+    loadIfNeeded()
+    guard !connecting else { throw .cancelled }
+    connecting = true
+    defer { connecting = false }
+
+    let typedID = clientID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let typedSecret = clientSecret?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let id: String
+    let secret: String
+    if !typedID.isEmpty && !typedSecret.isEmpty {
+      (id, secret) = (typedID, typedSecret)
+    } else if typedID.isEmpty, typedSecret.isEmpty, let stored = credential {
+      (id, secret) = (stored.clientID, stored.clientSecret)
+    } else {
+      throw .invalidClient
+    }
+    guard let tokenEndpoint = URL(string: endpoints.token) else { throw .discoveryFailed }
+    guard let listener = LoopbackListener(path: "/") else { throw .network("127.0.0.1") }
+    defer { listener.shutdown() }
+    let redirectURI = listener.redirectURI
+
+    let pkce = PKCE.make()
+    let state = OAuthFlow.randomToken(byteCount: 16)
+    guard
+      let url = OAuthFlow.authorizationURL(
+        endpoint: endpoints.authorization, clientID: id, redirectURI: redirectURI, state: state, pkce: pkce,
+        resource: nil,
+        extra: [("scope", Self.scope), ("access_type", "offline"), ("prompt", "consent")])
+    else { throw .discoveryFailed }
+    let scheme = Self.callbackScheme
+    let served = Task {
+      await listener.serveOnce(timeout: .seconds(600)) { query in
+        "\(scheme):\(Self.callbackPath)" + (query.isEmpty ? "" : "?\(query)")
+      }
+    }
+    let callback: URL
+    do {
+      callback = try await authorize(url, scheme)
+    } catch {
+      listener.shutdown()
+      served.cancel()
+      throw ConnectError.fromAuthorizer(error)
+    }
+    let items = OAuthFlow.queryItems(of: callback)
+    guard items["error"] == nil, items["state"] == state, let code = items["code"], !code.isEmpty else {
+      throw .authorizationDenied
+    }
+    if let issuer = items["iss"], issuer != endpoints.issuer { throw .authorizationDenied }
+
+    let tokens: TokenSet
+    do {
+      tokens = try await OAuthFlow.exchange(
+        code: code, redirectURI: redirectURI, clientID: id, verifier: pkce.verifier, resource: nil,
+        tokenEndpoint: tokenEndpoint, transport: transport, now: Date(), extra: [("client_secret", secret)])
+    } catch {
+      if case .rejected(let reason) = error, reason == "invalid_client" { throw .invalidClient }
+      throw .tokenExchangeFailed
+    }
+    var stored = GoogleCredential(
+      clientID: id, clientSecret: secret, tokens: tokens, redirectURI: redirectURI, account: nil, needsReauth: false)
+    stored.account = await accountEmail(accessToken: tokens.accessToken)
+    do {
+      try persist(stored)
+    } catch {
+      throw .keychain(error.status)
+    }
+    credential = stored
+    generation += 1
+    return status()
+  }
+
+  /// `about.get?fields=user(emailAddress)`; best effort, nil on any trouble.
+  private func accountEmail(accessToken: String) async -> String? {
+    guard
+      let reply = try? await driveGET(
+        "about", query: [("fields", "user(emailAddress)")], accessToken: accessToken),
+      (200...299).contains(reply.status),
+      let body = try? JSON.parse(JSString(utf8Decoding: reply.data)),
+      let email = body["user"]?["emailAddress"]?.stringValue?.trim(), !email.isEmpty
+    else { return nil }
+    return email.string
+  }
+
+  private func persist(_ stored: GoogleCredential) throws(SecretStoreError) {
+    guard let data = try? JSONEncoder().encode(stored) else { throw SecretStoreError(status: -50) }
+    try secrets.write(data, for: .googleCredential)
+  }
+
+  private func forgetCredential() {
+    try? secrets.delete(.googleCredential)
+    credential = nil
+    generation += 1
+  }
+
+  // MARK: Disconnect
+
+  /// Best-effort revoke at Google, then the Keychain item goes. Idempotent.
+  public func disconnect() async {
+    loadIfNeeded()
+    if let stored = credential, let revocation = URL(string: endpoints.revocation) {
+      _ = try? await transport.postForm(
+        revocation, [("token", stored.tokens.refreshToken ?? stored.tokens.accessToken)])
+    }
+    forgetCredential()
+  }
+
+  // MARK: Titles
+
+  public func title(for url: HTTPURL) async throws(LinkResolveError) -> JSString {
+    guard let id = GoogleDriveURL.fileID(in: url) else { throw LinkResolveError(code: .unsupported) }
+    loadIfNeeded()
+    guard let current = credential else { return try await publicTitle(url, otherwise: .googleNotConnected) }
+    guard !current.needsReauth else { return try await publicTitle(url, otherwise: .needsReauth) }
+    var retried = false
+    while true {
+      let used = generation
+      let reply: (status: Int, data: Data)
+      do {
+        reply = try await driveGET(
+          "files/\(OAuthFlow.percentEncode(id))", query: [("fields", "name"), ("supportsAllDrives", "true")],
+          accessToken: try await accessToken())
+      } catch let error as RefreshError {
+        throw LinkResolveError(code: error == .unavailable ? .fetchFailed : .needsReauth)
+      } catch {
+        throw LinkResolveError(code: .fetchFailed)
+      }
+      switch reply.status {
+      case 200...299:
+        guard let body = try? JSON.parse(JSString(utf8Decoding: reply.data)),
+          let name = body["name"]?.stringValue?.trim(), !name.isEmpty
+        else { throw LinkResolveError(code: .noTitle) }
+        return name
+      case 401:
+        guard !retried else {
+          markNeedsReauth()
+          throw LinkResolveError(code: .needsReauth)
+        }
+        retried = true
+        do {
+          try await refresh(ifGenerationIs: used)
+        } catch {
+          throw LinkResolveError(code: (error as? RefreshError) == .unavailable ? .fetchFailed : .needsReauth)
+        }
+      case 403, 404:
+        return try await publicTitle(url, otherwise: .googleNotFound)
+      default:
+        throw LinkResolveError(code: .fetchFailed)
+      }
+    }
+  }
+
+  /// A file shared with "anyone with the link" still has a titled web page; a private one does not.
+  private func publicTitle(_ url: HTTPURL, otherwise code: LinkErrorCode) async throws(LinkResolveError) -> JSString {
+    do {
+      return try await webTitle(url)
+    } catch {
+      throw LinkResolveError(code: code)
+    }
+  }
+
+  private func driveGET(
+    _ path: String, query: [(String, String)], accessToken: String
+  ) async throws -> (status: Int, data: Data) {
+    guard let url = URL(string: "\(endpoints.api)/\(path)?\(OAuthFlow.formEncoded(query))") else {
+      throw URLError(.badURL)
+    }
+    var request = URLRequest(url: url)
+    request.timeoutInterval = 15
+    request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "authorization")
+    request.setValue("application/json", forHTTPHeaderField: "accept")
+    let (data, response) = try await session.data(for: request)
+    guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+    return (http.statusCode, data)
+  }
+
+  // MARK: Tokens
+
+  enum RefreshError: Error, Sendable, Equatable { case rejected, unavailable }
+
+  /// The Bearer for the next request: the stored access token, refreshed first when it has expired.
+  private func accessToken() async throws -> String {
+    loadIfNeeded()
+    guard let stored = credential, !stored.needsReauth else { throw RefreshError.rejected }
+    if let expiry = stored.tokens.expiresAt, expiry <= Date() { try await refresh(ifGenerationIs: generation) }
+    guard let fresh = credential, !fresh.needsReauth else { throw RefreshError.rejected }
+    return fresh.tokens.accessToken
+  }
+
+  /// Single flight: concurrent callers share one refresh task; a caller whose token is already older than the current
+  /// generation does not refresh again (someone just did).
+  private func refresh(ifGenerationIs seen: Int) async throws {
+    if generation != seen { return }
+    if let running = refreshTask {
+      try await running.value
+      return
+    }
+    let task = Task { try await self.performRefresh() }
+    refreshTask = task
+    defer { refreshTask = nil }
+    try await task.value
+  }
+
+  private func performRefresh() async throws {
+    guard let stored = credential, let refreshToken = stored.tokens.refreshToken,
+      let tokenEndpoint = URL(string: endpoints.token)
+    else {
+      markNeedsReauth()
+      throw RefreshError.rejected
+    }
+    do {
+      let tokens = try await OAuthFlow.refresh(
+        refreshToken: refreshToken, clientID: stored.clientID, resource: nil, tokenEndpoint: tokenEndpoint,
+        transport: transport, now: Date(), extra: [("client_secret", stored.clientSecret)])
+      guard var updated = credential else { return }
+      updated.tokens = tokens
+      updated.needsReauth = false
+      credential = updated
+      generation += 1
+      try? persist(updated)
+    } catch OAuthFlow.TokenFailure.rejected {
+      markNeedsReauth()
+      throw RefreshError.rejected
+    } catch {
+      throw RefreshError.unavailable
+    }
+  }
+
+  private func markNeedsReauth() {
+    guard var stored = credential, !stored.needsReauth else { return }
+    stored.needsReauth = true
+    credential = stored
+    try? persist(stored)
+  }
+}

@@ -125,6 +125,7 @@ Legend: **keep** = tokens/metrics/behaviour preserved; **CHANGE** = intentional 
 | 47 | 連携: GitHub (gh status, copy command) | row: status + `CopyBox("gh auth login" / "brew install gh")` | tone dots | keep |
 | 48 | 連携: Notion (claude.ai connector status) | row: 未接続 + 接続 → OAuth 2.1 (DCR + PKCE) in the system web-auth sheet (`\.webAuthenticationSession`); 接続済み (workspace) + 切断; 再接続が必要です + 再接続 | tone dots | **CHANGE** native one-click connection replaces claude.ai connector rows |
 | 49 | 連携: Slack | row: 未接続 + `SecureField("User OAuth Token")` + 保存 + "Slack アプリを作成" (manifest deep link); 接続済み (team) + 切断 | tone dots | **CHANGE** token paste replaces the connector (Slack MCP has no DCR) |
+| 49a | 連携: Google | row: 未接続 + `TextField("クライアント ID")` + `SecureField("クライアントシークレット")` + 接続 (system web-auth sheet, PKCE, loopback redirect) + "Google Cloud で OAuth クライアントを作成"; 接続済み (email) + 切断; 再接続が必要です + 再接続 (stored client reused) | tone dots | **CHANGE** new: Google has no DCR, so the user pastes their own OAuth client ([GOOGLE.md](../GOOGLE.md)) |
 | 50 | リンク情報を再取得 + error summary | `Button` → `refetchLinkTitles()`; summary rows from `index.linkErrorCounts` | `{code} ×{n} {help}` | **CHANGE** summary is live |
 | 51 | MCP switch, paths, copy commands | `Toggle(.switch)` (hidden when config.json unreadable), mono paths, `CopyBox` (コピー → コピーしました / コピーできません 1.5 s) | box tokens | commands show the native `gnome-mcp` (round-1 D8) |
 | 52 | Toast bottom-centre 3.6 s single | `ToastCapsule` (`.glassEffect(.regular, in: .capsule)`) via `ToastHost`; accessibility announcement | 13/400, 3.6 s | **CHANGE** glass capsule |
@@ -159,8 +160,8 @@ arrow-key card navigation, Linear's `S`/`L`/⇧D/⌘K/Space peek.
 
 `期限を追加` (empty due chip), `時刻を指定` (due popover toggle), `{Status}に移動` (VoiceOver action /
 context), `ステータス` (Issue menu, context submenu), `Issue` (menu title), `切断`, `User OAuth Token`,
-`保存`, `Slack アプリを作成`, help texts for `notion_not_connected`, `slack_not_connected`,
-`slack_not_found`, and `needs_reauth` reworded without "claude.ai".
+`保存`, `Slack アプリを作成`, `クライアント ID`, `クライアントシークレット`, `Google Cloud で OAuth クライアントを作成`, help texts for
+`notion_not_connected`, `slack_not_connected`, `slack_not_found`, `google_not_connected`, `google_not_found`, and `needs_reauth` reworded without "claude.ai".
 
 ## 6. Info.plist / project facts the shell needs
 

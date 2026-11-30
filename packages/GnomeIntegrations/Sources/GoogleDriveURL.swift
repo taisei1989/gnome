@@ -1,0 +1,76 @@
+// The Drive file id inside a Google Docs / Drive link, or nil when the url is not one the Drive API can name.
+//
+// MARK: Usage
+//
+//   GoogleDriveURL.fileID(in: url)    // "1AbC...": docs.google.com/document/d/<id>/edit, drive.google.com/open?id=<id>, ...
+
+internal import JSCompat
+internal import TaskboardCore
+
+enum GoogleDriveURL {
+  private static let docsKinds: Set<String> = [
+    "document", "spreadsheets", "presentation", "drawings", "file", "forms",
+  ]
+
+  static func fileID(in url: HTTPURL) -> String? {
+    guard let parsed = JSURL(url.href) else { return nil }
+    let segments = parsed.pathname.split("/").filter { !$0.isEmpty }.map(\.string)
+    switch parsed.hostname.string {
+    case "docs.google.com":
+      guard let kind = segments.first, docsKinds.contains(kind) else { return nil }
+      return dID(after: skippingUser(Array(segments.dropFirst())), isForm: kind == "forms")
+    case "drive.google.com":
+      guard let kind = segments.first else { return nil }
+      let rest = skippingUser(Array(segments.dropFirst()))
+      switch kind {
+      case "file": return dID(after: rest, isForm: false)
+      case "drive":
+        guard rest.first == "folders", rest.count >= 2 else { return nil }
+        return validID(rest[1])
+      case "open", "uc": return queryID(parsed.search)
+      default: return nil
+      }
+    default:
+      return nil
+    }
+  }
+
+  /// `/u/<n>/` selects the signed-in account and sits before the rest of the path.
+  private static func skippingUser(_ segments: [String]) -> [String] {
+    guard segments.count >= 2, segments.first == "u", segments.dropFirst().first.map(isDigits) == true else {
+      return segments
+    }
+    return Array(segments.dropFirst(2))
+  }
+
+  /// `d/<id>`; a published form lives under `d/e/<publishedId>` and its id is not a Drive file id.
+  private static func dID(after segments: [String], isForm: Bool) -> String? {
+    guard segments.first == "d", segments.count >= 2 else { return nil }
+    let second = segments[1]
+    if isForm && second == "e" { return nil }
+    return validID(second)
+  }
+
+  private static func queryID(_ search: JSString) -> String? {
+    for pair in search.slice(1).split("&") {
+      let parts = pair.split("=")
+      if parts.count == 2, parts[0] == "id" { return validID(parts[1].string) }
+    }
+    return nil
+  }
+
+  private static func isDigits(_ text: String) -> Bool {
+    !text.isEmpty && text.utf8.allSatisfy { $0 >= 0x30 && $0 <= 0x39 }
+  }
+
+  /// `[A-Za-z0-9_-]{10,}`.
+  private static func validID(_ text: String) -> String? {
+    guard text.utf8.count >= 10, text.utf8.allSatisfy(isIDByte) else { return nil }
+    return text
+  }
+
+  private static func isIDByte(_ byte: UInt8) -> Bool {
+    (byte >= 0x30 && byte <= 0x39) || (byte >= 0x41 && byte <= 0x5A) || (byte >= 0x61 && byte <= 0x7A)
+      || byte == 0x5F || byte == 0x2D
+  }
+}

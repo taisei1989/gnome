@@ -264,17 +264,29 @@ enum OAuthFlow {
 
   // MARK: authorization request
 
+  /// `resource` (RFC 8707) goes only to servers that implement it (Notion); `extra` carries a provider's own fields
+  /// (Google: `scope`, `access_type`, `prompt`), after the standard ones.
   static func authorizationURL(
     _ server: AuthorizationServerMetadata, clientID: String, redirectURI: String, state: String, pkce: PKCE,
-    resource: String
+    resource: String?, extra: [(String, String)] = []
   ) -> URL? {
-    guard let endpoint = server.authorization_endpoint, var components = URLComponents(string: endpoint) else {
-      return nil
-    }
-    let fields: [(String, String)] = [
+    guard let endpoint = server.authorization_endpoint else { return nil }
+    return authorizationURL(
+      endpoint: endpoint, clientID: clientID, redirectURI: redirectURI, state: state, pkce: pkce, resource: resource,
+      extra: extra)
+  }
+
+  static func authorizationURL(
+    endpoint: String, clientID: String, redirectURI: String, state: String, pkce: PKCE, resource: String?,
+    extra: [(String, String)] = []
+  ) -> URL? {
+    guard var components = URLComponents(string: endpoint) else { return nil }
+    var fields: [(String, String)] = [
       ("response_type", "code"), ("client_id", clientID), ("redirect_uri", redirectURI),
-      ("code_challenge", pkce.challenge), ("code_challenge_method", "S256"), ("state", state), ("resource", resource),
+      ("code_challenge", pkce.challenge), ("code_challenge_method", "S256"), ("state", state),
     ]
+    if let resource { fields.append(("resource", resource)) }
+    fields += extra
     let existing = components.percentEncodedQuery.map { $0 + "&" } ?? ""
     components.percentEncodedQuery = existing + formEncoded(fields)
     return components.url
@@ -290,25 +302,29 @@ enum OAuthFlow {
   }
 
   static func exchange(
-    code: String, redirectURI: String, clientID: String, verifier: String, resource: String, tokenEndpoint: URL,
-    transport: OAuthTransport, now: Date
+    code: String, redirectURI: String, clientID: String, verifier: String, resource: String?, tokenEndpoint: URL,
+    transport: OAuthTransport, now: Date, extra: [(String, String)] = []
   ) async throws(TokenFailure) -> TokenSet {
-    try await tokens(
-      [
-        ("grant_type", "authorization_code"), ("code", code), ("redirect_uri", redirectURI), ("client_id", clientID),
-        ("code_verifier", verifier), ("resource", resource),
-      ], tokenEndpoint: tokenEndpoint, transport: transport, now: now, previousRefreshToken: nil)
+    var fields: [(String, String)] = [
+      ("grant_type", "authorization_code"), ("code", code), ("redirect_uri", redirectURI), ("client_id", clientID),
+      ("code_verifier", verifier),
+    ]
+    if let resource { fields.append(("resource", resource)) }
+    return try await tokens(
+      fields + extra, tokenEndpoint: tokenEndpoint, transport: transport, now: now, previousRefreshToken: nil)
   }
 
   static func refresh(
-    refreshToken: String, clientID: String, resource: String, tokenEndpoint: URL, transport: OAuthTransport, now: Date
+    refreshToken: String, clientID: String, resource: String?, tokenEndpoint: URL, transport: OAuthTransport,
+    now: Date, extra: [(String, String)] = []
   ) async throws(TokenFailure) -> TokenSet {
-    try await tokens(
-      [
-        ("grant_type", "refresh_token"), ("refresh_token", refreshToken), ("client_id", clientID),
-        ("resource", resource),
-      ],
-      tokenEndpoint: tokenEndpoint, transport: transport, now: now, previousRefreshToken: refreshToken)
+    var fields: [(String, String)] = [
+      ("grant_type", "refresh_token"), ("refresh_token", refreshToken), ("client_id", clientID),
+    ]
+    if let resource { fields.append(("resource", resource)) }
+    return try await tokens(
+      fields + extra, tokenEndpoint: tokenEndpoint, transport: transport, now: now,
+      previousRefreshToken: refreshToken)
   }
 
   private static func tokens(
@@ -351,9 +367,11 @@ final class LoopbackListener: Sendable {
   private let descriptor: Int32
   private let state = Mutex(State())
 
-  static let path = "/oauth/notion"
+  /// The request path the browser lands on (Notion: `/oauth/notion`; Google's desktop clients: `/`).
+  let path: String
 
-  init?() {
+  init?(path: String = "/oauth/notion") {
+    self.path = path
     let descriptor = socket(AF_INET, SOCK_STREAM, 0)
     guard descriptor >= 0 else { return nil }
     var reuse: Int32 = 1
@@ -385,7 +403,7 @@ final class LoopbackListener: Sendable {
     port = UInt16(bigEndian: assigned.sin_port)
   }
 
-  var redirectURI: String { "http://127.0.0.1:\(port)\(Self.path)" }
+  var redirectURI: String { "http://127.0.0.1:\(port)\(path)" }
 
   /// Stops waiting and releases the port: at once when nothing is serving, else when the serving loop notices (it is
   /// the only thread that may close a descriptor it is polling).
@@ -455,7 +473,7 @@ final class LoopbackListener: Sendable {
       }
       let target = String(words[1])
       let parts = target.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
-      guard parts.first.map(String.init) == Self.path else {
+      guard parts.first.map(String.init) == path else {
         respond(client, notFound)
         continue
       }

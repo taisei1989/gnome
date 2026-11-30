@@ -17,6 +17,8 @@ public enum SecretKey: String, Sendable, CaseIterable {
   case notionCredential = "notion.oauth"
   /// JSON: token + team name.
   case slackUserToken = "slack.user-token"
+  /// JSON: the user's OAuth client id and secret + token set + account email.
+  case googleCredential = "google.oauth"
 }
 
 public struct SecretStoreError: Error, Sendable {

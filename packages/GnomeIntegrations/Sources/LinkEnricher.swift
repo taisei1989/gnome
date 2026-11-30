@@ -1,19 +1,20 @@
 // Session-scoped link title and favicon resolution, fed every board snapshot.
 //
 // Titles: each (task, url) is tried ONCE per session, `ok` links never, through a pool of 2. Resolvers: GitHub
-// (`gh api`, offline for a repository), the web (URLSession), and the injected Notion and Slack resolvers (a missing
-// credential is the persisted code `notion_not_connected` / `slack_not_connected`, so the UI shows "取得失敗" with a help
-// text). Results go back through the store as `.setLinkMeta` (rule I3; it does not bump `updatedAt`, so cards never
+// (`gh api`, offline for a repository), the web (URLSession), and the injected Notion, Slack and Google resolvers (a
+// missing credential is the persisted code `notion_not_connected` / `slack_not_connected` / `google_not_connected`, so the
+// UI shows "取得失敗" with a help text). Results go back through the store as `.setLinkMeta` (rule I3; it does not bump `updatedAt`, so cards never
 // reorder). Favicons: google s2 at 64 px, pool of 2, once per host per session, persisted through `store.saveFavicons`
 // in the `favicons.json` format and published on `favicons`.
 //
 // MARK: Usage
 //
-//   let enricher = LinkEnricher(store: store, processes: ProcessRunner(), notion: notionConnector, slack: slackConnector)
+//   let enricher = LinkEnricher(store: store, processes: ProcessRunner(), notion: notionConnector, slack: slackConnector,
+//                               google: googleConnector)
 //   for await event in store.events() { if case .board(let board, _, _) = event { await enricher.consider(board) } }
 //   Task { for await map in enricher.favicons { model.setFavicons(map) } }       // host -> PNG bytes, full map each time
 //   await enricher.forgetAttempts()          // Settings > リンク情報を再取得 (right after `.resetLinkMeta`)
-//   await enricher.retry(kind: .notion)      // right after a successful Notion connect: pending/error links resolve now
+//   await enricher.retry(.notion)            // right after a successful Notion connect: pending/error links resolve now
 
 public import Foundation
 public import JSCompat
@@ -53,11 +54,12 @@ public actor LinkEnricher {
   private let processes: ProcessRunner
   private let notion: any NotionTitleResolver
   private let slack: any SlackTitleResolver
+  private let google: any GoogleTitleResolver
   private let session: URLSession
 
   private var lastBoard: Board?
-  /// Links tried this session, by kind (`retry(kind:)` forgets one kind).
-  private var attempted: [LinkKey: LinkKind] = [:]
+  /// Links tried this session, by resolver (`retry(_:)` forgets one resolver's links).
+  private var attempted: [LinkKey: LinkSource] = [:]
   private var inFlight: Set<LinkKey> = []
   private var pools: [PoolKind: Pool] = [.links: Pool(), .favicons: Pool()]
 
@@ -69,20 +71,21 @@ public actor LinkEnricher {
 
   public init(
     store: TaskboardStore, processes: ProcessRunner, notion: any NotionTitleResolver, slack: any SlackTitleResolver,
-    session: URLSession = .shared
+    google: any GoogleTitleResolver, session: URLSession = .shared
   ) {
     self.init(
-      sink: store, processes: processes, notion: notion, slack: slack, session: session)
+      sink: store, processes: processes, notion: notion, slack: slack, google: google, session: session)
   }
 
   init(
     sink: any LinkEnrichmentStore, processes: ProcessRunner, notion: any NotionTitleResolver,
-    slack: any SlackTitleResolver, session: URLSession
+    slack: any SlackTitleResolver, google: any GoogleTitleResolver, session: URLSession
   ) {
     self.store = sink
     self.processes = processes
     self.notion = notion
     self.slack = slack
+    self.google = google
     self.session = session
   }
 
@@ -98,7 +101,7 @@ public actor LinkEnricher {
         let key = LinkKey(task: task.id, url: link.url)
         live.insert(key)
         if link.state == .ok || attempted[key] != nil || inFlight.contains(key) { continue }
-        attempted[key] = link.kind
+        attempted[key] = LinkSource(link)
         enqueueLink(key, link)
       }
     }
@@ -113,10 +116,10 @@ public actor LinkEnricher {
   /// Settings "リンク情報を再取得": clears the session's attempted set (the store resets the board).
   public func forgetAttempts() { attempted.removeAll() }
 
-  /// After a successful Notion/Slack connect: forgets this session's attempts for links of that kind (and only those),
-  /// so pending and error links resolve immediately, without a board write.
-  public func retry(kind: LinkKind) {
-    attempted = attempted.filter { $0.value != kind }
+  /// After a successful Notion/Slack/Google connect: forgets this session's attempts for links of that source (and only
+  /// those), so pending and error links resolve immediately, without a board write.
+  public func retry(_ source: LinkSource) {
+    attempted = attempted.filter { $0.value != source }
     if let lastBoard { consider(lastBoard) }
   }
 
@@ -155,12 +158,12 @@ public actor LinkEnricher {
     }
   }
 
-  /// `resolveLink`: the resolver of the link's kind; a failure is `{title: nil, state: error(code)}`.
+  /// `resolveLink`: the resolver of the link's source; a failure is `{title: nil, state: error(code)}`.
   private nonisolated func resolve(_ link: Link) async -> LinkMeta {
     let href = link.url.href
     do {
       let title: JSString
-      switch link.kind {
+      switch LinkSource(link) {
       case .github:
         let session = session
         title = try await GitHubTitles.title(href: href, processes: processes) { (url) async throws(LinkResolveError) in
@@ -168,6 +171,7 @@ public actor LinkEnricher {
         }
       case .notion: title = try await notion.title(for: link.url)
       case .slack: title = try await slack.title(for: link.url)
+      case .google: title = try await google.title(for: link.url)
       case .web: title = try await WebTitles.title(href: href, session: session)
       }
       return LinkMeta(title: title, state: .ok)

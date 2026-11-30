@@ -42,6 +42,10 @@ struct IntegrationsModelTests {
     let reauth = Model.connectorRow(.notion, .needsReauth)
     #expect(reauth.status == L10n.reconnectNeeded && reauth.tone == .bad && reauth.action == .reconnect)
     #expect(Model.connectorRow(.slack, .needsReauth).action == .enterToken)  // a new token is pasted
+    #expect(Model.connectorRow(.google, .notConnected).action == .enterClient)
+    #expect(Model.connectorRow(.google, .notConnected).name == "Google")
+    #expect(Model.connectorRow(.google, .connected(account: "me@example.com")).status == "接続済み (me@example.com)")
+    #expect(Model.connectorRow(.google, .needsReauth).action == .reconnect)  // the stored client is reused
   }
 
   @Test func refreshChecksEveryRowOnceSettingsOpens() async throws {
@@ -52,6 +56,7 @@ struct IntegrationsModelTests {
     #expect(integrations.github.status == L10n.checking)
     #expect(await eventually { integrations.github.action != .none })
     #expect(await eventually { integrations.notion.action == .connect && integrations.slack.action == .enterToken })
+    #expect(await eventually { integrations.google.action == .enterClient })
     #expect(integrations.github.action == .copyCommand("brew install gh"))  // the sandbox has no `gh` on its PATH
     #expect(integrations.notifications == .denied)
   }
@@ -100,6 +105,21 @@ struct IntegrationsModelTests {
     #expect(integrations.notion.detail != nil)
   }
 
+  @Test func aGoogleConnectWithoutAStoredClientFailsWithItsMessageAndReportsFalse() async throws {
+    let harness = try Harness()
+    defer { harness.finish() }
+    let integrations = harness.gnome.integrations
+    integrations.refresh()
+    #expect(await eventually { integrations.google.action == .enterClient })
+    let succeeded = await harness.completion {
+      integrations.connectGoogle(
+        clientID: nil, clientSecret: nil, using: { _, _ in throw CancellationError() }, then: $0)
+    }
+    #expect(succeeded == false)
+    #expect(integrations.google.isBusy == false && integrations.google.action == .enterClient)
+    #expect(integrations.google.detail == ConnectError.invalidClient.message)
+  }
+
   @Test func disconnectingTwiceIsHarmless() async throws {
     let harness = try Harness()
     defer { harness.finish() }
@@ -110,6 +130,9 @@ struct IntegrationsModelTests {
     integrations.disconnect(.notion)
     integrations.disconnect(.slack)
     #expect(await eventually { integrations.slack.action == .enterToken })
+    integrations.disconnect(.google)
+    integrations.disconnect(.google)
+    #expect(await eventually { integrations.google.action == .enterClient })
   }
 }
 

@@ -7,8 +7,8 @@ import Testing
 
 @testable import GnomeIntegrations
 
-/// A Notion / Slack resolver the test scripts: counts calls, measures concurrency, answers from a closure.
-final class ScriptedResolver: NotionTitleResolver, SlackTitleResolver {
+/// A Notion / Slack / Google resolver the test scripts: counts calls, measures concurrency, answers from a closure.
+final class ScriptedResolver: NotionTitleResolver, SlackTitleResolver, GoogleTitleResolver {
   private struct State {
     var calls: [JSString] = []
     var active = 0
@@ -46,24 +46,28 @@ struct EnricherRig {
   let store: TaskboardStore
   let notion: ScriptedResolver
   let slack: ScriptedResolver
+  let google: ScriptedResolver
   let web = FakeServer()
   let enricher: LinkEnricher
 
   init(
     notion: ScriptedResolver = ScriptedResolver { _ in throw LinkResolveError(code: .notionNotConnected) },
     slack: ScriptedResolver = ScriptedResolver { _ in throw LinkResolveError(code: .slackNotConnected) },
+    google: ScriptedResolver = ScriptedResolver { _ in throw LinkResolveError(code: .googleNotConnected) },
     ghBody: String = #"echo "Fix the thing""#
   ) throws {
     temp = try TempDirectory()
     store = TaskboardStore(location: StoreLocation(boardFile: temp.file("board.json")))
     self.notion = notion
     self.slack = slack
+    self.google = google
     try temp.script(".local/bin/gh", ghBody)
     let processes = ProcessRunner(
       environment: ["HOME": temp.path, "PATH": "/usr/bin:/bin"], searchPrefix: [temp.file(".local/bin")])
     web.setHandler { _ in .text("<title>Web page</title>") }
     enricher = LinkEnricher(
-      store: store, processes: processes, notion: notion, slack: slack, session: FakeServer.session(for: [web]))
+      store: store, processes: processes, notion: notion, slack: slack, google: google,
+      session: FakeServer.session(for: [web]))
   }
 
   var webURL: String { "\(web.origin)/page" }
@@ -104,6 +108,8 @@ struct LinkEnricherTests {
   private static let issue = "https://github.com/acme/repo/issues/7"
   private static let notionPage = "https://www.notion.so/Roadmap-1"
   private static let slackMessage = "https://acme.slack.com/archives/C0123456789/p1700000000123456"
+  private static let googleDoc = "https://docs.google.com/document/d/1AbCdEfGhIjKlMnOp/edit"
+  private static let googleForm = "https://docs.google.com/forms/d/e/1FAIpQLSdPublishedFormId/viewform"
 
   @Test func everyKindResolvesAndIsWrittenBackWithoutBumpingUpdatedAt() async throws {
     let rig = try EnricherRig(
@@ -184,13 +190,39 @@ struct LinkEnricherTests {
     #expect(rig.link(failed, Self.notionPage)?.state == .error(code: "notion_not_connected"))
     // the user connects Notion
     rig.notion.setAnswer { _ in "Now connected" }
-    await rig.enricher.retry(kind: .notion)
+    await rig.enricher.retry(.notion)
     let resolved = try await rig.eventually { rig.link($0, Self.notionPage)?.state == .ok }
     #expect(rig.link(resolved, Self.notionPage)?.title == "Now connected")
     #expect(rig.notion.calls.count == 2)
     // Slack was not retried, and nothing else was written for it
     #expect(
       rig.slack.calls.count == 1 && rig.link(resolved, Self.slackMessage)?.state == .error(code: "slack_not_connected"))
+  }
+
+  @Test func aDriveLinkGoesToTheGoogleResolverAndOtherGoogleHostPagesToTheWebOne() async throws {
+    let rig = try EnricherRig(google: ScriptedResolver { _ in "Quarterly plan" })
+    defer { rig.remove() }
+    let board = try await rig.add(links: [Self.googleDoc, Self.googleForm])
+    await rig.enricher.consider(board)
+    let after = try await rig.eventually(settled)
+    #expect(rig.link(after, Self.googleDoc)?.title == "Quarterly plan")
+    #expect(rig.google.calls.map(\.string) == [Self.googleDoc])
+    // a published form is not a Drive file: it is a plain web link (the fake web is another host, so it is unreachable)
+    #expect(rig.link(after, Self.googleForm)?.state == .error(code: "fetch_failed"))
+  }
+
+  @Test func retryGoogleReResolvesOnlyGoogleLinks() async throws {
+    let rig = try EnricherRig()
+    defer { rig.remove() }
+    let board = try await rig.add(links: [Self.googleDoc, Self.notionPage])
+    await rig.enricher.consider(board)
+    let failed = try await rig.eventually(settled)
+    #expect(rig.link(failed, Self.googleDoc)?.state == .error(code: "google_not_connected"))
+    rig.google.setAnswer { _ in "Connected title" }
+    await rig.enricher.retry(.google)
+    let resolved = try await rig.eventually { rig.link($0, Self.googleDoc)?.state == .ok }
+    #expect(rig.link(resolved, Self.googleDoc)?.title == "Connected title")
+    #expect(rig.google.calls.count == 2 && rig.notion.calls.count == 1)
   }
 
   @Test func removingALinkAndAddingItAgainTriesItAgain() async throws {
