@@ -18,7 +18,7 @@ SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES
 // ---- identity and version ----------------------------------------------------------------------------------------
 // MARKETING_VERSION is the product version of the app + gnome-mcp pair. repo-checks `version-sync` asserts it equals
 // `MCPVersion.current` (packages/GnomeInstall). Never state it anywhere else.
-MARKETING_VERSION = 1.2.0
+MARKETING_VERSION = 1.3.0
 CURRENT_PROJECT_VERSION = 1
 PRODUCT_NAME = $(TARGET_NAME)
 PRODUCT_BUNDLE_IDENTIFIER = dev.gnome.app
