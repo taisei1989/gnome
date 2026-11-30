@@ -189,7 +189,9 @@ actor MCPHTTPSession {
 
     let data: Data
     let response: URLResponse
-    do { (data, response) = try await session.data(for: request) } catch { throw Failure.unreachable }
+    do { (data, response) = try await session.data(for: request, delegate: RefuseHTTPRedirects()) } catch {
+      throw Failure.unreachable
+    }
     guard let http = response as? HTTPURLResponse else { throw Failure.malformed }
     let hadSession = sessionID != nil
     sessionID = http.value(forHTTPHeaderField: "mcp-session-id") ?? sessionID
@@ -224,4 +226,12 @@ actor MCPHTTPSession {
   private static func parse(_ text: JSString) throws -> JSONValue {
     do { return try JSON.parse(text) } catch { throw Failure.malformed }
   }
+}
+
+// Authenticated service endpoints are exact. A redirect becomes an ordinary non-success HTTP response.
+final class RefuseHTTPRedirects: NSObject, URLSessionTaskDelegate {
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest
+  ) async -> URLRequest? { nil }
 }

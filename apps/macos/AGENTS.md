@@ -78,7 +78,8 @@ re-signed through Code Sign On Copy with the same identity.
 | `CFBundleURLTypes` scheme `dev.gnome.app` | OAuth redirect of the Notion connector (`dev.gnome.app:/oauth/notion`, RFC 8252). ADR 0002 section 6 says `ASWebAuthenticationSession` intercepts the scheme itself, so this is a defensive fallback and may be removed once the OAuth spike confirms it |
 | `UTExportedTypeDeclarations` `dev.gnome.task-reference` (conforms to `public.data`) | The drag payload of a board card; exported so a drag stays inside the app |
 | `LSApplicationCategoryType` | Productivity |
-| `NSAppTransportSecurity` > `NSAllowsArbitraryLoads` | Link titles of plain-http pages (the web resolver fetches any http/https link) and the T3 Code bridge's server at `127.0.0.1` are not HTTPS; ATS would refuse both |
+
+The shipping app uses default ATS. T3 accepts local loopback runtime origins. Automatic previews use pinned public HTTPS ([ADR 0004](../../docs/adr/0004-public-link-transport.md)).
 
 No `NSUserNotificationsUsageDescription` is needed (`UNUserNotificationCenter` asks at runtime). The app icon in
 `Assets.xcassets/AppIcon.appiconset` (the dark variant) is GENERATED from `GnomeDesign.AppIconArtwork`: run

@@ -860,7 +860,7 @@ struct GoogleFlowTests {
     }
     let href = JSString("\(drive.origin)/open?id=\(FakeGoogle.fileID)")
     await #expect(throws: LinkResolveError(code: .fetchFailed)) {
-      try await WebTitles.googlePublicTitle(href: href, session: FakeServer.session())
+      try await WebTitles.googlePublicTitle(href: href, client: .fixture(FakeServer.session()))
     }
     #expect(accounts.requests.count == 1)  // it did follow the redirect: the host check is what refused it
   }
@@ -869,14 +869,14 @@ struct GoogleFlowTests {
     let docs = FakeServer { _ in .text("<title>ページが見つかりません</title>", status: 404) }
     await #expect(throws: LinkResolveError(code: .fetchFailed)) {
       try await WebTitles.googlePublicTitle(
-        href: JSString("\(docs.origin)/document/d/\(FakeGoogle.fileID)/edit"), session: FakeServer.session())
+        href: JSString("\(docs.origin)/document/d/\(FakeGoogle.fileID)/edit"), client: .fixture(FakeServer.session()))
     }
   }
 
   @Test func aPublicPageStillGivesItsTitle() async throws {
     let docs = FakeServer { _ in .text("<title>Shared plan - Google ドキュメント</title>") }
     let title = try await WebTitles.googlePublicTitle(
-      href: JSString("\(docs.origin)/document/d/\(FakeGoogle.fileID)/edit"), session: FakeServer.session())
+      href: JSString("\(docs.origin)/document/d/\(FakeGoogle.fileID)/edit"), client: .fixture(FakeServer.session()))
     #expect(title == "Shared plan - Google ドキュメント")
   }
 }

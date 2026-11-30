@@ -42,9 +42,10 @@ enum Layers {
       dependencies: ["TaskboardStore", "TaskboardCore", "JSCompat"]),
     // No AppKit, SwiftUI or AuthenticationServices: opening a URL and the OAuth browser sheet are injected
     // (`URLOpening`, `WebAuthorizer`). `Security` (Keychain, only in Keychain.swift) and `CryptoKit` (PKCE).
+    "CPinnedHTTPS": Layer(),
     "GnomeIntegrations": Layer(
-      system: ["Foundation", "Synchronization", "Darwin", "Dispatch", "Security", "CryptoKit"],
-      dependencies: ["TaskboardStore", "TaskboardCore", "JSCompat"],
+      system: ["Foundation", "Synchronization", "Darwin", "Dispatch", "Security", "CryptoKit", "CFNetwork"],
+      dependencies: ["TaskboardStore", "TaskboardCore", "JSCompat", "CPinnedHTTPS"],
       testSystem: ["CryptoKit"]),  // the fake authorization server verifies PKCE S256
     // The comparator `doctor --shadow` ships and ConformanceKit uses. Independent of the code under test: no
     // JSCompat, no TaskboardCore (a comparator built from what it judges can agree with it for the wrong reason).

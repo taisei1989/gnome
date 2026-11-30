@@ -29,7 +29,7 @@ struct APISurfaceTests {
   static let wireTypes: Set<String> = [
     "TokenSet", "TokenResponse", "PKCE", "MCPHTTPSession", "AuthorizationServerMetadata", "ProtectedResourceMetadata",
     "ClientRegistration", "OAuthTransport", "OAuthFlow", "OAuthErrorBody", "LoopbackListener", "NotionCredential",
-    "SlackCredential", "GoogleCredential", "GoogleDriveURL", "T3Engine", "StartPlan", "HTTPFetch", "LinkTitles",
+    "SlackCredential", "GoogleCredential", "GoogleDriveURL", "T3Engine", "StartPlan", "PreviewClient", "LinkTitles",
     "HTMLTitle", "HTMLEntities", "Deadline",
     "Budget",
     "GithubTarget", "SlackTarget", "WebTitles", "GitHubTitles", "ToolResult", "Failure",

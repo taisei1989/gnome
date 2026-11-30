@@ -56,8 +56,9 @@ let targets: [Target] = [
     name: "TaskboardMCP", dependencies: ["TaskboardStore", "TaskboardCore", "JSCompat"],
     path: "packages/TaskboardMCP/Sources", swiftSettings: swift6),
   // ---- product services -------------------------------------------------------------------
+  .target(name: "CPinnedHTTPS", path: "packages/CPinnedHTTPS/Sources", linkerSettings: [.linkedLibrary("curl")]),
   .target(
-    name: "GnomeIntegrations", dependencies: ["TaskboardStore", "TaskboardCore", "JSCompat"],
+    name: "GnomeIntegrations", dependencies: ["TaskboardStore", "TaskboardCore", "JSCompat", "CPinnedHTTPS"],
     path: "packages/GnomeIntegrations/Sources", swiftSettings: swift6),
   // The comparator `doctor --shadow` ships and ConformanceKit uses: independent of the code under test.
   .target(
@@ -99,6 +100,9 @@ let targets: [Target] = [
     name: "repo-checks", dependencies: [],
     path: "tools/repo-checks", swiftSettings: swift6),
   // ---- tests: one target per package, Swift Testing -------------------------------------------
+  .testTarget(
+    name: "CPinnedHTTPSTests", dependencies: ["CPinnedHTTPS"], path: "packages/CPinnedHTTPS/Tests",
+    swiftSettings: swift6),
   .testTarget(
     name: "JSCompatTests", dependencies: ["JSCompat"],
     path: "packages/JSCompat/Tests", resources: [.copy("Vectors")], swiftSettings: swift6),

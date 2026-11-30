@@ -3,12 +3,12 @@
 // few polling helpers. Nothing here touches the live data directory or the Keychain (rule R6, A12).
 
 import Foundation
-import GnomeIntegrations
 import JSCompat
 import Synchronization
 import TaskboardCore
 import TaskboardStore
 
+@testable import GnomeIntegrations
 @testable import GnomeModel
 
 // MARK: - Boards
@@ -112,7 +112,8 @@ func makeServices(
   let slack = SlackConnector(secrets: secrets, session: deadSession())
   let google = GoogleConnector(secrets: secrets, session: deadSession())
   let enricher = LinkEnricher(
-    store: store, processes: processes, notion: notion, slack: slack, google: google, session: deadSession())
+    sink: store, processes: processes, notion: notion, slack: slack, google: google,
+    preview: PreviewClient(resolve: { _, _ in [] }, hop: { _, _, _, _ in .empty }))
   return AppServices(
     store: store, bridge: bridge, enricher: enricher, notion: notion, slack: slack, google: google,
     processes: processes,

@@ -62,7 +62,8 @@ mcp-release:          ## release gnome-mcp (what agents run) and the conformance
 	swift build -c release --product gnome-mcp $(SWIFT_FLAGS)
 	swift build -c release --product taskboard-testhost $(SWIFT_FLAGS)
 
-conformance: mcp-release  ## replay the recorded protocol against the release executable
+conformance: mcp-release  ## replay the recorded protocol and verify loopback T3 transport
+	python3 conformance/t3-loopback.py .build/release/taskboard-testhost
 	GNOME_MCP_BIN=$(CURDIR)/.build/release/gnome-mcp swift test --filter BinaryReplayTests $(SWIFT_FLAGS)
 
 doctor:               ## read-only diagnosis of THIS checkout (never touches ~/.taskboard or agent configs)

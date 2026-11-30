@@ -86,7 +86,7 @@ public actor GoogleConnector: GoogleTitleResolver {
     self.init(
       secrets: secrets, session: session, endpoints: Endpoints(),
       webTitle: { (url) async throws(LinkResolveError) in
-        try await WebTitles.googlePublicTitle(href: url.href, session: session)
+        try await WebTitles.googlePublicTitle(href: url.href, client: .live)
       })
   }
 
@@ -363,7 +363,7 @@ public actor GoogleConnector: GoogleTitleResolver {
     request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "authorization")
     request.setValue("application/json", forHTTPHeaderField: "accept")
     for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-    let (data, response) = try await session.data(for: request)
+    let (data, response) = try await session.data(for: request, delegate: RefuseHTTPRedirects())
     guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
     return (http.statusCode, data)
   }

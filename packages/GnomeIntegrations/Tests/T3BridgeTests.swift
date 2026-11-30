@@ -18,7 +18,12 @@ final class RecordingOpener: URLOpening {
 struct T3Rig {
   let temp: TempDirectory
   let home: String
-  let server = FakeServer()
+  private static let nextPort = Mutex(20000)
+  let server = FakeServer(
+    host: "127.0.0.1",
+    port: nextPort.withLock { port in
+      port += 1; return port
+    })
   let opener = RecordingOpener()
   let session: URLSession
   let t3: String
@@ -239,13 +244,13 @@ struct T3BridgeTests {
     #expect(rig.calls.hasSuffix("t3 auth session revoke sess1\n"))
   }
 
-  @Test func anUnreachableServerIsNotRunning() async throws {
+  @Test func aNonlocalRuntimeIsRefusedBeforeIssuingCredentials() async throws {
     let rig = try T3Rig()
     defer { rig.remove() }
     try rig.temp.write(
       "t3/userdata/server-runtime.json", #"{"origin":"https://unregistered-\#(UUID().uuidString.prefix(6)).test"}"#)
     await #expect(throws: BridgeError.notRunning) { try await rig.bridge().catalog() }
-    #expect(rig.calls.hasSuffix("t3 auth session revoke sess1\n"))
+    #expect(rig.calls.isEmpty)
     for broken in ["not json", #"{"version":1}"#, #"{"origin":""}"#, #"{"origin":5}"#] {
       try rig.temp.write("t3/userdata/server-runtime.json", broken)
       await #expect(throws: BridgeError.notRunning) { try await rig.bridge().catalog() }

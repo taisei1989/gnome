@@ -52,7 +52,7 @@ Third-party components and their notices are listed in [ThirdPartyNotices.txt](p
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): modules, where things live, data flow
 - [docs/adr/](docs/adr/): decisions ([0001](docs/adr/0001-monorepo-architecture.md) repo architecture,
   [0002](docs/adr/0002-native-app-layer.md) native app layer + [UI map](docs/adr/0002-ui-map.md),
-  [0003](docs/adr/0003-app-updates.md) app updates and releases)
+  [0003](docs/adr/0003-app-updates.md) app updates and releases, and [0004](docs/adr/0004-public-link-transport.md) automatic link previews)
 - [docs/spec/](docs/spec/00-overview.md): product and behaviour specification of the reference (v0.2.0), native UI guidelines
 - [docs/DIVERGENCES.md](docs/DIVERGENCES.md): every deliberate difference from the reference
 - [docs/MIGRATION.md](docs/MIGRATION.md): moving Claude Code (two profiles) and Codex to `gnome-mcp`

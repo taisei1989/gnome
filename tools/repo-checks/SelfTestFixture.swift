@@ -56,6 +56,7 @@ struct Fixture {
   // MARK: - The clean repository
 
   static let packages = [
+    "CPinnedHTTPS",
     "JSCompat", "TaskboardCore", "TaskboardStore", "TaskboardMCP", "TaskboardParity", "GnomeIntegrations",
     "GnomeInstall", "GnomeDesign", "GnomeModel", "GnomeUI",
   ]
@@ -88,9 +89,10 @@ struct Fixture {
       target(
         "TaskboardMCP", .regular, "packages/TaskboardMCP/Sources",
         [.target("TaskboardStore"), .target("TaskboardCore"), .target("JSCompat")]),
+      target("CPinnedHTTPS", .regular, "packages/CPinnedHTTPS/Sources", []),
       target(
         "GnomeIntegrations", .regular, "packages/GnomeIntegrations/Sources",
-        [.target("TaskboardStore"), .target("TaskboardCore"), .target("JSCompat")]),
+        [.target("TaskboardStore"), .target("TaskboardCore"), .target("JSCompat"), .target("CPinnedHTTPS")]),
       target("TaskboardParity", .regular, "packages/TaskboardParity/Sources", []),
       target(
         "GnomeInstall", .regular, "packages/GnomeInstall/Sources", [.target("JSCompat"), .target("TaskboardParity")]),
@@ -123,6 +125,7 @@ struct Fixture {
       tests("TaskboardCore", ["TaskboardCore", "JSCompat"]),
       tests("TaskboardStore", ["TaskboardStore", "TaskboardCore", "JSCompat"]),
       tests("TaskboardMCP", ["TaskboardMCP", "ConformanceKit", "TaskboardStore", "TaskboardCore", "JSCompat"]),
+      tests("CPinnedHTTPS", ["CPinnedHTTPS"]),
       tests("GnomeIntegrations", ["GnomeIntegrations", "TaskboardCore", "JSCompat"]),
       tests("TaskboardParity", ["TaskboardParity"]),
       tests("GnomeInstall", ["GnomeInstall"]),
