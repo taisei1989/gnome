@@ -78,7 +78,19 @@ public struct TaskID: Hashable, Sendable, Comparable {
   init(minting number: Double) { raw = "TB-" + JSNumber.toString(number) }
 
   /// `Number(id.slice(3))`: a Double on purpose: "TB-9007199254740993" floors to ...992 like V8.
-  public var number: Double { JSNumber.parse(raw.slice(3)) }
+  public var number: Double {
+    // Up to 15 digits are an exact integer below 2^53, the same Double `Number()` makes; longer ids lose
+    // precision "like V8" and take the general parser.
+    let units = raw.units
+    guard units.count >= 3, units.count <= 18 else { return JSNumber.parse(raw.slice(3)) }
+    var value = 0.0
+    for unit in units[3...] {
+      // a minted id such as "TB-1e+21" is not all digits
+      guard unit >= 0x30 && unit <= 0x39 else { return JSNumber.parse(raw.slice(3)) }
+      value = value * 10 + Double(unit - 0x30)
+    }
+    return value
+  }
 
   public static func < (l: TaskID, r: TaskID) -> Bool { l.raw < r.raw }
 }
@@ -105,6 +117,9 @@ public struct Timestamp: Hashable, Sendable, Comparable {
     guard JSDate.isParsable(raw, in: zone) else { return nil }
     self.raw = raw
   }
+
+  /// A raw string the caller already ran through `JSDate.parse` successfully.
+  fileprivate init(validated raw: JSString) { self.raw = raw }
 
   /// `new Date(ms).toISOString()`: the form every Gnome write uses.
   public init(epochMilliseconds ms: Double) { raw = JSDate.isoString(epochMilliseconds: ms) }
@@ -454,47 +469,62 @@ public struct Timeline: Hashable, Sendable, RandomAccessCollection {
       candidates.append(.object(run))
     }
     var parsed: [TimelineItem] = []
+    var times: [Double] = []  // `Date.parse(at)` of each parsed item, read while validating it
+    parsed.reserveCapacity(candidates.count)
+    times.reserveCapacity(candidates.count)
     var runThreads = Set<JSString>()
     for candidate in candidates {
       guard case .object = candidate, let kind = candidate[WireKey.kind]?.stringValue else { continue }
-      let item: TimelineItem?
+      let item: TimelineItem
+      var time = Double.nan
       switch kind {
       case WireKey.run:
-        item = Run(parsing: candidate, in: zone).map { .run($0) }
+        guard let run = Run(parsing: candidate, in: zone) else { continue }
+        guard runThreads.insert(run.threadId.value).inserted else { continue }
+        item = .run(run)
+        time = run.at.epochMilliseconds(in: zone)
       case WireKey.completed:
-        item = Timeline.timestamp(candidate[WireKey.at], in: zone).map {
-          .completed(at: $0, report: candidate[WireKey.report]?.stringValue?.trim() ?? "")
-        }
+        guard let (at, milliseconds) = Timeline.timestamp(candidate[WireKey.at], in: zone) else { continue }
+        item = .completed(at: at, report: candidate[WireKey.report]?.stringValue?.trim() ?? "")
+        time = milliseconds
       case WireKey.reopened:
-        item = Timeline.timestamp(candidate[WireKey.at], in: zone).map { .reopened(at: $0) }
+        guard let (at, milliseconds) = Timeline.timestamp(candidate[WireKey.at], in: zone) else { continue }
+        item = .reopened(at: at)
+        time = milliseconds
       case WireKey.comment:
         let body = candidate[WireKey.body]?.stringValue?.trim() ?? ""
-        item =
-          body.isEmpty ? nil : Timeline.timestamp(candidate[WireKey.at], in: zone).map { .comment(at: $0, body: body) }
+        guard !body.isEmpty, let (at, milliseconds) = Timeline.timestamp(candidate[WireKey.at], in: zone) else {
+          continue
+        }
+        item = .comment(at: at, body: body)
+        time = milliseconds
       default:
-        item = nil
-      }
-      guard let item else { continue }
-      if case .run(let run) = item {
-        guard runThreads.insert(run.threadId.value).inserted else { continue }
+        continue
       }
       parsed.append(item)
+      times.append(time)
     }
-    self.init(items: Timeline.stablySorted(parsed, in: zone))
+    self.init(items: Timeline.stablySorted(parsed, times: times))
   }
 
-  /// `isoOrNull(at)`: a string that `Date.parse` accepts, kept verbatim.
-  private static func timestamp(_ value: JSONValue?, in zone: any JSTimeZone) -> Timestamp? {
-    value?.stringValue.flatMap { Timestamp(validating: $0, in: zone) }
+  /// `isoOrNull(at)`: a string that `Date.parse` accepts, kept verbatim, with the time value it parsed to.
+  private static func timestamp(_ value: JSONValue?, in zone: any JSTimeZone) -> (Timestamp, Double)? {
+    guard let text = value?.stringValue, let milliseconds = JSDate.parse(text, in: zone) else { return nil }
+    return (Timestamp(validated: text), milliseconds)
   }
 
   /// `sortedTimeline`: `[...items].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))`. `Array#sort` is stable, so
   /// items that share an instant keep the order they were recorded in. The time values are read once per item.
   private static func stablySorted(_ items: [TimelineItem], in zone: any JSTimeZone) -> [TimelineItem] {
+    stablySorted(items, times: items.map { $0.at.epochMilliseconds(in: zone) })
+  }
+
+  private static func stablySorted(_ items: [TimelineItem], times: [Double]) -> [TimelineItem] {
     guard items.count > 1 else { return items }
-    let keyed = items.enumerated().map {
-      (index: $0.offset, time: $0.element.at.epochMilliseconds(in: zone), item: $0.element)
-    }
+    // Already in order (the normal case, the app only appends later times): a stable sort would change nothing.
+    // NaN compares false, so a NaN time still takes the full sort below.
+    if (1..<times.count).allSatisfy({ times[$0 - 1] <= times[$0] }) { return items }
+    let keyed = items.indices.map { (index: $0, time: times[$0], item: items[$0]) }
     return keyed.sorted { l, r in
       if l.time < r.time { return true }
       if l.time > r.time { return false }

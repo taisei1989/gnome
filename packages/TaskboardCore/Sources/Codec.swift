@@ -78,46 +78,52 @@ extension Board {
     guard let parsed = try? JSON.parse(text), case .object(let root) = parsed,
       case .array(let rawTasks)? = root[WireKey.tasks]
     else { return .empty }
-    var tasks: [BoardTask] = []
-    var seen = Set<JSString>()
+    // One dictionary does the work of the duplicate check, the id lookup and the final board: an id is hashed once.
+    var byID = OrderedDictionary<JSString, BoardTask>()
+    byID.reserveCapacity(rawTasks.count)
+    var floor = 1.0
     for raw in rawTasks {
-      guard let task = BoardTask(parsing: raw, now: now, zone: zone), seen.insert(task.id.raw).inserted else {
+      guard let task = BoardTask(parsing: raw, now: now, zone: zone) else { continue }
+      if let first = byID.updateValue(task, forKey: task.id.raw) {
+        byID[task.id.raw] = first  // a duplicate id: the first one wins, and does not count towards `floor`
         continue
       }
-      tasks.append(task)
+      floor = Swift.max(floor, task.id.number + 1)
     }
-    let floor = tasks.reduce(1.0) { Swift.max($0, $1.id.number + 1) }
     var declared = 1.0
     if case .number(let n)? = root[WireKey.nextNumber], JSNumber.isInteger(n), n >= 1 { declared = n }
-    return Board(nextNumber: Swift.max(declared, floor), tasks: resolveParents(tasks))
+    resolveParents(&byID)
+    return Board(nextNumber: Swift.max(declared, floor), byID: byID)
   }
 
-  /// `resolveParents(tasks)`, the repair `decode` ends with: a `parent` naming no task of `tasks`
+  /// `resolveParents(tasks)`, the repair `decode` ends with: a `parent` naming no task of the board
   /// becomes nil, and every task that is on a parent loop or leads into one is detached (nil), because
   /// a loop can only come from a hand-edited file and there is no principled place to cut it.
-  static func resolveParents(_ tasks: [BoardTask]) -> [BoardTask] {
-    // The effective parent of every task, from the ORIGINAL parent map (so a chain that leads into a loop is
-    // detected from every task on it).
-    var parentOf: [JSString: JSString] = [:]
-    var ids = Set<JSString>()
-    for task in tasks { ids.insert(task.id.raw) }
-    for task in tasks { if let parent = task.parent, ids.contains(parent.raw) { parentOf[task.id.raw] = parent.raw } }
-    // `endsAtRoot`: walking from the task must reach a task without a parent before revisiting one.
-    func endsAtRoot(_ id: JSString) -> Bool {
-      var seen = Set<JSString>()
-      var current: JSString? = id
-      while let at = current {
-        if !seen.insert(at).inserted { return false }
-        current = parentOf[at]
+  /// Tasks without a parent are never touched, so a board with no sub-issues costs one scan.
+  static func resolveParents(_ byID: inout OrderedDictionary<JSString, BoardTask>) {
+    let count = byID.count
+    guard byID.values.contains(where: { $0.parent != nil }) else { return }
+    // The board position of every task's parent, from the ORIGINAL parent map (so a chain that leads into a loop
+    // is detected from every task on it); -1 for no parent or a parent that is not a task of the board.
+    var parentIndex = [Int](repeating: -1, count: count)
+    for offset in 0..<count {
+      if let parent = byID.values[offset].parent, let index = byID.index(forKey: parent.raw) {
+        parentIndex[offset] = index
       }
-      return true
     }
-    return tasks.map { task in
-      var copy = task
-      let effective = parentOf[task.id.raw]
-      copy.parent = endsAtRoot(task.id.raw) ? effective.flatMap { TaskID(validating: $0) } : nil
-      return copy
+    var detached: [Int] = []
+    for offset in 0..<count where byID.values[offset].parent != nil {
+      // The walk must reach a task without a parent: a path without a repeat has at most `count` tasks, so more
+      // hops than that means it went round a loop.
+      var current = offset
+      var hops = 0
+      while current >= 0 && hops <= count {
+        current = parentIndex[current]
+        hops += 1
+      }
+      if parentIndex[offset] < 0 || current >= 0 { detached.append(offset) }
     }
+    for offset in detached { byID.values[offset].parent = nil }
   }
 
   /// `JSON.stringify({version: 1, nextNumber, tasks}, null, 2) + "\n"`; key order fixed.
