@@ -15,6 +15,7 @@
 //   if let issue = gnome.inspector { IssueInspector(issue: issue).id(issue.id) } // InspectorFacts
 //   gnome.setStatus(card.id, .done)                                              // StatusID, IssueID
 
+public import Foundation
 internal import GnomeIntegrations
 internal import JSCompat
 internal import TaskboardCore
@@ -53,6 +54,14 @@ nonisolated public enum StatusID: CaseIterable, Hashable, Sendable, Identifiable
     case .done: .done
     }
   }
+
+  /// The wire id of the status (`in_progress`): the stable spelling a preference stores, derived from the core's.
+  var persistentID: String { core.id.string }
+
+  init?(persistentID: String) {
+    guard let status = Status(id: JSString(persistentID)) else { return nil }
+    self.init(status)
+  }
 }
 
 /// An issue id as the UI sees it: `TB-12`. Opaque to views (equality, hashing, drag payload text). Ids are never
@@ -87,13 +96,17 @@ nonisolated public struct TagKey: Hashable, Sendable {
 }
 
 /// The app's filter: tag + query only (the UI never uses source/overdue/dueBy; docs/spec/03 section F). The same
-/// semantics as MCP `list_tasks` (one `TaskFilter`, shared with the server).
+/// semantics as MCP `list_tasks` (one `TaskFilter`, shared with the server), plus the Done column's age window.
 nonisolated public struct BoardFilter: Hashable, Sendable {
   public var tag: TagKey?
   public var query: String
-  public init(tag: TagKey? = nil, query: String = "") {
+  /// The Done column leaves out the issues completed before this instant and counts them in `ColumnFacts.hiddenCount`;
+  /// nil = no age window. No other column reads it, and it is not part of `TaskFilter` (MCP `list_tasks` has no such rule).
+  public var completedSince: Date?
+  public init(tag: TagKey? = nil, query: String = "", completedSince: Date? = nil) {
     self.tag = tag
     self.query = query
+    self.completedSince = completedSince
   }
 
   var taskFilter: TaskFilter { TaskFilter(status: nil, tag: tag?.key, query: JSString(query)) }
@@ -230,14 +243,36 @@ nonisolated public struct CardFacts: Identifiable, Hashable, Sendable {
   /// `BoardTask.searchHaystack`, for the query filter.
   let haystack: JSString
   let tagKeys: Set<JSString>
+  /// When a Done issue was completed (`CardFacts.completionInstant`), for the Done column's age window. nil: not Done, or
+  /// no instant to compare (an unparsable stamp, a fixture card): such a card is never hidden by the window.
+  let completedAt: Date?
 }
 
 /// One board column, already filtered and ordered (`updatedAt` descending, stable).
 nonisolated public struct ColumnFacts: Hashable, Sendable, Identifiable {
   public let status: StatusID
+  /// The cards to draw: what matches the filter, less the Done cards its age window hides.
   public let cards: [CardFacts]
+  /// Cards that match the filter and that the age window hides (always 0 outside the Done column).
+  public let hiddenCount: Int
   public var id: StatusID { status }
-  public var count: Int { cards.count }
+  /// Every card that matches the filter, hidden ones included: what the column header says.
+  public var count: Int { cards.count + hiddenCount }
+
+  init(status: StatusID, cards: [CardFacts], hiddenCount: Int = 0) {
+    self.status = status
+    self.cards = cards
+    self.hiddenCount = hiddenCount
+  }
+}
+
+/// The row at the end of the Done column body: what the age window hides, or that it is lifted. Produced by
+/// `Gnome.footer(of:)`; the view draws the text and the command button for the case.
+nonisolated public enum ColumnFooter: Hashable, Sendable {
+  /// `count` completed issues older than the window are not listed (`すべて表示` offered).
+  case hidden(count: Int)
+  /// Every completed issue is listed (`最近7日間のみ表示` offered).
+  case showingAll
 }
 
 nonisolated public enum SidebarItem: Hashable, Sendable {
@@ -428,9 +463,19 @@ nonisolated extension SubIssueRow {
 }
 
 nonisolated extension CardFacts {
+  /// When a Done task was completed: the `at` of its LAST `completed` timeline item (a task completed, reopened and
+  /// completed again counts from the second time), else `updatedAt`. `Date.parse` semantics, so a zone-less stamp is read
+  /// in `zone`. nil when the task is not Done or the stamp does not parse.
+  static func completionInstant(of task: BoardTask, in zone: any JSTimeZone) -> Date? {
+    guard task.status == .done else { return nil }
+    let stamp = task.timeline.last { if case .completed = $0 { true } else { false } }?.at ?? task.updatedAt
+    let milliseconds = stamp.epochMilliseconds(in: zone)
+    return milliseconds.isNaN ? nil : Date(timeIntervalSince1970: milliseconds / 1000)
+  }
+
   /// Everything a card draws, derived once per snapshot by `BoardIndex`: the checklist progress is nil without items,
   /// the run count is the number of `run` timeline items, and the haystack is the one the MCP `list_tasks` query uses.
-  init(task: BoardTask) {
+  init(task: BoardTask, zone: any JSTimeZone) {
     let progress = checklistProgress(task.description)
     self.init(
       id: IssueID(task.id), idText: task.id.raw.string, title: task.title.value.string,
@@ -442,7 +487,8 @@ nonisolated extension CardFacts {
         LinkChip(
           label: linkLabel($0).string, url: $0.url.href.string, faviconKey: FaviconKey.of($0.url).string)
       },
-      haystack: task.searchHaystack, tagKeys: Set(task.tags.map { TagList.key($0) }))
+      haystack: task.searchHaystack, tagKeys: Set(task.tags.map { TagList.key($0) }),
+      completedAt: CardFacts.completionInstant(of: task, in: zone))
   }
 }
 

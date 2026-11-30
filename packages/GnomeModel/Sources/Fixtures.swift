@@ -92,7 +92,7 @@ nonisolated extension CardFacts {
   /// A card from plain values (haystack and tag keys derived), for fixtures and tests.
   init(
     number: Int, title: String, status: StatusID, tags: [String] = [], links: [(label: String, url: String)] = [],
-    description: String = "", runCount: Int = 0, due: DueValue? = nil
+    description: String = "", runCount: Int = 0, due: DueValue? = nil, completedAt: Date? = nil
   ) {
     let rows = PreviewBoard.rows(of: description)
     let checkboxes = rows.compactMap { row -> Bool? in
@@ -106,13 +106,14 @@ nonisolated extension CardFacts {
       links: links.map { LinkChip(label: $0.label, url: $0.url, faviconKey: PreviewBoard.faviconKey(of: $0.url)) },
       haystack: JSString(
         (["TB-\(number)", title, description] + tags).joined(separator: "\n").lowercased()),
-      tagKeys: Set(tags.map { TagList.key(JSString($0)) }))
+      tagKeys: Set(tags.map { TagList.key(JSString($0)) }), completedAt: completedAt)
   }
 
+  /// A card that changes status is newly placed there: whatever it was completed at no longer applies.
   func with(status: StatusID) -> CardFacts {
     CardFacts(
       id: id, idText: idText, title: title, status: status, runCount: runCount, checklist: checklist, due: due,
-      tags: tags, links: links, haystack: haystack, tagKeys: tagKeys)
+      tags: tags, links: links, haystack: haystack, tagKeys: tagKeys, completedAt: nil)
   }
 }
 
@@ -251,8 +252,10 @@ nonisolated extension PreviewBoard {
         ], description: tb5Description, runCount: 2, due: due(2026, 12, 1, (10, 0))),
       CardFacts(
         number: 6, title: "カンバンの列とステータスアイコンを実装する", status: .done, tags: ["board"], description: tb6Description,
-        due: due(2026, 11, 28)),
-      CardFacts(number: 8, title: "Notion のOAuth接続を確認する", status: .done, tags: ["links"]),
+        due: due(2026, 11, 28), completedAt: localInstant(11, 29, 11, 30)),
+      CardFacts(
+        number: 8, title: "Notion のOAuth接続を確認する", status: .done, tags: ["links"],
+        completedAt: localInstant(11, 30, 8, 30)),
     ]
 
     func card(_ number: Int) -> CardFacts {
@@ -330,6 +333,35 @@ nonisolated extension PreviewBoard {
         service: .slack, name: "Slack", status: l10n.notConnected, tone: .neutral, action: .enterToken),
       google: IntegrationsModel.Row(
         service: .google, name: "Google", status: l10n.notConnected, tone: .neutral, action: .enterClient))
+  }
+}
+
+// MARK: - The seed with old completions
+
+nonisolated extension PreviewBoard {
+  /// A local instant of 2026 in the process calendar, which is the one `LocalClock(fixed:)` reads its day with.
+  static func localInstant(_ month: Int, _ day: Int, _ hour: Int = 12, _ minute: Int = 0) -> Date {
+    let parts = DateComponents(year: 2026, month: month, day: day, hour: hour, minute: minute)
+    guard let date = Calendar.current.date(from: parts) else {
+      preconditionFailure("fixture instant is not a valid date")  // SAFETY: the dates passed are literals
+    }
+    return date
+  }
+
+  /// The seed plus three Done issues completed 8 to 25 days before the frozen clock (2026-11-30): the Done column's
+  /// 7-day window hides them and its footer has a count to show. A separate board, so the seed's other snapshots keep
+  /// their layout.
+  public static var withOldCompletions: PreviewBoard {
+    var board = seed
+    board.cards += [
+      CardFacts(
+        number: 10, title: "ベンチマークの結果を共有する", status: .done, tags: ["perf"], completedAt: localInstant(11, 22)),
+      CardFacts(
+        number: 11, title: "リリースノートを書く", status: .done, tags: ["docs"], completedAt: localInstant(11, 18)),
+      CardFacts(
+        number: 12, title: "古いタグを整理する", status: .done, tags: ["board"], completedAt: localInstant(11, 5)),
+    ]
+    return board
   }
 }
 

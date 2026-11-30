@@ -8,6 +8,9 @@
 //                      the fixture's own `index` writer): who wrote the snapshot the index came from.
 //   selection, tagFilter, query, sheet, deleteRequest, draggedIDs, searchFocusRequest  <- navigation intents
 //                      (+ `receive` reconciles tagFilter and deleteRequest)
+//   showsAllCompleted  <- showAllCompleted() / showRecentCompleted() only (transient: a launch starts with the recent
+//                      window). The folded columns are `preferences.collapsedColumns`, written by collapseColumn /
+//                      expandColumn only.
 //   favicons        <- the enricher's favicon stream only
 //   mcpEnabled      <- refreshConfig() only (config.json is not on the event stream)
 //   attention / clock / preferences / integrations / context  <- their own objects, owned here for the app's lifetime
@@ -17,7 +20,7 @@
 //   inspector = the selection resolved in `index`: the inspector is presented iff it is non-nil. Ids are never
 //     reused (nextNumber is monotonic), so a deleted issue's id can never resurrect; that is why selection needs no
 //     "vanished" rule and why create-then-select is race-free in either event order.
-//   filter = (tagFilter, query); columns = index.column(status, matching: filter)
+//   filter = (tagFilter, query, the Done age window); columns = index.column(status, matching: filter)
 //
 // The command table: `AppCommand` (AppCommand.swift) is the verb list; `isEnabled(_:on:)` / `perform(_:on:)` are its
 // one implementation; the intent methods below (and in Gnome+Intents.swift) are what `perform` calls.
@@ -114,6 +117,10 @@ public final class Gnome {
   /// Bumped by `AppCommand.focusSearch`; the board view focuses the search field when it changes (the view owns the
   /// `@FocusState`, the model owns the verb).
   public private(set) var searchFocusRequest = 0
+  /// Whether the Done column lists every completed issue instead of the last `LocalClock.recentDays` days' (the footer's
+  /// すべて表示 / 最近7日間のみ表示). Not persisted: a launch starts tidy. Written only by `showAllCompleted()` and
+  /// `showRecentCompleted()`.
+  public private(set) var showsAllCompleted = false
   /// The update flow (ADR 0003). Written only by the intents in Update.swift, and by the fixture initializer.
   public internal(set) var update: UpdateState = .idle
 
@@ -136,7 +143,20 @@ public final class Gnome {
   /// index, so a view that only needs the Bool reads it in a tiny body of its own (`InspectorGate`), never in one that
   /// would be re-evaluated for nothing on every switch from one issue to another.
   public var isInspectorOpen: Bool { selection.map { index.hasIssue($0) } ?? false }
-  public var filter: BoardFilter { BoardFilter(tag: tagFilter, query: query) }
+  /// The age window applies unless everything is shown or a search is under way (searching must find old issues). The
+  /// tag filter does not lift it. `clock.recentCutoff` moves once a day, so a minute tick re-evaluates no column.
+  public var filter: BoardFilter {
+    let windowed = !showsAllCompleted && Gnome.isBlank(query)
+    return BoardFilter(tag: tagFilter, query: query, completedSince: windowed ? clock.recentCutoff : nil)
+  }
+  /// The columns folded into a strip (`Preferences.collapsedColumns`, persisted).
+  public var collapsedColumns: Set<StatusID> { preferences.collapsedColumns }
+  /// The Done column's footer row: only while something is hidden or everything is shown; no other column has one.
+  public func footer(of column: ColumnFacts) -> ColumnFooter? {
+    guard column.status == .done else { return nil }
+    if showsAllCompleted { return .showingAll }
+    return column.hiddenCount > 0 ? .hidden(count: column.hiddenCount) : nil
+  }
   public var sidebarSelection: SidebarItem { tagFilter.map(SidebarItem.tag) ?? .issues }
 
   // MARK: Owned sub-models (app lifetime)
@@ -367,9 +387,9 @@ public final class Gnome {
       )
       let snapshotOrigin: IndexOrigin = origin == .local && added.isEmpty ? .local : .external
       if storedConnection != .ready {
-        index = BoardIndex(board: board, reusing: index)
+        index = BoardIndex(board: board, reusing: index, zone: zone)
         indexOrigin = snapshotOrigin
-      } else if let next = index.updated(to: board) {
+      } else if let next = index.updated(to: board, zone: zone) {
         index = next
         indexOrigin = snapshotOrigin
       }
@@ -422,6 +442,15 @@ public final class Gnome {
   public func clearTagFilter() { tagFilter = nil }
 
   func requestSearchFocus() { searchFocusRequest += 1 }
+
+  /// Folds / opens a column. Idempotent: the preference writes only a change.
+  public func collapseColumn(_ status: StatusID) { preferences.setCollapsed(status, true) }
+
+  public func expandColumn(_ status: StatusID) { preferences.setCollapsed(status, false) }
+
+  public func showAllCompleted() { showsAllCompleted = true }
+
+  public func showRecentCompleted() { showsAllCompleted = false }
 
   public func presentNewIssue(_ status: StatusID = .default) {
     guard sheet == nil else { return }

@@ -47,3 +47,11 @@ apply; these add to them.
   periodic check (10 s after launch, then every 6 h, while `gnome-update-auto` is on) is a `Gnome.spawn` loop that sleeps on the
   injectable `Attention.Timing`; a build that cannot install never polls. Views read `UpdateFacts`, never a `GnomeInstall` type.
   **[test]** (fake `gh`, `ManualTime`) + **[build]** (internal imports)
+- **M14** The Done age window ([UI map](../../docs/adr/0002-ui-map.md) rows 13-14): `Gnome.filter` sets `BoardFilter.completedSince`
+  to `clock.recentCutoff` (the start of the local day six days back, assigned only when it changes, so a minute tick
+  re-evaluates no column) unless `showsAllCompleted` is on or the trimmed query is non-empty; the tag filter never lifts
+  it. `BoardIndex.column` applies it to `.done` only, against `CardFacts.completedAt` (the last `completed` timeline `at`,
+  else `updatedAt`, parsed once per snapshot with the model's zone), and counts the rest in `ColumnFacts.hiddenCount`;
+  `ColumnFacts.count` includes them. `showsAllCompleted` is transient (written only by `showAllCompleted()` /
+  `showRecentCompleted()`); the folded columns persist in `Preferences.collapsedColumns` (written only by
+  `collapseColumn` / `expandColumn`). **[test]** (`CompletedWindowTests`, `CollapsedColumnsTests`)

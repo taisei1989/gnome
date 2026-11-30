@@ -8,6 +8,8 @@
 //   // model: the run dialog's last selection, written only after a SUCCESSFUL start
 //   let wanted = preferences.savedRunSelection                      // nil when never saved or unreadable
 //   preferences.saveRunSelection(selection)
+//   // columns folded into a strip, written only by Gnome.collapseColumn / expandColumn
+//   gnome.preferences.collapsedColumns                              // Set<StatusID>
 
 public import Foundation
 internal import GnomeIntegrations
@@ -29,6 +31,9 @@ public final class Preferences {
   public var autoCheckForUpdates: Bool { didSet { defaults.set(autoCheckForUpdates, forKey: Self.updateAutoKey) } }
   /// "gnome-agent-run": the JSON run selection, written only after a SUCCESSFUL run start.
   private(set) var savedRunSelectionJSON: String?
+  /// "gnome-collapsed-columns": the columns folded into a strip, stored as status ids (`in_progress`), none by default.
+  /// Written only by `setCollapsed` (`Gnome.collapseColumn` / `expandColumn`).
+  public private(set) var collapsedColumns: Set<StatusID>
 
   /// The concrete UI language (`ja` or `en`), resolving `.system` against `preferredLanguages`.
   public var resolvedLanguage: AppLanguage {
@@ -56,6 +61,7 @@ public final class Preferences {
   static let iconKey = "gnome-icon"
   static let runKey = "gnome-agent-run"
   static let updateAutoKey = "gnome-update-auto"
+  static let collapsedColumnsKey = "gnome-collapsed-columns"
 
   public init(
     defaults: UserDefaults = .standard,
@@ -70,6 +76,18 @@ public final class Preferences {
     iconVariant = IconVariant(rawValue: defaults.string(forKey: Self.iconKey) ?? "") ?? .dark
     autoCheckForUpdates = defaults.object(forKey: Self.updateAutoKey) as? Bool ?? true
     savedRunSelectionJSON = defaults.string(forKey: Self.runKey)
+    collapsedColumns = Set(
+      (defaults.stringArray(forKey: Self.collapsedColumnsKey) ?? []).compactMap(StatusID.init(persistentID:)))
+  }
+
+  /// Folds or opens one column. The stored list is in column order, whatever order the user folded them in; an id this
+  /// build does not know (a status a later version adds) is dropped on read and not written back.
+  func setCollapsed(_ status: StatusID, _ collapsed: Bool) {
+    var next = collapsedColumns
+    if collapsed { next.insert(status) } else { next.remove(status) }
+    guard next != collapsedColumns else { return }
+    collapsedColumns = next
+    defaults.set(StatusID.allCases.filter(next.contains).map(\.persistentID), forKey: Self.collapsedColumnsKey)
   }
 
   /// `savedRunSelection()`: the stored JSON, or nil when absent or unparsable (the reference falls back to `{}`).
