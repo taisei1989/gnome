@@ -27,7 +27,8 @@ struct SlackConnectorTests {
         }
       }
       connector = SlackConnector(
-        secrets: secrets, session: FakeServer.session(for: [server]), apiBase: "\(server.origin)/api")
+        secrets: secrets, session: FakeServer.session(for: [server]), apiBase: "\(server.origin)/api",
+        requestTimeout: 300)
     }
   }
 

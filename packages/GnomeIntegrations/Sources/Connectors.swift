@@ -515,6 +515,7 @@ public actor SlackConnector: SlackTitleResolver {
   private let secrets: any SecretStore
   private let session: URLSession
   private let apiBase: String
+  private let requestTimeout: TimeInterval
   private var credential: SlackCredential?
   private var loaded = false
 
@@ -522,11 +523,13 @@ public actor SlackConnector: SlackTitleResolver {
     self.init(secrets: secrets, session: session, apiBase: "https://slack.com/api")
   }
 
-  /// Tests point the connector at a fake Slack API.
-  init(secrets: any SecretStore, session: URLSession, apiBase: String) {
+  /// Tests point the connector at a fake Slack API. A test that is not about the timeout raises it: the parallel pass can
+  /// stall every fake request for longer than 15 s on a 3-core runner.
+  init(secrets: any SecretStore, session: URLSession, apiBase: String, requestTimeout: TimeInterval = 15) {
     self.secrets = secrets
     self.session = session
     self.apiBase = apiBase
+    self.requestTimeout = requestTimeout
   }
 
   private func loadIfNeeded() {
@@ -551,7 +554,7 @@ public actor SlackConnector: SlackTitleResolver {
     if !query.isEmpty { text += "?" + OAuthFlow.formEncoded(query) }
     guard let url = URL(string: text) else { throw URLError(.badURL) }
     var request = URLRequest(url: url)
-    request.timeoutInterval = 15
+    request.timeoutInterval = requestTimeout
     request.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
     request.setValue("application/json", forHTTPHeaderField: "accept")
     let (data, response) = try await session.data(for: request, delegate: RefuseHTTPRedirects())
