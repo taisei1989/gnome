@@ -282,6 +282,46 @@ extension GnomeUISuite {
       }
     }
 
+    @Test func settingsContext() {
+      let height = 1100
+      let empty = pane("settings-context-empty", gnome: Fixture.gnome(), height: height) { ContextPane() }
+      Expect.rendered(empty, width: Int(Metric.settingsWidth), height: height, minInk: 0.003)
+      let saved = pane(
+        "settings-context", gnome: Fixture.gnome(board: .withContext(.sample())), height: height
+      ) { ContextPane() }
+      Expect.rendered(saved, width: Int(Metric.settingsWidth), height: height, minInk: 0.003)
+      for (with, without) in zip(saved, empty) {
+        #expect(with.pixels() != without.pixels(), "\(with.mode): the saved entries are drawn")
+      }
+      let english = pane(
+        "settings-context-en",
+        gnome: Fixture.gnome(board: .withContext(.sample(language: .en), language: .en), language: .en),
+        height: height, modes: Snapshot.plainModes
+      ) { ContextPane() }
+      Expect.rendered(english, width: Int(Metric.settingsWidth), height: height, minInk: 0.003)
+    }
+
+    @Test func settingsContextWarnsAboutACorruptFileAndShowsAFailedImport() {
+      let ja = L10n(.ja)
+      let corrupt = ContextFacts(load: .corrupt(path: "/Users/me/.taskboard/context.json"))
+      let warned = pane(
+        "settings-context-corrupt", gnome: Fixture.gnome(board: .withContext(corrupt)), height: 1100,
+        modes: Snapshot.plainModes
+      ) { ContextPane() }
+      Expect.rendered(warned, width: Int(Metric.settingsWidth), height: 1100, minInk: 0.003)
+      for shot in warned {
+        Expect.contains(shot, .warn, in: CGRect(x: 0, y: 0, width: 560, height: 120), tolerance: 0.02, "warning text")
+      }
+      var failed = ContextFacts.sample()
+      failed.lastImport = ContextFacts.ImportResult(
+        added: 0, updated: 0, skipped: 0, message: ja.contextImportNothingFound, isError: true)
+      let shots = pane(
+        "settings-context-import-error", gnome: Fixture.gnome(board: .withContext(failed)), height: 1100,
+        modes: [.light]
+      ) { ContextPane() }
+      Expect.rendered(shots, width: Int(Metric.settingsWidth), height: 1100, minInk: 0.003)
+    }
+
     @Test func settingsMCP() {
       let shots = pane("settings-mcp", gnome: Fixture.gnome(), height: 380) { MCPPane() }
       Expect.rendered(shots, width: Int(Metric.settingsWidth), height: 380, minInk: 0.003)

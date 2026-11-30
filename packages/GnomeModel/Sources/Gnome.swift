@@ -11,7 +11,7 @@
 //   favicons        <- the enricher's favicon stream only
 //   linkPreviews    <- Gnome+LinkPreviews.swift only (the selected issue's Google links, loaded once each)
 //   mcpEnabled      <- refreshConfig() only (config.json is not on the event stream)
-//   attention / clock / preferences / integrations  <- their own objects, owned here for the app's lifetime
+//   attention / clock / preferences / integrations / context  <- their own objects, owned here for the app's lifetime
 //   update, pendingOffer, checkInFlight  <- the update intents (Update.swift) only
 //
 // Derived, never stored (derive, do not sync):
@@ -150,6 +150,7 @@ public final class Gnome {
   public let clock: LocalClock
   public let preferences: Preferences
   public let integrations: IntegrationsModel
+  public let context: ContextModel
 
   // MARK: Private
 
@@ -203,8 +204,10 @@ public final class Gnome {
     attention = Attention(
       notifier: notifier ?? services?.notifier ?? UnavailableNotifier(), timing: timing, spawn: { Gnome.spawn($0) })
     integrations = IntegrationsModel(services: services, preferences: preferences, spawn: { Gnome.spawn($0) })
+    context = ContextModel(services: services, preferences: preferences, spawn: { Gnome.spawn($0) })
     integrations.googleChanged = { [weak self] in self?.reloadLinkPreviews() }
     integrations.googleDisconnecting = { [weak self] in self?.clearLinkPreviews() }
+    context.showError = { [weak self] error in self?.showContextError(error) }
   }
 
   isolated deinit {
@@ -227,6 +230,7 @@ public final class Gnome {
     gnome.linkPreviews = initial.linkPreviews
     gnome.mcpEnabled = initial.mcpEnabled
     gnome.integrations.applyPreview(boards, notifications: initial.notifications)
+    gnome.context.applyPreview(Dictionary(uniqueKeysWithValues: boards.map { ($0.key, $0.value.context) }))
     gnome.update = initial.update
     return gnome
   }
@@ -512,7 +516,12 @@ public final class Gnome {
 
   // MARK: Window
 
-  public func windowActivityChanged(_ active: Bool) { attention.windowActivityChanged(active) }
+  public func windowActivityChanged(_ active: Bool) {
+    attention.windowActivityChanged(active)
+    if active { context.refresh() }  // an agent may have written the context while the app was in the background
+  }
+
+  private func showContextError(_ error: TaskboardError) { attention.show(l10n.taskboardError(error)) }
 
   // MARK: Settings > MCP
 

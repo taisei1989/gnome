@@ -125,11 +125,33 @@ struct ContextApplyTests {
     #expect(try applying(.remove(key: "a"), to: .empty) == .empty)
   }
 
-  @Test func settingTheSameValueAgainRecordsTheNewWriterAndTime() throws {
-    let before = try context([("status", "busy")], at: t0, by: .you)
+  @Test func settingTheSameValueAgainChangesNothingNotEvenTheAuthor() throws {
+    let before = try context([("status", "busy"), ("focus", "gnome")], at: t0, by: .you)
     let after = try applying(.set(key: "status", value: "busy", by: .agent(name: "codex")), to: before, at: t1)
+    #expect(after == before)
+    let entry = try #require(after[key("status")])
+    #expect(entry.updatedAt == t0 && entry.by == .you)
+    #expect(after.updatedAt == t0)
+  }
+
+  @Test func theSameValueIsComparedAfterTrimmingBothEnds() throws {
+    let before = try context([("status", "busy\nuntil friday")], at: t0, by: .you)
+    let after = try applying(
+      .set(key: " status ", value: "\n busy\nuntil friday \u{3000}", by: .agent(name: "codex")), to: before, at: t1)
+    #expect(after == before)
+  }
+
+  @Test func aDifferentValueStillTakesTheNewTimeAndAuthor() throws {
+    let before = try context([("status", "busy")], at: t0, by: .you)
+    let after = try applying(.set(key: "status", value: "free", by: .agent(name: "codex")), to: before, at: t1)
     let entry = try #require(after[key("status")])
     #expect(entry.updatedAt == t1 && entry.by == .agent(name: "codex"))
+  }
+
+  @Test func theSameValueInAnotherCaseIsADifferentValue() throws {
+    let before = try context([("status", "busy")], at: t0, by: .you)
+    let after = try applying(.set(key: "status", value: "Busy", by: .agent(name: "codex")), to: before, at: t1)
+    #expect(try #require(after[key("status")]).by == .agent(name: "codex"))
   }
 
   @Test func aChangeNeverMutatesTheContextItWasAppliedTo() throws {

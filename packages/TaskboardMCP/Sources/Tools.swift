@@ -1,17 +1,18 @@
-// The six v0.2.0 tools: spec (what tools/list says) and handler (what tools/call does) side by
-// side, keyed by one enum. Adding a tool = adding a case; the compiler then demands its spec and
+// The six v0.2.0 tools plus Gnome's own `set_context`: spec (what tools/list says) and handler (what tools/call
+// does) side by side, keyed by one enum. Adding a tool = adding a case; the compiler then demands its spec and
 // handler, and the golden replay demands its bytes. Tool order = `allCases` order. Verbatim strings
 // live in ToolSpecs.swift (ToolText), not here.
 //
 // The handlers may build ONLY the agent-facing commands (`addTask`, `updateTask`, `completeTask`).
 // repo-checks rule `mcp-commands` fails the build if this module references any other BoardCommand case.
+// The user context is not a board command: `set_context` goes through `store.applyContext`.
 //
 // MARK: Usage
 //
 //   // tools/list
 //   ["tools": .array(ToolName.allCases.map(\.listing))]
 //   // tools/call
-//   let output = try await tool.run(Args(object: object), store: store, env: environment)
+//   let output = try await tool.run(Args(object: object), store: store, env: environment, client: clientName)
 
 internal import JSCompat
 internal import TaskboardCore
@@ -24,6 +25,7 @@ enum ToolName: String, CaseIterable {
   case updateTask = "update_task"
   case completeTask = "complete_task"
   case notify
+  case setContext = "set_context"
 }
 
 enum ToolOutput: Sendable {
@@ -49,7 +51,7 @@ extension ToolName {
   var isReadOnly: Bool {
     switch self {
     case .listTasks, .getTask: true
-    case .addTask, .updateTask, .completeTask, .notify: false
+    case .addTask, .updateTask, .completeTask, .notify, .setContext: false
     }
   }
 
@@ -61,6 +63,7 @@ extension ToolName {
     case .updateTask: ToolText.updateTask
     case .completeTask: ToolText.completeTask
     case .notify: ToolText.notify
+    case .setContext: ToolText.setContext
     }
   }
 
@@ -69,16 +72,7 @@ extension ToolName {
   var inputSchema: JSONValue {
     switch self {
     case .listTasks:
-      return Schema.object(
-        properties: [
-          ("status", Schema.status),
-          ("tag", Schema.string(ToolText.listTag)),
-          ("query", Schema.string(ToolText.listQuery)),
-          ("source", Schema.string(ToolText.listSource)),
-          ("source_prefix", Schema.string(ToolText.listSourcePrefix)),
-          ("overdue", Schema.boolean(ToolText.listOverdue)),
-          ("due_by", Schema.string(ToolText.listDueBy)),
-        ], required: nil)
+      return Schema.object(properties: ToolName.listFilters, required: nil)
     case .getTask:
       return Schema.object(properties: [("id", Schema.string(ToolText.taskIdProperty))], required: ["id"])
     case .addTask:
@@ -124,10 +118,43 @@ extension ToolName {
             ]
           )
         ], required: ["message"])
+    case .setContext:
+      return Schema.object(
+        properties: [
+          (
+            "key",
+            [
+              "type": "string", "minLength": 1, "maxLength": .number(Double(ContextKey.maxLength)),
+              "description": .string(ToolText.contextKey),
+            ]
+          ),
+          (
+            "value",
+            [
+              "type": "string", "maxLength": .number(Double(UserContext.maxValueLength)),
+              "description": .string(ToolText.contextValue),
+            ]
+          ),
+        ], required: ["key", "value"])
     }
   }
 
-  func run(_ args: Args, store: TaskboardStore, env: MCPEnvironment) async throws(TaskboardError) -> ToolOutput {
+  /// `list_tasks` takes nothing but filters, so its schema properties ARE its filter arguments: the list that decides
+  /// whether a call is "unfiltered" (and so carries the user context) cannot drift from what the tool accepts.
+  private static let listFilters: [(JSString, JSONValue)] = [
+    ("status", Schema.status),
+    ("tag", Schema.string(ToolText.listTag)),
+    ("query", Schema.string(ToolText.listQuery)),
+    ("source", Schema.string(ToolText.listSource)),
+    ("source_prefix", Schema.string(ToolText.listSourcePrefix)),
+    ("overdue", Schema.boolean(ToolText.listOverdue)),
+    ("due_by", Schema.string(ToolText.listDueBy)),
+  ]
+
+  /// `client` is the `clientInfo.name` of `initialize`, already bounded (`ClientName`); only `set_context` uses it.
+  func run(_ args: Args, store: TaskboardStore, env: MCPEnvironment, client: JSString) async throws(TaskboardError)
+    -> ToolOutput
+  {
     switch self {
     case .listTasks:
       // Order is observable (fixture 46): status type, status membership, due_by type, tag, query,
@@ -150,6 +177,12 @@ extension ToolName {
       var counts = JSObject()
       for status in Status.allCases { counts[status.id] = .number(Double(tasks.filter { $0.status == status }.count)) }
       var result = JSObject()
+      // A context file that cannot be read (not just a corrupt one) must not take the board with it.
+      if !ToolName.listFilters.contains(where: { args.object[$0.0] != nil }),
+        case .ok(let context)? = try? await store.context(), let updatedAt = context.updatedAt
+      {
+        result["context"] = ToolName.contextSummary(context, updatedAt: updatedAt)
+      }
       result["total"] = .number(Double(tasks.count))
       result["counts"] = .object(counts)
       result["tasks"] = .array(tasks.sortedByUpdatedDescending().map(ToolName.summary))
@@ -185,7 +218,41 @@ extension ToolName {
       case .delivered: return .text("通知しました")
       case .queued: return .text("Gnome アプリが開いていないため、次に開いたときに表示します")
       }
+    case .setContext:
+      let rawKey = try args.requireString("key")
+      let value = try args.requireString("value")
+      let key = try ContextKey(parsing: rawKey)
+      let context = try await store.applyContext(.set(key: key.value, value: value, by: .agent(name: client)))
+      var result = JSObject()
+      if let entry = context[key] {
+        result["entry"] = ToolName.contextEntry(entry)
+      } else {
+        result["removed"] = .string(key.value)
+      }
+      result["count"] = .number(Double(context.entries.count))
+      return .value(.object(result))
     }
+  }
+}
+
+extension ToolName {
+  /// The `list_tasks` context: `{updatedAt, entries: [{key, value, updatedAt, by}, ...]}`. An array, not an object keyed
+  /// by `key`: a JS object enumerates integer-like keys first (`JSObject`), which would reorder the owner's list.
+  static func contextSummary(_ context: UserContext, updatedAt: JSString) -> JSONValue {
+    var object = JSObject()
+    object["updatedAt"] = .string(updatedAt)
+    object["entries"] = .array(context.entries.map(contextEntry))
+    return .object(object)
+  }
+
+  /// The `set_context` entry: `{key, value, updatedAt, by}` with `by` as the file spells it (`you`, `agent:<name>`).
+  static func contextEntry(_ entry: ContextEntry) -> JSONValue {
+    var object = JSObject()
+    object["key"] = .string(entry.key.value)
+    object["value"] = .string(entry.value)
+    object["updatedAt"] = .string(entry.updatedAt)
+    object["by"] = .string(entry.by.persisted)
+    return .object(object)
   }
 }
 
@@ -299,10 +366,12 @@ struct Args {
 /// `callTool` after the argument checks: the per-call config gate (`mcpDisabled` beats the tool's own
 /// validation), then `run`; any `TaskboardError` becomes `{"content":[{"type":"text","text": message}],"isError":true}`.
 /// Returns the JSON-RPC `result` object.
-func execute(_ tool: ToolName, _ arguments: JSObject, store: TaskboardStore, env: MCPEnvironment) async -> JSONValue {
+func execute(
+  _ tool: ToolName, _ arguments: JSObject, store: TaskboardStore, env: MCPEnvironment, client: JSString
+) async -> JSONValue {
   do {
     guard try await store.config().mcpEnabled else { return errorResult(TaskboardError.mcpDisabled.message) }
-    switch try await tool.run(Args(object: arguments), store: store, env: env) {
+    switch try await tool.run(Args(object: arguments), store: store, env: env, client: client) {
     case .value(let value):
       var result = JSObject()
       result["content"] = .array([textBlock(JSON.stringify(value, indent: 2))])

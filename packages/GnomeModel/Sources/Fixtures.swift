@@ -37,6 +37,8 @@ nonisolated public struct PreviewBoard: Sendable {
   public var slack: IntegrationsModel.Row
   public var google: IntegrationsModel.Row
   public var notifications: NotificationAuthorization = .prompt
+  /// What Settings > コンテキスト shows.
+  public var context = ContextFacts(load: .empty)
   /// The update flow the fixture window shows (Settings > 一般 > アップデート, the sidebar row).
   public var update: UpdateState = .upToDate(ProductVersion.text)
   /// Why the fixture cannot install an update (L10n text); nil = it can.
@@ -370,4 +372,37 @@ nonisolated extension PreviewBoard {
     }
     return data
   }()
+}
+
+// MARK: - The seed with a saved context
+
+nonisolated extension ContextFacts {
+  /// Three entries as Settings > コンテキスト lists them (one written by an agent), and a finished import.
+  public static func sample(language: AppLanguage = .ja) -> ContextFacts {
+    let l10n = L10n(language)
+    return ContextFacts(
+      load: .loaded,
+      rows: [
+        Row(
+          key: "role", value: "個人開発者。macOS アプリを作っている。", authorLabel: l10n.contextAuthorYou, updatedLabel: "11/30 09:00"),
+        Row(
+          key: "this_week_focus", value: "コンテキスト機能のリリース。\n週末までに設定画面を仕上げる。",
+          authorLabel: l10n.contextAuthorAgent("claude-code"), updatedLabel: "11/30 08:40"),
+        Row(
+          key: "working_hours", value: "平日 10:00-19:00", authorLabel: l10n.contextAuthorYou, updatedLabel: "11/29 18:12"
+        ),
+      ],
+      lastImport: ImportResult(
+        added: 2, updated: 1, skipped: 0, message: l10n.contextImported(added: 2, updated: 1, skipped: 0),
+        isError: false))
+  }
+}
+
+nonisolated extension PreviewBoard {
+  /// The seed with Settings > コンテキスト showing `context`.
+  public static func withContext(_ context: ContextFacts, language: AppLanguage = .ja) -> PreviewBoard {
+    var board = seed(language: language)
+    board.context = context
+    return board
+  }
 }

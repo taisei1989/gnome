@@ -75,6 +75,11 @@ nonisolated extension Metric {
   /// itself is 80.
   public static let copyButtonMinWidth: CGFloat = 104
   public static let copyButtonLabelMinWidth: CGFloat = copyButtonMinWidth - 24
+  /// NEW (Gnome only, no reference rule), Settings > コンテキスト: the scrolling copy box that holds a prompt (about nine
+  /// lines of monospaced text), the paste box and a saved value.
+  public static let contextPromptHeight: CGFloat = 150
+  public static let contextPasteHeight: (min: CGFloat, max: CGFloat) = (96, 220)
+  public static let contextValueMaxHeight: CGFloat = 160
   /// Sidebar footer (設定): 16 / 8 (A.4, `.side-foot`).
   public static let sidebarFooterInsets = EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)
 }

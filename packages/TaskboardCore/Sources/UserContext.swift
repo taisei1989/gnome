@@ -7,9 +7,9 @@
 //   // Store: fresh read under the lock, pure apply, atomic write. A corrupt file is never overwritten.
 //   let next = try ContextFile.decode(text).applying(.set(key: "status", value: "shipping", by: .you), now: now)
 //   let bytes = next.encodedForDisk()
-//   // App import: upsert every pair, keep the keys the paste does not mention, keep unchanged entries as they were
+//   // App import: upsert every pair, keep the keys the paste does not mention
 //   .merge(pairs, by: .you)
-//   // MCP set_context: an empty value removes the key
+//   // MCP set_context: an empty value removes the key; the same value again changes nothing, not even the author
 //   .set(key: key, value: value, by: .agent(name: clientName))
 //   // Reading: the list in insertion order, and when anything last changed
 //   context.entries.map(\.key.value); context.updatedAt
@@ -85,12 +85,14 @@ public struct ContextEntry: Hashable, Sendable {
 
 /// The closed set of ways the context changes. Raw inputs: keys and values are validated inside `applying`.
 public enum ContextChange: Sendable {
-  /// Insert or replace one entry. A value that is empty after trimming removes the key instead.
+  /// Insert or replace one entry. A value that is empty after trimming removes the key instead. A value equal to the
+  /// current one (after trimming) changes nothing and keeps `updatedAt` and `by`, so an agent that repeats the owner's
+  /// text does not take authorship of it.
   case set(key: JSString, value: JSString, by: ContextAuthor)
   /// Remove one entry; a missing key is not an error.
   case remove(key: JSString)
-  /// Import: `.set` for each pair in order, except that an entry whose value is unchanged keeps its `updatedAt` and
-  /// `by`, so pasting the same text twice changes nothing. Keys the pairs do not mention are kept.
+  /// Import: `.set` for each pair in order, so pasting the same text twice changes nothing. Keys the pairs do not
+  /// mention are kept.
   case merge([(key: JSString, value: JSString)], by: ContextAuthor)
 }
 
@@ -121,21 +123,21 @@ public struct UserContext: Hashable, Sendable {
     var next = self
     switch change {
     case .set(let key, let value, let author):
-      try next.upsert(key: key, value: value, by: author, now: now, keepingUnchanged: false)
+      try next.upsert(key: key, value: value, by: author, now: now)
     case .remove(let key):
       next.byKey.removeValue(forKey: try ContextKey(parsing: key))
     case .merge(let pairs, let author):
       for pair in pairs {
-        try next.upsert(key: pair.key, value: pair.value, by: author, now: now, keepingUnchanged: true)
+        try next.upsert(key: pair.key, value: pair.value, by: author, now: now)
       }
     }
     if let violation = next.limitViolation { throw violation }
     return next
   }
 
-  private mutating func upsert(
-    key rawKey: JSString, value rawValue: JSString, by author: ContextAuthor, now: JSString, keepingUnchanged: Bool
-  ) throws(TaskboardError) {
+  private mutating func upsert(key rawKey: JSString, value rawValue: JSString, by author: ContextAuthor, now: JSString)
+    throws(TaskboardError)
+  {
     let key = try ContextKey(parsing: rawKey)
     let value = rawValue.trim()
     if value.isEmpty {
@@ -143,7 +145,7 @@ public struct UserContext: Hashable, Sendable {
       return
     }
     guard value.length <= UserContext.maxValueLength else { throw .contextValueTooLong }
-    if keepingUnchanged, byKey[key]?.value == value { return }
+    if byKey[key]?.value == value { return }
     byKey[key] = ContextEntry(key: key, value: value, updatedAt: now, by: author)
   }
 

@@ -3,6 +3,9 @@
 //   - `replies`: the COMPLETE expected reply sequence of the Swift server for that scenario, written as an edit
 //     of the golden: an integer is "the golden reply line with this index", a string is a literal line (as the
 //     comparator sees it, after normalization);
+//   - `replace`: `{"<golden reply index>": "<literal line>"}`, single golden replies swapped for a literal line. Unlike
+//     `replies` it composes: a `replies` script of another entry of the same scenario resolves its integer `n` to the
+//     replaced line, so two divergences can touch one scenario (D2 reorders scenario 01, D18 changes its `tools/list`);
 //   - `files`: the expected content of a file after the run (transcript form: the final newline is `\n(EOF)`),
 //     `<absent>` when the file must not exist.
 // A registered divergence that stops diverging FAILS the comparison (stale registry), so the list stays true.
@@ -36,6 +39,8 @@ public struct DivergenceRegistry: Sendable {
     public let summary: String
     /// nil = the replies are the golden's.
     public let replies: [Reply]?
+    /// Golden reply index -> the literal line that replaces it (see the file header).
+    public let replace: [Int: String]
     public let files: [FileOverride]
   }
 
@@ -59,12 +64,16 @@ public struct DivergenceRegistry: Sendable {
         if let line = element as? String { return .line(line) }
         return nil
       }
+      var replace: [Int: String] = [:]
+      for (key, line) in item["replace"] as? [String: String] ?? [:] {
+        if let index = Int(key) { replace[index] = line }
+      }
       let files = (item["files"] as? [[String: Any]] ?? []).map {
         FileOverride(name: $0["name"] as? String ?? "", expected: $0["expected"] as? String ?? "<absent>")
       }
       return Entry(
         id: item["id"] as? String ?? "", scenario: item["scenario"] as? String ?? "",
-        summary: item["summary"] as? String ?? "", replies: replies, files: files)
+        summary: item["summary"] as? String ?? "", replies: replies, replace: replace, files: files)
     }
     return DivergenceRegistry(entries: entries)
   }

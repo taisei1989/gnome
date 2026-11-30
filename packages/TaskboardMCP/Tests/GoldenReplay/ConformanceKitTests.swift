@@ -99,7 +99,7 @@ struct ConformanceKitTests {
     let entry = DivergenceRegistry.Entry(
       id: "DX", scenario: s.name, summary: "test",
       replies: [.line(#"{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}"#)],
-      files: [])
+      replace: [:], files: [])
     let registry = DivergenceRegistry(entries: [entry])
     // the run that matches the registered sequence passes ...
     let diverging = ReplayRun(
@@ -112,7 +112,8 @@ struct ConformanceKitTests {
     // and a registered entry identical to the golden is stale by itself
     let same = DivergenceRegistry(entries: [
       DivergenceRegistry.Entry(
-        id: "DY", scenario: s.name, summary: "", replies: s.expectedReplies.indices.map { .golden($0) }, files: [])
+        id: "DY", scenario: s.name, summary: "", replies: s.expectedReplies.indices.map { .golden($0) }, replace: [:],
+        files: [])
     ])
     #expect(
       Verdict.compare(s, perfectRun(s), registry: same).contains { $0.contains("does not differ from the golden") })

@@ -2,7 +2,8 @@
 
 Gnome is a native macOS kanban board (`Gnome.app`, [ADR 0002](adr/0002-native-app-layer.md), UI map
 [0002-ui-map](adr/0002-ui-map.md)) plus an MCP server
-(`gnome-mcp`) that is a byte-level drop-in for the reference `mcp-server.mjs` v0.2.0. Both run the **same Swift
+(`gnome-mcp`) that is a byte-level drop-in for the reference `mcp-server.mjs` v0.2.0, plus one Gnome-only tool,
+`set_context` (D18; it writes only `context.json`). Both run the **same Swift
 domain rules** and write the **same files** under `~/.taskboard`, so there is one implementation of every rule and
 two ordinary participants in one file protocol. The app and protocol replay tests are written in Swift. Full reasoning: [ADR 0001](adr/0001-monorepo-architecture.md).
 
@@ -85,6 +86,11 @@ the store or the core: `GnomeUI` imports only `GnomeModel` and `GnomeDesign`.
 - **User context.** `context.json` (facts about the owner, one value per key) has two writers, so it changes only through
   `TaskboardStore.applyContext(ContextChange)`: `context.lock` -> fresh read -> `UserContext.applying` (pure, limits checked
   on the result) -> atomic write. A file that is not a valid context is reported as `.corrupt` and never overwritten.
+  The MCP server reads it on every unfiltered `list_tasks` (key `context`, an array in the owner's order; absent when the
+  file is missing, empty, corrupt or unreadable, D17) and writes it only through `set_context` (D18), attributed to
+  `agent:<clientInfo.name>`. `set_context` is the one tool outside the reference and never touches `board.json`. The app
+  edits it in Settings > コンテキスト (`ContextModel`; `ContextText` parses and renders the `## key` text a pasted AI
+  answer uses).
 - **Time.** `now` and the time zone are injected (`TimestampClock`, `JSTimeZone`): the zone is a conformance input
   (due, overdue, timeline order of zone-less dates). Waiting (lock retries, lock timeout and staleness, notify
   polling) goes through an injected `StoreTimer`, real in production, manual in unit tests.

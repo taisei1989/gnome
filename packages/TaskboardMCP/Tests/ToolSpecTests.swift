@@ -5,10 +5,10 @@ import Testing
 
 @Suite("Tool specs")
 struct ToolSpecTests {
-  @Test func sixToolsInReferenceOrder() {
+  @Test func sevenToolsTheSixReferenceOnesFirst() {
     #expect(
       ToolName.allCases.map(\.rawValue) == [
-        "list_tasks", "get_task", "add_task", "update_task", "complete_task", "notify",
+        "list_tasks", "get_task", "add_task", "update_task", "complete_task", "notify", "set_context",
       ])
   }
 

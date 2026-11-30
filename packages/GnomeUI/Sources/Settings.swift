@@ -1,4 +1,4 @@
-// The Settings scene (CHANGE: a native Settings window with toolbar tabs replaces the 880x620 modal): 一般, 連携, MCP.
+// The Settings scene (CHANGE: a native Settings window with toolbar tabs replaces the 880x620 modal): 一般, 連携, コンテキスト, MCP.
 // 一般 ends with the アップデート section (ADR 0003). 連携 lives in IntegrationsPane.swift (the only GnomeUI file that may
 // `await`).
 
@@ -15,6 +15,7 @@ struct SettingsWindow: View {
     TabView {
       Tab(l10n.general, systemImage: "gearshape") { GeneralPane() }
       Tab(l10n.integrations, systemImage: "link") { IntegrationsPane() }
+      Tab(l10n.context, systemImage: "person.text.rectangle") { ContextPane() }
       Tab(l10n.mcp, systemImage: "server.rack") { MCPPane() }
     }
     .frame(width: Metric.settingsWidth)
@@ -23,6 +24,7 @@ struct SettingsWindow: View {
     .environment(\.locale, gnome.locale)
     .onAppear {
       gnome.integrations.refresh()
+      gnome.context.refresh()
       gnome.refreshConfig()
     }
   }
@@ -217,6 +219,8 @@ struct MCPPane: View {
 struct CopyBox: View {
   let text: String
   var l10n = L10n(.ja)
+  /// A long text (a prompt) scrolls inside a box of this height instead of growing the form.
+  var scrollHeight: CGFloat?
   @State private var feedback: CopyFeedback?
 
   /// How long the button label stays changed (reference: 1500 ms).
@@ -229,12 +233,7 @@ struct CopyBox: View {
 
   var body: some View {
     HStack(alignment: .top, spacing: 8) {
-      Text(verbatim: text).textRole(.mono).foregroundStyle(GnomeColor.muted.color)
-        .textSelection(.enabled)
-        .multilineTextAlignment(.leading)  // a LabeledContent trailing-aligns its content's wrapped lines
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 10).padding(.vertical, 6)
-        .contentBox(radius: Radius.control)
+      textBox
       TimelineView(.explicit(schedule)) { context in
         Button {
           copy()
@@ -242,6 +241,19 @@ struct CopyBox: View {
           Text(verbatim: label(at: context.date)).frame(minWidth: Metric.copyButtonLabelMinWidth)
         }
       }
+    }
+  }
+
+  @ViewBuilder private var textBox: some View {
+    let content = Text(verbatim: text).textRole(.mono).foregroundStyle(GnomeColor.muted.color)
+      .textSelection(.enabled)
+      .multilineTextAlignment(.leading)  // a LabeledContent trailing-aligns its content's wrapped lines
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, 10).padding(.vertical, 6)
+    if let scrollHeight {
+      ScrollView { content }.frame(height: scrollHeight).contentBox(radius: Radius.control)
+    } else {
+      content.contentBox(radius: Radius.control)
     }
   }
 
