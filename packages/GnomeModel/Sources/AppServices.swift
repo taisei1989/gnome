@@ -23,6 +23,8 @@ struct AppServices: Sendable {
   let notion: NotionConnector
   let slack: SlackConnector
   let google: GoogleConnector
+  /// Where link previews come from: `google` in the app, a fake in tests.
+  let thumbnails: any GoogleThumbnailResolver
   let processes: ProcessRunner
   let notifier: any SystemNotifier
   /// Release builds only: lockstep install of the embedded gnome-mcp (round 1). nil: never touches the install layout.
@@ -87,7 +89,8 @@ struct AppServices: Sendable {
     #endif
     return AppServices(
       store: store, bridge: bridge, enricher: enricher, notion: notion, slack: slack, google: google,
-      processes: processes, notifier: notifier, installer: installer, helperPath: installer == nil ? nil : helper,
+      thumbnails: google, processes: processes, notifier: notifier, installer: installer,
+      helperPath: installer == nil ? nil : helper,
       home: home,
       zone: SystemTimeZone(), updater: updater,
       updateEligibility: AppUpdater.eligibility(

@@ -12,11 +12,15 @@ Root rules ([AGENTS.md](../../AGENTS.md)) apply; these add to them.
   **[tool]** (repo-checks `banned`)
 - **I4** Notion, Slack and Google link titles resolve natively (ADR 0002; divergence D9 is withdrawn, D15 is Google):
   `NotionConnector` (hosted MCP, OAuth 2.1 public client), `SlackConnector` (a pasted User OAuth Token) and
-  `GoogleConnector` (the user's own Google Cloud "Desktop app" client id and secret, the Drive API; [docs/GOOGLE.md](../../docs/GOOGLE.md)),
-  four verbs each (`status`, `connect`, `disconnect`, `title`). OAuth always uses PKCE S256 and `state` validation; `resource`
-  (RFC 8707) is sent only to servers that implement it (Notion, not Google). A refresh is single-flight per connector, and a
-  rejected refresh means `needsReauth`, never a silent disconnect. A Google link keeps `kind: web` on disk (R4); `LinkSource`
-  routes it by its Drive file id. **[test]** (a fake authorization server)
+  `GoogleConnector` (a Google "Desktop app" OAuth client: the app's own, from its bundle, or one the user pastes; the Drive API
+  with the `drive.readonly` scope; [docs/GOOGLE.md](../../docs/GOOGLE.md)), four verbs each (`status`, `connect`, `disconnect`,
+  `title`); Google adds `thumbnail(for:)`, the link preview image (`GoogleThumbnailResolver`, best effort, nil on any trouble).
+  OAuth always uses PKCE S256 and `state` validation; `resource` (RFC 8707) is sent only to servers that implement it (Notion,
+  not Google). A refresh is single-flight per connector, and a rejected refresh means `needsReauth`, never a silent
+  disconnect. Every authorized Google request, title or thumbnail, goes through the one `authorized` loop (one refresh per
+  credential epoch; an answer obtained under a replaced or disconnected account is dropped). Google's Bearer goes only to the
+  Drive API and, for a thumbnail, to an https `*.googleusercontent.com` URL, with no redirect followed. A Google link keeps
+  `kind: web` on disk (R4); `LinkSource` routes it by its Drive file id. **[test]** (a fake authorization server)
 - **I5** The browser is injected (`WebAuthorizer`, `URLOpening`). Never import `AuthenticationServices`, `AppKit` or
   `SwiftUI` here; `Security` and `CryptoKit` are allowed (Keychain, PKCE). **[tool]** (repo-checks `imports`, `layers`)
 - **I6** Wire types (OAuth metadata, token sets, MCP results, Slack envelopes) are `internal`. Connectors expose only

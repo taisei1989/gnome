@@ -112,6 +112,8 @@ public final class IntegrationsModel {
 
   let services: AppServices?
   @ObservationIgnored private let spawn: Spawn
+  /// Told after the Google connection changed (a connect that succeeded, a disconnect): `Gnome` drops its link previews.
+  @ObservationIgnored var googleChanged: (@MainActor () -> Void)?
 
   /// `Gnome.spawn`, result ignored: nothing here cancels its work.
   private func later(_ work: @escaping @MainActor () async -> Void) { _ = spawn(work) }
@@ -224,6 +226,7 @@ public final class IntegrationsModel {
         let status = try await services.google.connect(
           clientID: clientID, clientSecret: clientSecret, authorize: authorize)
         self.google = self.googleRow(status)
+        self.googleChanged?()
         await services.enricher.retry(.google)
         then?(true)
       } catch {
@@ -252,6 +255,7 @@ public final class IntegrationsModel {
       later {
         // The status afterwards: a Keychain that refused the delete leaves the connection (and its row) in place.
         self.google = self.googleRow(await services.google.disconnect())
+        self.googleChanged?()
       }
     }
   }

@@ -46,3 +46,9 @@ apply; these add to them.
   periodic check (10 s after launch, then every 6 h, while `gnome-update-auto` is on) is a `Gnome.spawn` loop that sleeps on the
   injectable `Attention.Timing`; a build that cannot install never polls. Views read `UpdateFacts`, never a `GnomeInstall` type.
   **[test]** (fake `gh`, `ManualTime`) + **[build]** (internal imports)
+- **M13** Link previews: `Gnome.linkPreviews` (`LinkRow.url` -> image bytes) is written only by `Gnome+LinkPreviews.swift`. The
+  model, never a view, decides what loads: the selected issue's Google links (`LinkSource.google`), each tried once per
+  session and only while Google is connected; the cache and the tried set are cleared when the Google connection changes
+  (`IntegrationsModel.googleChanged`) and by リンク情報を再取得, a load that started before a clear drops its result, and the
+  cache holds at most `Gnome.maxLinkPreviews` images. The loads are `Gnome.spawn` tasks (M8) through `AppServices.thumbnails`
+  (the connector in the app, a fake in tests). **[test]** (`LinkPreviewTests`)

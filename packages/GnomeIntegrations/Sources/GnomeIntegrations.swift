@@ -17,6 +17,7 @@
 //   // Link titles + favicons: fed every board snapshot; writes back through the store
 //   await enricher.consider(board)
 
+public import Foundation
 public import JSCompat
 public import TaskboardCore
 
@@ -60,10 +61,16 @@ public protocol SlackTitleResolver: Sendable {
   func title(for url: HTTPURL) async throws -> JSString
 }
 
-/// Native Google Docs / Sheets / Slides / Drive link-title resolution. Implemented by `GoogleConnector` (the user's own
-/// OAuth client, the Drive API `files.get` name); a fake in tests.
+/// Native Google Docs / Sheets / Slides / Drive link-title resolution. Implemented by `GoogleConnector` (the Drive API
+/// `files.get` name); a fake in tests.
 public protocol GoogleTitleResolver: Sendable {
   func title(for url: HTTPURL) async throws -> JSString
+}
+
+/// The preview image of a Google link (Gnome only, on top of D15): the encoded thumbnail of the file, nil on any trouble
+/// (no connection, no thumbnail, an unexpected answer). Implemented by `GoogleConnector`; a fake in tests.
+public protocol GoogleThumbnailResolver: Sendable {
+  func thumbnail(for url: HTTPURL) async -> Data?
 }
 
 /// Which resolver a link goes to. `LinkKind` is persisted in `board.json` and frozen (R4), so a Google link stays

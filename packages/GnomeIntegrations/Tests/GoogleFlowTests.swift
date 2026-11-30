@@ -33,17 +33,39 @@ final class FakeGoogle: Sendable {
     var forbidden = false
     /// Holds the answer to a revocation back until opened.
     var revokeGate: Gate?
+    /// Drive file id -> the `thumbnailLink` files.get?fields=thumbnailLink answers with (none: the field is absent).
+    var thumbnailLinks: [String: String] = [:]
+    /// What the image host answers (a redirect when `imageRedirect` is set).
+    var image = Data("fake-png-bytes".utf8)
+    var imageType = "image/png"
+    var imageStatus = 200
+    var imageRedirect: String?
+    /// Statuses for the next image requests, consumed in order (401 = the Bearer is refused); then the normal logic.
+    var imageScript: [Int] = []
+    /// Holds the thumbnail metadata answer / the image answer back until opened.
+    var thumbnailGate: Gate?
+    var imageGate: Gate?
   }
 
   static let fileID = "1AbCdEfGhIjKlMnOpQrStUv"
   static let docURL = HTTPURL(normalizing: JSString("https://docs.google.com/document/d/\(fileID)/edit"))!
 
   let server: FakeServer
+  /// The thumbnail host: `*.googleusercontent.com`, like the real one, so the connector's host rule lets the Bearer through.
+  let images = FakeServer(host: "fake-\(UUID().uuidString.prefix(8).lowercased()).googleusercontent.com")
   let state = Mutex(State())
 
   init() {
     server = FakeServer()
     server.setHandler { [unowned self] request in self.handle(request) }
+    images.setHandler { [unowned self] request in self.serveImage(request) }
+  }
+
+  /// files.get answers `thumbnailLink` = a link on the image host, ending in the size suffix Drive uses.
+  func serveThumbnail(
+    for id: String = FakeGoogle.fileID, path: String = "/drive-storage/thumb-1", suffix: String = "=s220"
+  ) {
+    update { $0.thumbnailLinks[id] = "https://\(images.host)\(path)\(suffix)" }
   }
 
   func update(_ change: (inout State) -> Void) { state.withLock { change(&$0) } }
@@ -88,12 +110,31 @@ final class FakeGoogle: Sendable {
       guard authorized(request) else { return unauthorized }
       let id = String(request.path.dropFirst("/drive/v3/files/".count))
       guard !snapshot.missing.contains(id) else { return .json(["error": ["code": 404]], status: 404) }
+      if request.query["fields"] == "thumbnailLink" {
+        var reply = FakeResponse.json(snapshot.thumbnailLinks[id].map { ["thumbnailLink": $0] } ?? [:])
+        reply.gate = snapshot.thumbnailGate
+        return reply
+      }
       return .json(["name": snapshot.names[id] ?? "Untitled"])
     default: return .notFound
     }
   }
 
   private var unauthorized: FakeResponse { .json(["error": ["code": 401]], status: 401) }
+
+  /// The image host: the same Bearer rule as the Drive API, then the configured image (or redirect).
+  private func serveImage(_ request: FakeRequest) -> FakeResponse {
+    if let scripted = state.withLock({ $0.imageScript.isEmpty ? nil : $0.imageScript.removeFirst() }), scripted == 401 {
+      return unauthorized
+    }
+    guard authorized(request) else { return unauthorized }
+    let current = snapshot
+    if let location = current.imageRedirect { return FakeResponse(status: 302, headers: ["Location": location]) }
+    var reply = FakeResponse(
+      status: current.imageStatus, headers: ["content-type": current.imageType], body: current.image)
+    reply.gate = current.imageGate
+    return reply
+  }
 
   private func authorized(_ request: FakeRequest) -> Bool {
     let current = snapshot
@@ -251,7 +292,7 @@ struct GoogleFlowTests {
     let url = try #require(rig.authorizationURLs.first)
     let items = FakeRequest(method: "GET", url: url, headers: [:], body: Data()).query
     #expect(url.host == rig.google.server.host && url.path == "/auth")
-    #expect(items["scope"] == "https://www.googleapis.com/auth/drive.metadata.readonly")
+    #expect(items["scope"] == "https://www.googleapis.com/auth/drive.readonly")
     #expect(items["code_challenge_method"] == "S256" && (items["code_challenge"]?.count ?? 0) == 43)
     #expect(items["access_type"] == "offline" && items["prompt"] == "consent")
     #expect(items["resource"] == nil)
@@ -463,12 +504,12 @@ struct GoogleFlowTests {
 
   // MARK: Refresh racing a reconnect
 
-  private func waitFor(_ condition: () -> Bool) async throws {
+  func waitFor(_ condition: () -> Bool) async throws {
     let deadline = ContinuousClock.now + .seconds(60)
     while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
   }
 
-  private func reconnectAsAnotherAccount(_ rig: Rig) async throws {
+  func reconnectAsAnotherAccount(_ rig: Rig) async throws {
     rig.google.update {
       $0.refreshToken = "rt-B"
       $0.email = "b@example.com"
