@@ -111,17 +111,20 @@ public final class IntegrationsModel {
     let google: Row
   }
 
-  /// Fixture model only (Fixtures.swift): the rows and notification state of the preview board.
-  func applyPreview(_ board: PreviewBoard) {
-    previewRows = PreviewRows(github: board.github, notion: board.notion, slack: board.slack, google: board.google)
-    notifications = board.notifications
+  /// Fixture model only (Fixtures.swift): keep both row projections so Settings follows the language preference.
+  func applyPreview(_ boards: [AppLanguage: PreviewBoard], notifications: NotificationAuthorization) {
+    previewRowsByLanguage = boards.mapValues {
+      PreviewRows(github: $0.github, notion: $0.notion, slack: $0.slack, google: $0.google)
+    }
+    self.notifications = notifications
   }
 
   private var githubState = StoredRow()
   private var notionState = StoredRow()
   private var slackState = StoredRow()
   private var googleState = StoredRow()
-  private var previewRows: PreviewRows?
+  private var previewRowsByLanguage: [AppLanguage: PreviewRows]?
+  private var previewRows: PreviewRows? { previewRowsByLanguage?[preferences.resolvedLanguage] }
 
   public var github: Row { previewRows?.github ?? makeRow(.github, stored: githubState) }
   public var notion: Row { previewRows?.notion ?? makeRow(.notion, stored: notionState) }

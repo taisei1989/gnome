@@ -62,6 +62,31 @@ struct PreviewFixtureTests {
     #expect(gnome.inspector == nil)
   }
 
+  @Test func seedPreviewFollowsTheLanguageAndKeepsTheOpenIssueAndEdits() throws {
+    let preferences = Preferences(defaults: freshDefaults(), preferredLanguages: { ["en-GB"] })
+    let gnome = Gnome.preview(preferences: preferences)
+    let id = IssueID(text: "TB-5")
+    gnome.open(id)
+
+    #expect(gnome.integrations.google.status == "Not connected")
+    let english = try #require(gnome.inspector)
+    #expect(
+      english.links.compactMap(\.errorHelp) == ["Notion is not connected. Connect it in Settings → Integrations."])
+    #expect(english.subIssues.first?.accessibilityLabel.hasSuffix(", Todo") == true)
+
+    gnome.setStatus(id, .done)
+    preferences.language = .ja
+
+    #expect(gnome.integrations.google.status == "未接続")
+    let japanese = try #require(gnome.inspector)
+    #expect(japanese.id == id)
+    #expect(japanese.links.compactMap(\.errorHelp) == ["Notion が未接続です。設定の「連携」から接続してください。"])
+    #expect(japanese.subIssues.first?.accessibilityLabel.hasSuffix(", 未着手") == true)
+    #expect(japanese.status == .done)
+    #expect(gnome.index.column(.done, matching: gnome.filter).cards.first?.id == id)
+    #expect(japanese.timeline.count == english.timeline.count + 1)
+  }
+
   @Test func searchAndTagFilterRunOnTheFixtureHaystacks() {
     let gnome = Gnome.preview()
     gnome.query = "スクロール"

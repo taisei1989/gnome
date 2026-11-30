@@ -132,9 +132,9 @@ public final class Gnome {
   let services: AppServices?
   /// The process zone: formats the timeline's `M/d HH:mm`. Injected in tests.
   let zone: any JSTimeZone
-  /// Non-nil only in a fixture model (`Gnome.preview(_:)`, Fixtures.swift): the presentation values the views run on.
-  /// Written by `movePreview` (the one intent a fixture model honours) and the preview initializer.
-  private(set) var preview: PreviewBoard?
+  /// Fixture projections, initialized together and moved together by `movePreview`.
+  private var previewBoards: [AppLanguage: PreviewBoard]?
+  var preview: PreviewBoard? { previewBoards?[language] }
   /// Latest snapshot that arrived during a drag, with the UNION of every held event's `added` (a newer held board must
   /// not swallow an older one's external additions); applied by `dragEnded()`.
   @ObservationIgnored private var heldWhileDragging: (board: Board, added: [BoardTask])?
@@ -177,28 +177,32 @@ public final class Gnome {
     dragWatchdog?.cancel()
   }
 
-  /// A fixture model: no services, `index` built from hand-made presentation values (Fixtures.swift). For snapshot
-  /// tests and the shell's inspect-only `GNOME_FIXTURE=1` mode; never for the product.
-  public static func preview(_ board: PreviewBoard = .seed, preferences: Preferences = Preferences()) -> Gnome {
+  /// The inspect-only fixture follows the language preference. An explicit board supplies exact values for snapshots.
+  public static func preview(_ board: PreviewBoard? = nil, preferences: Preferences = Preferences()) -> Gnome {
+    let language = preferences.resolvedLanguage
+    let initial = board ?? .seed(language: language)
+    let boards = Dictionary(
+      uniqueKeysWithValues: AppLanguage.allCases.map { ($0, $0 == language ? initial : board ?? .seed(language: $0)) })
     let gnome = Gnome(
-      services: nil, clock: LocalClock(fixed: board.now), preferences: preferences, notifier: UnavailableNotifier())
-    gnome.preview = board
-    gnome.index = BoardIndex(preview: board)
+      services: nil, clock: LocalClock(fixed: initial.now), preferences: preferences, notifier: UnavailableNotifier())
+    gnome.previewBoards = boards
+    gnome.index = BoardIndex(preview: initial)
     gnome.storedConnection = .ready
-    gnome.favicons = board.favicons
-    gnome.mcpEnabled = board.mcpEnabled
-    gnome.integrations.applyPreview(board)
-    gnome.update = board.update
+    gnome.favicons = initial.favicons
+    gnome.mcpEnabled = initial.mcpEnabled
+    gnome.integrations.applyPreview(boards, notifications: initial.notifications)
+    gnome.update = initial.update
     return gnome
   }
 
   /// The one intent a fixture model honours: a card moves to the top of its new column (what `setStatus` does to the
   /// real board), so drag and drop and the status picker can be exercised before the store is wired.
   func movePreview(_ id: IssueID, to status: StatusID) {
-    guard let board = preview else { return }
-    let moved = board.moving(id, to: status)
-    preview = moved
-    index = BoardIndex(preview: moved)
+    guard let previewBoards else { return }
+    let moved = previewBoards.mapValues { $0.moving(id, to: status) }
+    guard let active = moved[language] else { return }
+    self.previewBoards = moved
+    index = BoardIndex(preview: active)
   }
 
   /// The real app model: the real store, integrations and Keychain, `UserDefaults` preferences, the system clock.
