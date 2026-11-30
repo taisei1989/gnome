@@ -56,66 +56,47 @@ enum Snapshot {
     return url.appending(path: ".build/ui-snapshots/ui", directoryHint: .isDirectory)
   }()
 
-  /// One rendered image: the bitmap (1 pixel = 1 point) and where it was written.
+  /// One rendered image: the bitmap (1 pixel = 1 point) and where it was written. Its pixels are decoded once, at
+  /// creation, into `Pixels`; every read below comes from there, never from `rep` (see `Pixels.swift`).
   struct Shot {
     let name: String
     let mode: Mode
     let size: CGSize
     let rep: NSBitmapImageRep
     let url: URL
+    private let decoded: Pixels
 
-    var pixelsWide: Int { rep.pixelsWide }
-    var pixelsHigh: Int { rep.pixelsHigh }
+    init(name: String, mode: Mode, size: CGSize, rep: NSBitmapImageRep, url: URL) {
+      self.name = name
+      self.mode = mode
+      self.size = size
+      self.rep = rep
+      self.url = url
+      decoded = Pixels(rep)
+    }
+
+    var pixelsWide: Int { decoded.width }
+    var pixelsHigh: Int { decoded.height }
 
     /// The sRGB colour of the pixel at (x, y), y down from the top.
-    func color(x: Int, y: Int) -> SRGB {
-      guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return SRGB(r: 0, g: 0, b: 0, a: 0) }
-      return SRGB(
-        r: Double(color.redComponent), g: Double(color.greenComponent), b: Double(color.blueComponent),
-        a: Double(color.alphaComponent))
-    }
+    func color(x: Int, y: Int) -> SRGB { decoded.color(x: x, y: y) }
 
     /// Every pixel of a rectangle (clamped to the image).
-    func pixels(in rect: CGRect? = nil) -> [SRGB] {
-      let full = CGRect(x: 0, y: 0, width: pixelsWide, height: pixelsHigh)
-      let area = rect.map { $0.intersection(full) } ?? full
-      var result: [SRGB] = []
-      result.reserveCapacity(Int(area.width * area.height))
-      for y in Int(area.minY)..<Int(area.maxY) {
-        for x in Int(area.minX)..<Int(area.maxX) { result.append(color(x: x, y: y)) }
-      }
-      return result
-    }
+    func pixels(in rect: CGRect? = nil) -> [SRGB] { decoded.pixels(in: rect) }
 
     /// Number of distinct colours (quantised to 5 bits per channel): a blank image has one or two.
-    var distinctColors: Int {
-      var seen = Set<UInt32>()
-      for pixel in pixels() { seen.insert(pixel.quantised) }
-      return seen.count
-    }
+    var distinctColors: Int { decoded.distinctColors }
 
     /// The share of pixels that differ from the corner pixel: 0 for a flat image.
-    var inkFraction: Double {
-      let all = pixels()
-      guard let first = all.first else { return 0 }
-      let differing = all.filter { !$0.isClose(to: first, tolerance: 0.02) }.count
-      return Double(differing) / Double(all.count)
-    }
+    var inkFraction: Double { decoded.inkFraction }
 
     /// True if some pixel in `rect` is within `tolerance` of `expected`.
     func contains(_ expected: SRGB, in rect: CGRect? = nil, tolerance: Double = 0.02) -> Bool {
-      pixels(in: rect).contains { $0.isClose(to: expected, tolerance: tolerance) }
+      decoded.contains(expected, in: rect, tolerance: tolerance)
     }
 
     /// The most frequent colour of a rectangle (quantised), as a representative pixel.
-    func dominantColor(in rect: CGRect? = nil) -> SRGB {
-      var counts: [UInt32: (count: Int, color: SRGB)] = [:]
-      for pixel in pixels(in: rect) {
-        let key = pixel.quantised
-        counts[key] = (((counts[key]?.count ?? 0) + 1), pixel)
-      }
-      return counts.values.max { $0.count < $1.count }?.color ?? SRGB(r: 0, g: 0, b: 0, a: 0)
-    }
+    func dominantColor(in rect: CGRect? = nil) -> SRGB { decoded.dominantColor(in: rect) }
   }
 
   struct SRGB: Equatable {
