@@ -1,12 +1,8 @@
 // The main window: Linear IA (sidebar | board, issue detail as a trailing inspector) in native containers.
 //
 // Hard parts owned here (ADR 0002 "Hard parts"):
-//   - The inspector is a real column (`.inspector`), bound to a DERIVED Bool: presented iff the selected id resolves in
-//     the board. Closing it (x, Esc, drag-resize to zero, blank-board click) is one command (`.closeInspector`).
-//   - Window metrics are DERIVED (Metric.windowMinimum = sidebar min + board min + inspector min, 928 x 560) and the
-//     inspector's ideal width (520) is applied explicitly, otherwise it opens at its minimum (graft 3).
-//   - Search + toolbar live on the DETAIL column (Board.swift), not the split view, so under Liquid Glass they stay above
-//     the board and are never covered by (or moved over) the inspector.
+//   - The detail column contains the board and, while the selected issue exists, its resizable inspector.
+//   - The window minimum and the inspector's width range come from Metric. BoardScreen owns the toolbar and search.
 //   - Keyboard: menu shortcuts in `.commands` (derived from AppCommand); bare `c` / `/` and not-editing Esc in
 //     KeyboardRouter; text-editing keys inside GrowingTextView. Three owners, no overlap.
 
@@ -81,17 +77,23 @@ private struct InspectorGate: ViewModifier {
   }
 }
 
-/// The inspector as a real column, bound to a DERIVED Bool: never stored. `set(false)` is the only write (x / Esc / the
-/// inspector collapsing).
+/// Size the panes inside the space already assigned to the detail column. Presenting a system
+/// `.inspector` here can invalidate window constraints repeatedly while it opens at narrow widths.
 private struct InspectorColumn: ViewModifier {
-  @Environment(Gnome.self) private var gnome
   let isOpen: Bool
 
   func body(content: Content) -> some View {
-    content.inspector(isPresented: Binding(get: { isOpen }, set: { if !$0 { gnome.perform(.closeInspector) } })) {
-      InspectorHost()
-        .inspectorColumnWidth(
-          min: Metric.inspectorWidth.min, ideal: Metric.inspectorWidth.ideal, max: Metric.inspectorWidth.max)
+    GeometryReader { space in
+      let available = max(Metric.inspectorWidth.min, space.size.width - Metric.boardMinWidth)
+      HSplitView {
+        content.frame(minWidth: Metric.columnMinWidth, maxWidth: .infinity)
+        if isOpen {
+          InspectorHost()
+            .frame(
+              minWidth: Metric.inspectorWidth.min, idealWidth: min(Metric.inspectorWidth.ideal, available),
+              maxWidth: min(Metric.inspectorWidth.max, available))
+        }
+      }
     }
   }
 }

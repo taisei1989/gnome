@@ -324,6 +324,10 @@ behavior) and the reference's move to v0.2.0. Cross-judge skipped (no model outs
      explicitly; a window narrower than sidebar min + board min + inspector min grows when the inspector
      opens, so the minimum window size is derived from those three metrics (≈ 928×560) in
      `GnomeDesign.Metric`, not hard-coded.
+     On macOS 27.0.1, presenting a system `.inspector` at 930 pt repeatedly invalidated window
+     constraints until AppKit terminated the app. The detail column now hosts the board and inspector in
+     an `HSplitView` whose width comes from the space left by the sidebar. The divider resizes the pane.
+     The close button, Escape and blank-board click dismiss it.
   4. **Responder-chain evidence for bare keys** (bare keys reach the window from a focused SwiftUI view
      but not from a focused `NSTextView`) backs `KeyboardRouter`'s "skip while an `NSText` is first
      responder" rule.

@@ -8,9 +8,8 @@
 //    glass container does not paint its List (the sidebar is snapshotted on its own).
 //  - `main-composed-<width>-inspector-<closed|open>`: the same window assembled from separately rendered pieces at the
 //    real column widths (sidebar | board | inspector under the real window's title bar and toolbar strip). Needed
-//    because the sidebar List never paints inside the live window and because toggling `.inspector` in a hosted window
-//    raises AppKit's "more Update Constraints passes than views" exception on this machine (also in a six-line
-//    `NavigationSplitView` + `.inspector` sample, so it is the host OS, not these views).
+//    because the sidebar List never paints inside the live window. Selection and layout are exercised separately
+//    in a live window at the 930 pt regression width.
 
 import AppKit
 import GnomeDesign
@@ -151,6 +150,27 @@ extension GnomeUISuite {
       // the filtered board holds exactly the three `links` issues
       let ids = StatusID.allCases.flatMap { gnome.index.column($0, matching: gnome.filter).cards.map(\.idText) }
       #expect(Set(ids) == ["TB-5", "TB-7", "TB-8"])
+    }
+
+    @Test(.tags(.timing)) func openingAndClosingCardsAt930PointsKeepsTheWindowWidth() throws {
+      let gnome = Fixture.gnome()
+      let size = CGSize(width: 930, height: 560)
+      let host = Snapshot.WindowHost(
+        content: MainWindow().environment(gnome), size: size, mode: .light, sizing: [.minSize])
+      defer { host.close() }
+      let root = try #require(host.window.contentView)
+      for id in [Fixture.issue(1), Fixture.issue(2)] {
+        gnome.open(id)
+        host.settle()
+        let title = try #require(gnome.inspector?.title)
+        let editor = try #require(Snapshot.descendants(of: root, as: NSTextView.self).first { $0.string == title })
+        let editorFrame = host.window.convertToScreen(editor.convert(editor.bounds, to: nil))
+        #expect(host.window.frame.contains(editorFrame), "the selected title must fit inside the window")
+        #expect(host.window.frame.width == size.width)
+        gnome.perform(.closeInspector)
+        host.settle()
+        #expect(!Snapshot.descendants(of: root, as: NSTextView.self).contains { $0.string == title })
+      }
     }
 
     @Test func theDerivedMinimumIsTheSumOfItsParts() {

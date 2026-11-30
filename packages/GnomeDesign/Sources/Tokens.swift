@@ -157,8 +157,7 @@ nonisolated public enum Metric {
   // MARK: Split items (AppKit owns the final numbers; views never repeat them)
 
   public static let sidebarWidth: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (200, 232, 300)
-  /// The inspector OPENS at its minimum unless the ideal is applied explicitly: views pass all three to
-  /// `.inspectorColumnWidth` and a window that is too narrow for them would otherwise grow when it opens.
+  /// The resizable inspector column. The detail split caps the ideal and maximum at the available width.
   public static let inspectorWidth: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (380, 520, 720)
 
   // MARK: Board
