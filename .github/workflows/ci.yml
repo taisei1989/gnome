@@ -38,9 +38,86 @@ jobs:
         if: ${{ !github.event.deleted }}
         run: python3 scripts/test-push-checks.py
 
+  # A pull request run skips a macOS job when a successful run already verified that job's exact inputs: scripts/ci-key.sh
+  # hashes them, and `record` saves the cache entry `ci-verified-<job>-<key>` only after the job passed. Pushes and manual
+  # runs look nothing up and verify everything; main's markers are what a docs-only pull request finds.
+  plan:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      lint_key: ${{ steps.keys.outputs.lint }}
+      lint_verified: ${{ steps.hit_lint.outputs.cache-hit == 'true' }}
+      swift_key: ${{ steps.keys.outputs.swift }}
+      swift_verified: ${{ steps.hit_swift.outputs.cache-hit == 'true' }}
+      conformance_key: ${{ steps.keys.outputs.conformance }}
+      conformance_verified: ${{ steps.hit_conformance.outputs.cache-hit == 'true' }}
+      app_key: ${{ steps.keys.outputs.app }}
+      app_verified: ${{ steps.hit_app.outputs.cache-hit == 'true' }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Test the key rules
+        run: python3 scripts/test-ci-key.py
+      - name: Compute the keys
+        id: keys
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          # lint also reads the PR base and whether the PR carries the `xcodeproj` label (repo-checks `pbxproj`), nothing else
+          # about the labels: any other label change leaves its key alone.
+          case ",$PR_LABELS," in *,xcodeproj,*) xcodeproj=1 ;; *) xcodeproj=0 ;; esac
+          for job in lint swift conformance app; do
+            key=$(CI_KEY_EXTRA="base=$BASE_SHA xcodeproj=$xcodeproj" sh scripts/ci-key.sh "$job")
+            echo "$job=$key" >> "$GITHUB_OUTPUT"
+          done
+      # Exact key, no restore-keys, nothing restored: a hit only means that a run already verified these inputs.
+      - id: hit_lint
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .ci-verified
+          key: ci-verified-lint-${{ steps.keys.outputs.lint }}
+          lookup-only: true
+      - id: hit_swift
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .ci-verified
+          key: ci-verified-swift-${{ steps.keys.outputs.swift }}
+          lookup-only: true
+      - id: hit_conformance
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .ci-verified
+          key: ci-verified-conformance-${{ steps.keys.outputs.conformance }}
+          lookup-only: true
+      - id: hit_app
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .ci-verified
+          key: ci-verified-app-${{ steps.keys.outputs.app }}
+          lookup-only: true
+      - name: Summary
+        run: |
+          row() { printf "| %s | \`%s\` | %s |\n" "$1" "$2" "$([ "$3" = true ] && echo 'verified, skipped' || echo 'runs')"; }
+          {
+            [ "$GITHUB_EVENT_NAME" = pull_request ] || echo "Not a pull request: nothing is looked up, every job runs."
+            echo '| job | key | outcome |'
+            echo '| --- | --- | --- |'
+            row lint '${{ steps.keys.outputs.lint }}' '${{ steps.hit_lint.outputs.cache-hit }}'
+            row swift '${{ steps.keys.outputs.swift }}' '${{ steps.hit_swift.outputs.cache-hit }}'
+            row conformance '${{ steps.keys.outputs.conformance }}' '${{ steps.hit_conformance.outputs.cache-hit }}'
+            row app '${{ steps.keys.outputs.app }}' '${{ steps.hit_app.outputs.cache-hit }}'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   # Its own job so the swift job's build and tests do not wait behind it; `make check` still runs both locally.
   lint:
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    needs: plan
+    if: ${{ !cancelled() && (github.event_name != 'push' || github.ref == 'refs/heads/main') && needs.plan.outputs.lint_verified != 'true' }}
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
@@ -49,16 +126,21 @@ jobs:
           fetch-depth: 0  # repo-checks `pbxproj` diffs against the PR base
       # The newest Xcode 26.x on the image (Swift 6.3 toolchain).
       - name: Select Xcode 26.x
+        id: xcode
         run: |
           xcode=$(printf '%s\n' /Applications/Xcode_26*.app | sort -V | tail -1)
           echo "using $xcode"
           sudo xcode-select -s "$xcode"
           swift --version
-      - uses: actions/cache/restore@v4
+          echo "build=$(xcodebuild -version | awk '/Build version/ {print $3}')" >> "$GITHUB_OUTPUT"
+      - name: Source mtimes from content (a restored .build stays valid)
+        run: python3 -I scripts/ci-source-mtimes.py
+      # The swift job's cache already holds a built repo-checks; lint only reads it.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .build
-          key: spm-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
-          restore-keys: spm-${{ runner.os }}-
+          key: spm-swift-${{ runner.os }}-${{ steps.xcode.outputs.build }}-${{ needs.plan.outputs.swift_key || github.sha }}
+          restore-keys: spm-swift-${{ runner.os }}-${{ steps.xcode.outputs.build }}-
       - name: Format lint
         run: make fmt-lint
       - name: repo-checks (self-test first, then the tree)
@@ -69,70 +151,162 @@ jobs:
           swift run repo-checks --self-test
           make lint
 
+  # SwiftPM reuses a cached .build only where each source kept the mtime it was built with, which
+  # scripts/ci-source-mtimes.py derives from the file's content. A pull request restores the newest cache and recompiles
+  # what it changed; main and manual runs build from scratch (the check that incremental reuse hid nothing). Every run
+  # saves its .build for the next one.
   swift:
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    needs: plan
+    if: ${{ !cancelled() && (github.event_name != 'push' || github.ref == 'refs/heads/main') && needs.plan.outputs.swift_verified != 'true' }}
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - name: Select Xcode 26.x
+        id: xcode
         run: |
           xcode=$(printf '%s\n' /Applications/Xcode_26*.app | sort -V | tail -1)
           echo "using $xcode"
           sudo xcode-select -s "$xcode"
           swift --version
-      - uses: actions/cache@v4
+          echo "build=$(xcodebuild -version | awk '/Build version/ {print $3}')" >> "$GITHUB_OUTPUT"
+      - name: Source mtimes from content (a restored .build stays valid)
+        run: python3 -I scripts/ci-source-mtimes.py
+      - id: spm
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .build
-          key: spm-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
-          restore-keys: spm-${{ runner.os }}-
+          key: spm-swift-${{ runner.os }}-${{ steps.xcode.outputs.build }}-${{ needs.plan.outputs.swift_key || github.sha }}
+          restore-keys: spm-swift-${{ runner.os }}-${{ steps.xcode.outputs.build }}-
       - name: Build (zero warnings, explicit import check)
         run: make build
       - name: Test (unit, vectors, in-process golden replay)
         run: make test
+      - if: ${{ !cancelled() && steps.spm.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .build
+          key: spm-swift-${{ runner.os }}-${{ steps.xcode.outputs.build }}-${{ needs.plan.outputs.swift_key || github.sha }}
 
   conformance:
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    needs: plan
+    if: ${{ !cancelled() && (github.event_name != 'push' || github.ref == 'refs/heads/main') && needs.plan.outputs.conformance_verified != 'true' }}
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - name: Select Xcode 26.x
-        run: sudo xcode-select -s "$(printf '%s\n' /Applications/Xcode_26*.app | sort -V | tail -1)"
-      - uses: actions/cache@v4
+        id: xcode
+        run: |
+          xcode=$(printf '%s\n' /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "using $xcode"
+          sudo xcode-select -s "$xcode"
+          swift --version
+          echo "build=$(xcodebuild -version | awk '/Build version/ {print $3}')" >> "$GITHUB_OUTPUT"
+      - name: Source mtimes from content (a restored .build stays valid)
+        run: python3 -I scripts/ci-source-mtimes.py
+      - id: spm
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .build
-          key: spm-conformance-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
+          key: spm-conformance-${{ runner.os }}-${{ steps.xcode.outputs.build }}-${{ needs.plan.outputs.conformance_key || github.sha }}
+          restore-keys: spm-conformance-${{ runner.os }}-${{ steps.xcode.outputs.build }}-
       - run: make conformance
+      - if: ${{ !cancelled() && steps.spm.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .build
+          key: spm-conformance-${{ runner.os }}-${{ steps.xcode.outputs.build }}-${{ needs.plan.outputs.conformance_key || github.sha }}
 
   # The Xcode shell (apps/macos, ADR 0002): builds Gnome.app + the embedded gnome-mcp helper (Release, ad-hoc signed),
   # runs GnomeAppTests (bundle structure, Info.plist keys), then runs the embedded helper itself.
+  #
+  # Xcode's compilation cache is keyed on content, not on mtimes, so it stays valid on a fresh checkout: restored from the
+  # last run, only the modules whose sources changed compile. It is written by this job's own scope (a fork's pull request
+  # cannot write main's), and the release workflow never uses it.
   app:
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    needs: plan
+    if: ${{ !cancelled() && (github.event_name != 'push' || github.ref == 'refs/heads/main') && needs.plan.outputs.app_verified != 'true' }}
     runs-on: macos-26
+    env:
+      XCODE_FLAGS: -skipPackageUpdates -onlyUsePackageVersionsFromResolvedFile COMPILATION_CACHE_ENABLE_CACHING=YES
+      CAS: .build/xcode/CompilationCache.noindex
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - name: Select Xcode 26.x
+        id: xcode
         run: |
           xcode=$(printf '%s\n' /Applications/Xcode_26*.app | sort -V | tail -1)
           echo "using $xcode"
           sudo xcode-select -s "$xcode"
           xcodebuild -version
+          echo "build=$(xcodebuild -version | awk '/Build version/ {print $3}')" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: .build/xcode/SourcePackages
           key: xcode-spm-${{ runner.os }}-${{ hashFiles('Package.resolved', 'apps/macos/Gnome.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
           restore-keys: xcode-spm-${{ runner.os }}-
-      - name: Build Gnome.app (Release) with the embedded helper
-        run: make app
-      - name: Test (GnomeAppTests)
+      - id: cas
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ env.CAS }}
+          key: xcode-cas-${{ runner.os }}-${{ steps.xcode.outputs.build }}-${{ needs.plan.outputs.app_key || github.sha }}
+          restore-keys: xcode-cas-${{ runner.os }}-${{ steps.xcode.outputs.build }}-
+      # Each run adds only what changed, so the cache grows slowly; past 1 GB one run starts it over (a cold build).
+      - name: Bound the compilation cache
+        run: |
+          if [ -d "$CAS" ]; then
+            size=$(du -sm "$CAS" | cut -f1)
+            echo "compilation cache: ${size} MB"
+            if [ "$size" -gt 1024 ]; then rm -rf "$CAS"; echo "over 1 GB: starting over"; fi
+          fi
+      # One xcodebuild instead of `make app` then `make app-test`: the scheme builds Gnome.app and gnome-mcp for testing in
+      # Release too, so the test action makes the same bundle and skips a second package resolve and build plan.
+      - name: Build Gnome.app (Release) with the embedded helper, then GnomeAppTests
         run: make app-test
       - name: The embedded helper starts
         run: |
           helper=.build/xcode/Build/Products/Release/Gnome.app/Contents/Helpers/gnome-mcp
           test -x "$helper"
           "$helper" --version
+      - if: ${{ !cancelled() && steps.cas.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ env.CAS }}
+          key: ${{ steps.cas.outputs.cache-primary-key }}
+
+  # Writes a marker for each job that passed on this run's inputs, also when another job failed: a failed job leaves its
+  # own key unwritten. A cancelled run (a newer push) records nothing. An existing key only warns.
+  record:
+    needs: [plan, lint, swift, conformance, app]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write the marker
+        run: echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > .ci-verified
+      - if: needs.lint.result == 'success'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .ci-verified
+          key: ci-verified-lint-${{ needs.plan.outputs.lint_key }}
+      - if: needs.swift.result == 'success'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .ci-verified
+          key: ci-verified-swift-${{ needs.plan.outputs.swift_key }}
+      - if: needs.conformance.result == 'success'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .ci-verified
+          key: ci-verified-conformance-${{ needs.plan.outputs.conformance_key }}
+      - if: needs.app.result == 'success'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .ci-verified
+          key: ci-verified-app-${{ needs.plan.outputs.app_key }}
