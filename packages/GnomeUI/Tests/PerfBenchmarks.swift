@@ -130,7 +130,15 @@ extension GnomeUISuite {
         for observer in observers { CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .defaultMode) }
       }
 
-      deinit { for observer in observers { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .defaultMode) } }
+      /// The handlers retain the meter, so `deinit` never runs: every sample must stop its own meter, or later samples
+      /// would also run the callbacks of every earlier one.
+      func stop() {
+        for observer in observers {
+          CFRunLoopObserverInvalidate(observer)
+          CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .defaultMode)
+        }
+        observers = []
+      }
     }
 
     /// Runs the run loop and lays out and displays the window until two consecutive passes are quiet (and at least
@@ -177,6 +185,7 @@ extension GnomeUISuite {
       let stepDone = ContinuousClock.now
       settleWork(host, layoutTime: &layoutTime, floor: floor)
       let wall = ContinuousClock.now - start
+      meter.stop()
       return (wall, (stepDone - start) + meter.busy + layoutTime, threadCPU() - cpuStart)
     }
 

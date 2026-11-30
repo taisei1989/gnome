@@ -147,7 +147,9 @@ public enum NoticeDelivery: Sendable, Hashable {
 }
 
 public enum StoreEvent: Sendable {
-  /// A new board snapshot. `origin == .external` when it came from another process;
+  /// A new board snapshot. `origin == .local` when it is our own write and nothing else: `.external` when it came from
+  /// another process, or when our own write's locked re-read absorbed another writer's change this subscriber had not
+  /// seen yet;
   /// `added` = tasks new relative to the last snapshot this subscriber saw. For `.local` that INCLUDES tasks
   /// that our own locked re-read absorbed from other writers, and excludes the one our own `addTask` created
   /// (reference gotcha 8). The first snapshot of a stream is `.external` with `added == []`.
@@ -219,7 +221,7 @@ public actor TaskboardStore {
     let bytes = result.board.encodedForDisk().utf8Bytes
     try atomicWrite(location.boardFile, bytes, random: random)
     lastWritten = Self.decodesToItself(result.board) ? WrittenBoard(bytes: bytes, board: result.board) : nil
-    publishLocal(command, result)
+    publishLocal(command, read: board, result)
     return result
   }
 
@@ -347,10 +349,18 @@ public actor TaskboardStore {
       JSString(utf8Decoding: bytes), now: { Timestamp(epochMilliseconds: clock.epochMilliseconds()) }, zone: zone)
   }
 
-  /// Whether `Board.decode` of this board's bytes gives this board back. `addTask` mints `TB-1e+21` once `nextNumber`
-  /// reaches 1e21 and decode then drops that task (`TaskID(minting:)`), so those bytes must be parsed, not remembered.
+  /// Whether `Board.decode` of this board's bytes gives this board back, in any time zone. Three ways it would not:
+  /// `addTask` mints `TB-1e+21` once `nextNumber` reaches 1e21 and decode drops that task (`TaskID(minting:)`); a
+  /// `nextNumber` that is not a finite integer >= 1 (a 309-digit id overflows it to Infinity, written as `null`) is
+  /// not what decode recomputes; and a zone-less timestamp (only a hand-edited file has one) is read as local time, so
+  /// a zone change can reorder the timeline of the very same bytes. Those bytes must be parsed, not remembered.
   private static func decodesToItself(_ board: Board) -> Bool {
-    board.tasks.allSatisfy { TaskID(validating: $0.id.raw) != nil }
+    guard JSNumber.isInteger(board.nextNumber), board.nextNumber >= 1 else { return false }
+    return board.tasks.allSatisfy { task in
+      TaskID(validating: task.id.raw) != nil && JSDate.isCanonicalISOString(task.createdAt.raw)
+        && JSDate.isCanonicalISOString(task.updatedAt.raw)
+        && task.timeline.allSatisfy { JSDate.isCanonicalISOString($0.at.raw) }
+    }
   }
 
   /// A decode reads the clock once per task (see `Board.decode`) and the frozen conformance clock advances on every
@@ -440,15 +450,19 @@ public actor TaskboardStore {
     subscribers[id] = subscriber
   }
 
-  /// `.local` after our own write. `added` is relative to what THIS subscriber last saw: it includes tasks our
-  /// locked re-read absorbed from other writers, and excludes the task our own `addTask` created.
-  private func publishLocal(_ command: BoardCommand, _ result: CommandResult) {
+  /// The snapshot after our own write. `added` is relative to what THIS subscriber last saw: it includes tasks our
+  /// locked re-read absorbed from other writers, and excludes the task our own `addTask` created. The origin is
+  /// `.local` only when the board our write started from (`read`, under the lock) is the one this subscriber last
+  /// saw: otherwise the snapshot also carries another writer's change that the subscriber has not been shown (or it
+  /// is the subscriber's first snapshot), so it is `.external`.
+  private func publishLocal(_ command: BoardCommand, read: Board, _ result: CommandResult) {
     var created: TaskID?
     if case .addTask = command { created = result.task?.id }
     for (id, var subscriber) in subscribers {
       let added = subscriber.lastBoard.map { result.board.added(since: $0).filter { $0.id != created } } ?? []
+      let origin: StoreEvent.Origin = subscriber.lastBoard == read ? .local : .external
       subscriber.lastBoard = result.board
-      subscriber.continuation.yield(.board(result.board, origin: .local, added: added))
+      subscriber.continuation.yield(.board(result.board, origin: origin, added: added))
       subscribers[id] = subscriber
     }
   }

@@ -21,6 +21,16 @@ final class TickingClock: TimestampClock {
   }
 }
 
+/// A fixed-offset zone whose offset a test can change, like the system zone changing under a running process.
+final class SwitchableZone: JSTimeZone {
+  private let hours = Mutex(0.0)
+  var offsetHours: Double {
+    get { hours.withLock { $0 } }
+    set { hours.withLock { $0 = newValue } }
+  }
+  func localTZA(_ t: Double, isUTC: Bool) -> Double { offsetHours * 3_600_000 }
+}
+
 private let foreignBoard =
   #"{"version":1,"nextNumber":3,"tasks":[{"id":"TB-1","title":"mine","createdAt":"2026-01-01T00:00:00.000Z"},{"id":"TB-2","title":"theirs","createdAt":"2026-01-01T00:00:00.000Z"}]}"#
 
@@ -99,6 +109,41 @@ struct WrittenBoardTests {
     let again = try await store.apply(.addTask(NewTask(title: "y")))  // no "already in use": the first one is gone
     #expect(again.requireTask().id.raw == "TB-1e+21")
     #expect(again.board.tasks.count == 1)
+  }
+
+  @Test func aNextNumberThatOverflowedIsNotRemembered() async throws {
+    // a 309-digit id overflows `nextNumber` to Infinity, which is written as `null`: a fresh read recomputes 1, so the
+    // board in memory is not what the bytes decode to and the next add must not mint `TB-Infinity`
+    let s = Scratch()
+    let store = s.store()
+    let huge = "TB-" + String(repeating: "9", count: 309)
+    s.write("board.json", #"{"version":1,"nextNumber":2,"tasks":[{"id":""# + huge + #"","title":"big"}]}"#)
+    let deleted = try await store.apply(.deleteTask(JSString(huge)))
+    #expect(deleted.board.nextNumber == .infinity)
+    let added = try await store.apply(.addTask(NewTask(title: "next")))
+    #expect(added.requireTask().id.raw == "TB-1")
+    #expect(try await store.readBoard().tasks.map { $0.id.raw } == ["TB-1"])
+  }
+
+  @Test func aZoneLessTimestampIsParsedAgainAfterTheZoneChanges() async throws {
+    // a hand-edited timeline may spell an instant without a zone: it is read as LOCAL time, so the same bytes order
+    // their comments differently once the zone changes, and a remembered board would keep the old order
+    let s = Scratch()
+    let zone = SwitchableZone()
+    let store = s.store(zone: zone)
+    s.write(
+      "board.json",
+      #"{"version":1,"nextNumber":2,"tasks":[{"id":"TB-1","title":"t","createdAt":"2026-01-01T00:00:00.000Z","timeline":[{"kind":"comment","at":"2026-01-01T04:00:00.000Z","body":"utc"},{"kind":"comment","at":"2026-01-01T08:00:00","body":"local"}]}]}"#
+    )
+    _ = try await store.apply(.updateTask("TB-1", .status(.inProgress)))
+    func bodies(_ board: Board) -> [String] {
+      board.tasks[0].timeline.compactMap { if case .comment(_, let body) = $0 { body.string } else { nil } }
+    }
+    #expect(bodies(try await store.readBoard()) == ["utc", "local"])
+    zone.offsetHours = 9  // 08:00 local is now 23:00Z the day before
+    let fresh = try await s.store(zone: zone).readBoard()
+    #expect(bodies(fresh) == ["local", "utc"])
+    #expect(try await store.readBoard() == fresh)
   }
 
   @Test func aSkippedParseTicksTheClockLikeAParse() async throws {
@@ -194,5 +239,25 @@ struct OwnWriteEventTests {
     s.writeAtomically("board.json", theirs)
     #expect(await eventually { log.boards.contains { $0.origin == .external && $0.added == ["theirs"] } })
     #expect(await store.boardParses == parses + 1)
+  }
+
+  @Test func ourWriteThatAbsorbsAForeignChangeIsNotLocal() async throws {
+    // an agent moves TB-1 and we move TB-2 before the watcher reports it: our locked read picks up their move, so the
+    // snapshot that first shows it is not the user's own change (the app animates only those), whichever path wins
+    let s = Scratch()
+    let store = s.store()
+    _ = try await store.apply(.addTask(NewTask(title: "theirs")))
+    _ = try await store.apply(.addTask(NewTask(title: "mine")))
+    let log = EventLog(store.events())
+    #expect(await eventually { log.boards.count >= 1 })
+    let text = try #require(s.read("board.json"))
+    s.writeAtomically(
+      "board.json",
+      text.replacingOccurrences(
+        of: #""status": "todo""#, with: #""status": "done""#, options: [], range: text.range(of: #""status": "todo""#)))
+    _ = try await store.apply(.updateTask("TB-2", .status(.inProgress)))
+    #expect(await eventually { log.boards.contains { $0.board.task(id: "TB-2")?.status == .inProgress } })
+    let first = try #require(log.boards.first { $0.board.task(id: "TB-1")?.status == .done })
+    #expect(first.origin == .external)
   }
 }
