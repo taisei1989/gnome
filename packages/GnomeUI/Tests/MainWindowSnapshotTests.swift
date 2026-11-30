@@ -45,9 +45,10 @@ extension GnomeUISuite {
     /// window (1280 -> 520, 928 -> 380).
     @discardableResult
     private func composed(
-      _ name: String, size: CGSize, mode: Snapshot.Mode, inspectorOpen: Bool, titleStrip: Snapshot.Shot
+      _ name: String, size: CGSize, mode: Snapshot.Mode, inspectorOpen: Bool, titleStrip: Snapshot.Shot,
+      gnome board: Gnome? = nil
     ) -> Snapshot.Shot {
-      let gnome = Fixture.gnome(open: inspectorOpen ? "TB-5" : nil)
+      let gnome = board ?? Fixture.gnome(open: inspectorOpen ? "TB-5" : nil)
       let sidebarWidth = Metric.sidebarWidth.ideal
       let inspectorWidth: CGFloat =
         inspectorOpen
@@ -129,6 +130,43 @@ extension GnomeUISuite {
       }
       // the strips are intermediates, not deliverables
       for mode in Snapshot.standardModes + [.lightHighContrast] {
+        for width in ["928", "1280"] {
+          try? FileManager.default.removeItem(
+            at: Snapshot.directory.appending(path: "main-strip-\(width)-\(mode.rawValue).png"))
+        }
+      }
+    }
+
+    @Test func composedWindowsWithDoneFoldedAt928And1280() {
+      for mode in Snapshot.standardModes {
+        for (width, size) in [("928", Self.narrow), ("1280", Self.wide)] {
+          let strip = realWindow("main-strip-\(width)", size: size, mode: mode)
+          let gnome = Fixture.gnome(board: .withOldCompletions)
+          gnome.collapseColumn(.done)
+          let shot = composed(
+            "main-composed-\(width)-done-folded", size: size, mode: mode, inspectorOpen: false, titleStrip: strip,
+            gnome: gnome)
+          Expect.rendered([shot], width: Int(size.width), height: Int(size.height), minInk: 0.02)
+          // The first row of the board is the column headers. The three open columns share what the strip leaves, never
+          // below the minimum, so In Progress starts at the arithmetic's x and the Done strip is the last item.
+          let board = size.width - Metric.sidebarWidth.ideal
+          let viewport = board - Metric.boardPadding.leading - Metric.boardPadding.trailing
+          let open = Metric.expandedColumnWidth(viewport: viewport, columns: 4, collapsed: 1)
+          let headerY = Self.titleBar + Metric.boardPadding.top + Metric.columnHeaderHeight / 2
+          let inProgressX = Metric.sidebarWidth.ideal + Metric.boardPadding.leading + 2 * (open + Metric.columnGap)
+          Expect.contains(
+            shot, .warn, in: CGRect(x: inProgressX, y: headerY - 12, width: 30, height: 24), tolerance: 0.1,
+            "In Progress glyph at the first of the open columns' shared width")
+          if size == Self.wide {
+            let stripX = Metric.sidebarWidth.ideal + Metric.boardPadding.leading + 3 * (open + Metric.columnGap)
+            Expect.contains(
+              shot, .accent,
+              in: CGRect(x: stripX, y: headerY + 4, width: Metric.columnCollapsedWidth, height: 30), tolerance: 0.1,
+              "the Done glyph in the folded strip, which fits at 1280")
+          }
+        }
+      }
+      for mode in Snapshot.standardModes {
         for width in ["928", "1280"] {
           try? FileManager.default.removeItem(
             at: Snapshot.directory.appending(path: "main-strip-\(width)-\(mode.rawValue).png"))
