@@ -170,6 +170,20 @@ nonisolated public enum Metric {
   public static let cardPadding = EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
   public static let cardSpacing: CGFloat = 8
   public static let cardInnerSpacing: CGFloat = 6
+  /// NEW (Gnome only, no reference rule): a collapsed column's strip, wide enough for the 28 pt icon button of its header.
+  public static let columnCollapsedWidth: CGFloat = 40
+  /// NEW (Gnome only, no reference rule): the footer row at the end of a column body (the Done column's hidden count).
+  public static let columnFooterInsets = EdgeInsets(top: 4, leading: 8, bottom: 8, trailing: 8)
+
+  /// The width of each EXPANDED column when `collapsed` of `columns` are strips: the viewport minus the strips and the
+  /// gaps, shared equally, never below `columnMinWidth` (below that the board scrolls). With nothing collapsed this is
+  /// the reference rule, max(232, (w - 3 gaps) / 4). With every column collapsed there is no expanded column to size.
+  public static func expandedColumnWidth(viewport: CGFloat, columns: Int, collapsed: Int) -> CGFloat {
+    let expanded = columns - collapsed
+    guard expanded > 0 else { return columnMinWidth }
+    let free = viewport - CGFloat(collapsed) * columnCollapsedWidth - CGFloat(columns - 1) * columnGap
+    return max(columnMinWidth, free / CGFloat(expanded))
+  }
 
   /// The board column keeps at least 1.5 columns visible between sidebar and inspector (measured in the
   /// split-view spike: a window narrower than the three minimums GROWS when the inspector opens).
@@ -242,6 +256,8 @@ public enum Motion {
     guard animated else { return nil }
     return reduceMotion ? .linear(duration: 0) : .snappy(duration: 0.25)
   }
+  /// A column folding into its strip or opening again: the neighbours' widths follow it.
+  public static let columnFold = Animation.snappy(duration: 0.2)
   public static let hover = Animation.easeOut(duration: 0.1)
   public static let dropTarget = Animation.easeOut(duration: 0.12)
   public static let toastIn = Animation.spring(duration: 0.3, bounce: 0)

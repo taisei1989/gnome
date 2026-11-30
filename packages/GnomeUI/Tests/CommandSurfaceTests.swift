@@ -71,7 +71,13 @@ struct CommandSurfaceTests {
   @Test func toolbarAndColumnSurfacesComeFromTheTable() {
     #expect(AppCommand.items(on: .toolbar).contains(.newIssue))
     #expect(AppCommand.items(on: .toolbar).contains(.clearTagFilter))
-    #expect(AppCommand.items(on: .columnHeader) == StatusID.allCases.map { AppCommand.addIssue(in: $0) })
+    // the "+" and the fold chevron of each header, and the strip a folded column becomes
+    #expect(
+      AppCommand.items(on: .columnHeader)
+        == StatusID.allCases.map { AppCommand.addIssue(in: $0) }
+        + StatusID.allCases.map { AppCommand.collapseColumn($0) }
+        + StatusID.allCases.map { AppCommand.expandColumn($0) })
+    #expect(AppCommand.items(on: .columnFooter) == [.showAllCompleted, .showRecentCompleted])
     #expect(AppCommand.items(on: .inspector).contains(.closeInspector))
     // the status picker of the inspector is the setStatus rows of the table
     #expect(

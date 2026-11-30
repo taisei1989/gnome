@@ -6,6 +6,8 @@
 //   board render   4 x `column(_:matching:)`: ids pre-sorted per status (updatedAt desc, stable), filtered by a
 //                  precomputed JS-lowercased haystack through the core `TaskFilter` shared with MCP `list_tasks`:
 //                  one `includes` per task per keystroke; no sort, no lowercasing, no checklist parse on the hot path.
+//                  The Done column's age window is one `Date` comparison per card against its precomputed
+//                  `completedAt`.
 //   card render    `CardFacts` precomputed (title, run count, checklist progress, due, chips). The due LABEL and
 //                  overdue depend on the clock, so they are computed in the view from `card.due` + `clock.now`.
 //   sidebar        `sidebarTags` (count desc, then `localizedCompare`), `total`.
@@ -27,6 +29,7 @@ internal import Foundation
 internal import GnomeIntegrations
 internal import JSCompat
 internal import TaskboardCore
+internal import TaskboardStore
 
 nonisolated public struct BoardIndex: Sendable {
   public static let empty = BoardIndex()
@@ -68,20 +71,21 @@ nonisolated public struct BoardIndex: Sendable {
   /// With a `previous` index, the facts of every task that did not change since it are reused instead of rebuilt (they
   /// are most of the work, and a move or an agent write changes one task). The result is equal to a fresh build in every
   /// observable: reuse is keyed on the whole `BoardTask`, so a task that differs in ANY field is rebuilt.
-  init(board: Board, reusing previous: BoardIndex? = nil) {
-    self.init(board: board, carried: previous?.carried(to: board).facts ?? [])
+  /// `zone` reads the zone-less stamps of a hand-edited file when a Done task's completion instant is derived.
+  init(board: Board, reusing previous: BoardIndex? = nil, zone: any JSTimeZone = SystemTimeZone()) {
+    self.init(board: board, carried: previous?.carried(to: board).facts ?? [], zone: zone)
   }
 
   /// The index of `board` built on this one, or nil when `board` is the very board this index was built from (every
   /// task equal, same order, same `nextNumber`). One comparison pass decides both, so an unchanged snapshot costs only
   /// that pass and `Gnome.receive` keeps the index it has: a re-delivered snapshot invalidates nothing.
-  func updated(to board: Board) -> BoardIndex? {
+  func updated(to board: Board, zone: any JSTimeZone = SystemTimeZone()) -> BoardIndex? {
     let carry = carried(to: board)
-    return carry.isSameBoard ? nil : BoardIndex(board: board, carried: carry.facts)
+    return carry.isSameBoard ? nil : BoardIndex(board: board, carried: carry.facts, zone: zone)
   }
 
   /// `carried` holds, by position in `board.tasks`, the facts a previous index lends (nil: build them).
-  private init(board: Board, carried: [CardFacts?]) {
+  private init(board: Board, carried: [CardFacts?], zone: any JSTimeZone) {
     let tasks = board.tasks
     var cards: [IssueID: CardFacts] = [:]
     cards.reserveCapacity(tasks.count)
@@ -91,7 +95,7 @@ nonisolated public struct BoardIndex: Sendable {
     var errorCounts: [String: Int] = [:]
     for (position, task) in tasks.enumerated() {
       let id = IssueID(task.id)
-      cards[id] = (position < carried.count ? carried[position] : nil) ?? CardFacts(task: task)
+      cards[id] = (position < carried.count ? carried[position] : nil) ?? CardFacts(task: task, zone: zone)
       grouped[StatusID(task.status), default: []].append((task.updatedAt.raw, id))
       if let parent = task.parent { children[IssueID(parent), default: []].append(id) }
       for link in task.links {
@@ -195,14 +199,22 @@ nonisolated public struct BoardIndex: Sendable {
       let cards = (orderByStatus[status] ?? []).compactMap { cardsByID[$0] }.filter { card in
         (filter.tag.map { card.tagKeys.contains($0.key) } ?? true) && (query.isEmpty || card.haystack.includes(query))
       }
-      return ColumnFacts(status: status, cards: cards)
+      return Self.windowed(status, cards, since: filter.completedSince)
     }
     let taskFilter = filter.taskFilter
     let cards = (orderByStatus[status] ?? []).compactMap { id -> CardFacts? in
       guard let card = cardsByID[id], let task = board.task(id: id.raw) else { return nil }
       return taskFilter.matches(task, haystack: card.haystack) ? card : nil
     }
-    return ColumnFacts(status: status, cards: cards)
+    return Self.windowed(status, cards, since: filter.completedSince)
+  }
+
+  /// The Done column drops the cards completed before `cutoff` and counts them; every other column, and a nil cutoff,
+  /// keep all. A card with no completion instant is kept: nothing says it is old.
+  private static func windowed(_ status: StatusID, _ cards: [CardFacts], since cutoff: Date?) -> ColumnFacts {
+    guard status == .done, let cutoff else { return ColumnFacts(status: status, cards: cards) }
+    let recent = cards.filter { $0.completedAt.map { $0 >= cutoff } ?? true }
+    return ColumnFacts(status: status, cards: recent, hiddenCount: cards.count - recent.count)
   }
 
   // MARK: Internal (the model resolves; views never see core types)

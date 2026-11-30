@@ -105,6 +105,34 @@ nonisolated public struct L10n: Hashable, Sendable {
     let name = self.status(status)
     return pick(ja: "\(name)にイシューを追加", en: "Add issue to \(name)")
   }
+  public func collapseColumn(_ status: StatusID) -> String {
+    let name = self.status(status)
+    return pick(ja: "\(name)を折りたたむ", en: "Collapse \(name)")
+  }
+  public func expandColumn(_ status: StatusID) -> String {
+    let name = self.status(status)
+    return pick(ja: "\(name)を展開", en: "Expand \(name)")
+  }
+  /// What VoiceOver says for a folded column's strip: the name, how many issues it holds (hidden ones included) and
+  /// that it is folded.
+  public func collapsedColumn(_ status: StatusID, count: Int) -> String {
+    let name = self.status(status)
+    return pick(
+      ja: "\(name)、\(count)件、折りたたみ中", en: "\(name), \(count) \(count == 1 ? "issue" : "issues"), collapsed")
+  }
+  /// The Done column footer's line when the 7-day window hides `count` issues.
+  public func completedHidden(_ count: Int) -> String {
+    let days = LocalClock.recentDays
+    return pick(
+      ja: "\(days)日より前に完了した\(count)件を非表示",
+      en: count == 1
+        ? "1 issue completed more than \(days) days ago is hidden"
+        : "\(count) issues completed more than \(days) days ago are hidden")
+  }
+  public var showAllCompleted: String { pick(ja: "すべて表示", en: "Show all") }
+  public var showRecentCompleted: String {
+    pick(ja: "最近\(LocalClock.recentDays)日間のみ表示", en: "Show last \(LocalClock.recentDays) days only")
+  }
   public func agentRuns(_ count: Int) -> String {
     pick(ja: "エージェント実行 \(count)件", en: count == 1 ? "1 agent run" : "\(count) agent runs")
   }

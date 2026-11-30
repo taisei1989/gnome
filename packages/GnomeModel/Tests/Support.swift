@@ -22,6 +22,9 @@ struct TestBoard {
 
   mutating func tick(minutes: Double = 1) { milliseconds += minutes * 60_000 }
 
+  /// Sets what the next command records as its time (a task completed on a chosen day).
+  mutating func travel(toMilliseconds value: Double) { milliseconds = value }
+
   @discardableResult
   mutating func add(
     _ title: String, status: Status = .todo, description: String = "", tags: [String] = [], links: [String] = [],
@@ -227,15 +230,24 @@ func deliver(
   gnome.receive(.board(board, origin: origin, added: added))
 }
 
+/// The filter without the Done age window. The boards these helpers read are dated a year before the fixed clock, so
+/// the window would hide every Done card; the window has its own suite (CompletedWindowTests).
+@MainActor
+private func filterWithoutWindow(_ gnome: Gnome) -> BoardFilter {
+  var filter = gnome.filter
+  filter.completedSince = nil
+  return filter
+}
+
 /// The ids in every column, in column order then card order.
 @MainActor
 func visibleIDs(_ gnome: Gnome) -> [String] {
-  StatusID.allCases.flatMap { gnome.index.column($0, matching: gnome.filter).cards.map(\.idText) }
+  StatusID.allCases.flatMap { gnome.index.column($0, matching: filterWithoutWindow(gnome)).cards.map(\.idText) }
 }
 
 @MainActor
 func column(_ gnome: Gnome, _ status: StatusID) -> [String] {
-  gnome.index.column(status, matching: gnome.filter).cards.map(\.idText)
+  gnome.index.column(status, matching: filterWithoutWindow(gnome)).cards.map(\.idText)
 }
 
 /// Polls the main actor until `condition` holds (or the timeout passes). The timeout only bounds a FAILING test (a

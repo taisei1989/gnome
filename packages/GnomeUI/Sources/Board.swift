@@ -114,18 +114,24 @@ struct BoardView: View {
   @Environment(Gnome.self) private var gnome
 
   var body: some View {
+    let collapsed = gnome.collapsedColumns
     ScrollView(.horizontal) {
       HStack(alignment: .top, spacing: Metric.columnGap) {
         ForEach(StatusID.allCases) { status in
           ColumnView(status: status)
-            // Equal widths filling the viewport, never below 232: below about 990 pt the board scrolls (reference).
-            .containerRelativeFrame(.horizontal) { width, _ in
-              max(Metric.columnMinWidth, (width - 3 * Metric.columnGap) / 4)
+            // A folded column is a strip; the others share the rest of the viewport equally, never below 232: below
+            // about 990 pt the board scrolls (reference). One view either way, so folding keeps a column's scroll position.
+            .containerRelativeFrame(.horizontal) { viewport, _ in
+              collapsed.contains(status)
+                ? Metric.columnCollapsedWidth
+                : Metric.expandedColumnWidth(
+                  viewport: viewport, columns: StatusID.allCases.count, collapsed: collapsed.count)
             }
         }
       }
       .padding(.top, Metric.boardPadding.top).padding(.bottom, Metric.boardPadding.bottom)
       .frame(maxHeight: .infinity, alignment: .top)
+      .gnomeAnimation(Motion.columnFold, value: collapsed)
     }
     .contentMargins(.horizontal, Metric.boardPadding.leading, for: .scrollContent)
     .scrollBounceBehavior(.basedOnSize)
@@ -168,11 +174,35 @@ struct ColumnView: View {
 
   var body: some View {
     let column = gnome.index.column(status, matching: gnome.filter)
+    let collapsed = gnome.collapsedColumns.contains(status)
+    Group {
+      if collapsed {
+        CollapsedColumn(status: status, count: column.count)
+      } else {
+        openColumn(column)
+      }
+    }
+    .columnSurface(isDropTarget: isDropTarget)
+    .contentShape(.rect)  // header + empty area receive drops (docs/spec/05 pitfall 8), and so does a folded strip
+    .dropDestination(for: CardDragItem.self) { items, _ in
+      BoardDragRouting.drop(items, on: status, gnome: gnome)
+    } isTargeted: {
+      isDropTarget = $0
+    }
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(
+      Text(
+        verbatim: collapsed
+          ? gnome.l10n.collapsedColumn(status, count: column.count) : gnome.l10n.status(status)))
+  }
+
+  private func openColumn(_ column: ColumnFacts) -> some View {
     VStack(spacing: 0) {
       ColumnHeader(status: status, count: column.count)
       ScrollView(.vertical) {
         LazyVStack(spacing: Metric.cardSpacing) {
           ForEach(column.cards) { CardView(card: $0) }
+          if let footer = gnome.footer(of: column) { ColumnFooterRow(footer: footer) }
         }
         .padding(Metric.columnBodyPadding)
         // Only changes another writer made animate; the user's own move snaps (`Gnome.indexOrigin`).
@@ -183,18 +213,11 @@ struct ColumnView: View {
       // Blank space inside a column also closes the inspector (cards are Buttons, so their clicks stay on the card).
       .background { Color.clear.contentShape(.rect).onTapGesture { gnome.perform(.closeInspector) } }
     }
-    .columnSurface(isDropTarget: isDropTarget)
-    .contentShape(.rect)  // header + empty area receive drops (docs/spec/05 pitfall 8)
-    .dropDestination(for: CardDragItem.self) { items, _ in
-      BoardDragRouting.drop(items, on: status, gnome: gnome)
-    } isTargeted: {
-      isDropTarget = $0
-    }
-    .accessibilityElement(children: .contain)
-    .accessibilityLabel(Text(verbatim: gnome.l10n.status(status)))
   }
 }
 
+/// A column header: status glyph, name, the count of every issue that matches (hidden ones included), the fold chevron
+/// and the "+".
 struct ColumnHeader: View {
   @Environment(Gnome.self) private var gnome
   let status: StatusID
@@ -207,11 +230,68 @@ struct ColumnHeader: View {
       Text(verbatim: l10n.status(status)).textRole(.bodyMedium)
       Text(count, format: .number).textRole(.meta).foregroundStyle(GnomeColor.secondary.color)
       Spacer(minLength: 0)
-      CommandButton(gnome: gnome, command: .addIssue(in: status))
-        .labelStyle(.iconOnly).buttonStyle(.icon).help(AppCommand.addIssue(in: status).spec(in: gnome.language).title)
+      HStack(spacing: 0) {
+        headerButton(.collapseColumn(status))
+        headerButton(.addIssue(in: status))
+      }
     }
     .padding(.leading, 8).padding(.trailing, 4)
     .frame(height: Metric.columnHeaderHeight)
+  }
+
+  private func headerButton(_ command: AppCommand) -> some View {
+    CommandButton(gnome: gnome, command: command)
+      .labelStyle(.iconOnly).buttonStyle(.icon).help(command.spec(in: gnome.language).title)
+  }
+}
+
+/// A folded column: the expand chevron, the status glyph, the count and the name turned a quarter turn, in a strip as wide
+/// as the header's icon button. A click anywhere on it opens the column; it stays a drop target (`ColumnView`).
+struct CollapsedColumn: View {
+  @Environment(Gnome.self) private var gnome
+  let status: StatusID
+  let count: Int
+
+  var body: some View {
+    VStack(spacing: 0) {
+      CommandButton(gnome: gnome, command: .expandColumn(status))
+        .labelStyle(.iconOnly).buttonStyle(.icon).help(AppCommand.expandColumn(status).spec(in: gnome.language).title)
+        .frame(height: Metric.columnHeaderHeight)
+      VStack(spacing: 8) {
+        status.glyphView.accessibilityHidden(true)
+        Text(count, format: .number).textRole(.meta).foregroundStyle(GnomeColor.secondary.color)
+        QuarterTurn { Text(verbatim: gnome.l10n.status(status)).textRole(.bodyMedium).lineLimit(1) }
+      }
+      Spacer(minLength: 0)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    .contentShape(.rect)
+    .onTapGesture { gnome.perform(.expandColumn(status)) }
+  }
+}
+
+/// The row at the end of the Done column: what the 7-day window hides with the way to list it, or the way back.
+struct ColumnFooterRow: View {
+  @Environment(Gnome.self) private var gnome
+  let footer: ColumnFooter
+
+  var body: some View {
+    VStack(spacing: 2) {
+      switch footer {
+      case .hidden(let count):
+        Text(verbatim: gnome.l10n.completedHidden(count))
+          .textRole(.meta).foregroundStyle(GnomeColor.secondary.color).multilineTextAlignment(.center)
+        footerButton(.showAllCompleted)
+      case .showingAll:
+        footerButton(.showRecentCompleted)
+      }
+    }
+    .padding(Metric.columnFooterInsets)
+    .frame(maxWidth: .infinity)
+  }
+
+  private func footerButton(_ command: AppCommand) -> some View {
+    CommandButton(gnome: gnome, command: command).buttonStyle(.inlineLink)
   }
 }
 

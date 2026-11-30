@@ -29,6 +29,14 @@ nonisolated public enum AppCommand: Hashable, Sendable {
   case newIssue
   /// A column's "+": the same sheet with that column's status.
   case addIssue(in: StatusID)
+  /// A column header's chevron: folds the column into a strip that keeps its glyph, count and name.
+  case collapseColumn(StatusID)
+  /// The strip's chevron, and a click anywhere on the strip: opens the column again.
+  case expandColumn(StatusID)
+  /// The Done column footer's "すべて表示": lists every completed issue, not only the last 7 days'.
+  case showAllCompleted
+  /// The same footer when everything is shown: back to the last 7 days.
+  case showRecentCompleted
   /// Edit > Search issues (Cmd F), bare `/`.
   case focusSearch
   /// The inspector's x, Esc (router, or `.onExitCommand` inside the inspector), a click on the blank board. Esc is layered:
@@ -91,10 +99,13 @@ nonisolated public struct CommandSpec: Sendable {
     public static let menuBar = Surfaces(rawValue: 1 << 0)
     public static let contextMenu = Surfaces(rawValue: 1 << 1)
     public static let toolbar = Surfaces(rawValue: 1 << 2)
+    /// A column's header, and the strip a folded column becomes: its "+" and its fold chevron.
     public static let columnHeader = Surfaces(rawValue: 1 << 3)
     public static let inspector = Surfaces(rawValue: 1 << 4)
     /// The Settings pane and the update sheet: buttons, not menu rows.
     public static let update = Surfaces(rawValue: 1 << 5)
+    /// The row at the end of a column body (the Done column's hidden count).
+    public static let columnFooter = Surfaces(rawValue: 1 << 6)
   }
 
   /// From `L10n`, verbatim.
@@ -137,6 +148,14 @@ extension AppCommand {
         placement: .file, surfaces: [.menuBar, .toolbar])
     case .addIssue(let status):
       CommandSpec(title: l10n.addToColumn(status), systemImage: "plus", surfaces: .columnHeader)
+    case .collapseColumn(let status):
+      CommandSpec(title: l10n.collapseColumn(status), systemImage: "chevron.down", surfaces: .columnHeader)
+    case .expandColumn(let status):
+      CommandSpec(title: l10n.expandColumn(status), systemImage: "chevron.right", surfaces: .columnHeader)
+    case .showAllCompleted:
+      CommandSpec(title: l10n.showAllCompleted, surfaces: .columnFooter)
+    case .showRecentCompleted:
+      CommandSpec(title: l10n.showRecentCompleted, surfaces: .columnFooter)
     case .focusSearch:
       CommandSpec(
         title: l10n.searchPrompt, systemImage: "magnifyingglass", menuShortcut: Shortcut("f", .command),
@@ -173,6 +192,9 @@ extension AppCommand {
   public static var all: [AppCommand] {
     [.newIssue]
       + StatusID.allCases.map { AppCommand.addIssue(in: $0) }
+      + StatusID.allCases.map { AppCommand.collapseColumn($0) }
+      + StatusID.allCases.map { AppCommand.expandColumn($0) }
+      + [.showAllCompleted, .showRecentCompleted]
       + [.focusSearch, .closeInspector]
       + StatusID.allCases.map { AppCommand.setStatus($0) }
       + [.runWithAgent, .deleteIssue, .clearTagFilter, .checkForUpdates, .installUpdate]
@@ -201,6 +223,10 @@ extension Gnome {
     var issue: CardFacts? { (target ?? selection).flatMap { index.card($0) } }
     switch command {
     case .newIssue, .addIssue: return sheet == nil
+    case .collapseColumn(let status): return !collapsedColumns.contains(status)
+    case .expandColumn(let status): return collapsedColumns.contains(status)
+    case .showAllCompleted: return !showsAllCompleted
+    case .showRecentCompleted: return showsAllCompleted
     case .focusSearch: return true
     case .closeInspector: return selection != nil || sheet != nil || deleteRequest != nil
     case .setStatus(let status): return issue.map { $0.status != status } ?? false
@@ -220,6 +246,10 @@ extension Gnome {
     switch command {
     case .newIssue: presentNewIssue(.default)
     case .addIssue(let status): presentNewIssue(status)
+    case .collapseColumn(let status): collapseColumn(status)
+    case .expandColumn(let status): expandColumn(status)
+    case .showAllCompleted: showAllCompleted()
+    case .showRecentCompleted: showRecentCompleted()
     case .focusSearch: requestSearchFocus()
     case .closeInspector: dismissTopLayer()
     case .setStatus(let status): if let issue { setStatus(issue, status) }

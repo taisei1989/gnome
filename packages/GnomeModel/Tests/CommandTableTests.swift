@@ -24,7 +24,12 @@ struct CommandTableTests {
     #expect(AppCommand.menuItems(in: .issueStatus) == StatusID.allCases.map { AppCommand.setStatus($0) })
     #expect(AppCommand.command(for: .character("c")) == .newIssue)
     #expect(AppCommand.command(for: .escape) == .closeInspector)
-    #expect(AppCommand.items(on: .columnHeader) == StatusID.allCases.map { AppCommand.addIssue(in: $0) })
+    #expect(
+      AppCommand.items(on: .columnHeader)
+        == StatusID.allCases.map { AppCommand.addIssue(in: $0) }
+        + StatusID.allCases.map { AppCommand.collapseColumn($0) }
+        + StatusID.allCases.map { AppCommand.expandColumn($0) })
+    #expect(AppCommand.items(on: .columnFooter) == [.showAllCompleted, .showRecentCompleted])
   }
 
   @Test func menuTitlesAreLocalizedPerLanguage() {
