@@ -33,6 +33,9 @@ nonisolated public enum StatusID: CaseIterable, Hashable, Sendable, Identifiable
   /// "Backlog", "Todo", "In Progress", "Done" (verbatim reference labels).
   public var label: String { core.label.string }
 
+  /// Backlog or Todo (`Status.isUnstarted`): the cards that offer a hand-off to an agent.
+  public var isUnstarted: Bool { core.isUnstarted }
+
   init(_ status: Status) {
     switch status {
     case .backlog: self = .backlog

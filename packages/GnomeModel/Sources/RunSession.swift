@@ -1,4 +1,4 @@
-// "エージェントで実行" sheet. The reference enforced its phase graph at runtime (`runTo` throws "run dialog cannot go
+// "エージェントに任せる" sheet. The reference enforced its phase graph at runtime (`runTo` throws "run dialog cannot go
 // from X to Y"); here the graph is the type: a form exists iff a catalog does, and only `.ready` (or `.failed` WITH a
 // form: a validation or start failure leaves the form editable) can start.
 //
@@ -146,10 +146,13 @@ public final class RunSession {
 
   private var l10n: L10n { L10n(preferences.resolvedLanguage) }
 
-  /// `applyCatalog`: the saved (or current) selection goes through `reconcileRun`. Nothing usable: no run target.
+  /// `applyCatalog`: the current selection, else the preferred run, else the saved one goes through `reconcileRun`. Nothing usable: no run target.
   /// Otherwise the form is replaced in place (a phase that is already showing one keeps its phase and its message).
   private func applyCatalog(_ fresh: T3Catalog) {
-    guard let next = reconcileRun(fresh, wanted: selection ?? preferences.savedRunSelection),
+    // Only a fresh dialog (no selection yet) starts on the preferred run; the saved selection still supplies the project.
+    let saved = preferences.savedRunSelection
+    let wanted = selection ?? preferredRun(fresh, project: saved?.projectId) ?? saved
+    guard let next = reconcileRun(fresh, wanted: wanted),
       RunSession.form(catalog: fresh, selection: next, language: preferences.resolvedLanguage) != nil
     else {
       catalog = nil

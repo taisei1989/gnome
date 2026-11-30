@@ -242,9 +242,18 @@ struct CardBody: View {
     Button {
       gnome.open(card.id)
     } label: {
-      CardContent(card: card)
+      VStack(alignment: .leading, spacing: Metric.cardInnerSpacing) {
+        CardContent(card: card)
+        // Reserves the row the live button is drawn in below; hidden, so it neither hit-tests nor is announced.
+        if card.status.isUnstarted { runButton.hidden() }
+      }
     }
     .buttonStyle(.card(selected: selected, fresh: fresh, lifted: lifted))
+    // A sibling overlay, not a Button nested in the card's label: a click lands on the overlay's own Button and never
+    // reaches the card's open action.
+    .overlay(alignment: .bottomLeading) {
+      if card.status.isUnstarted { runButton.padding(Metric.cardPadding) }
+    }
     // The halo is held for 6 s by the model; `.card` fades its removal over 0.4 s (`Motion.freshFade`, Reduce Motion:
     // instant).
     .draggable(containerItemID: card.id)
@@ -258,10 +267,24 @@ struct CardBody: View {
     .accessibilityAction { gnome.open(card.id) }
     // Drag is not VoiceOver-operable: every other status is an action (docs/spec/05 section 5.3).
     .accessibilityActions {
+      if card.status.isUnstarted {
+        Button(l10n.runWithAgent) { gnome.perform(.runWithAgent, on: card.id) }
+      }
       ForEach(StatusID.allCases.filter { $0 != card.status }) { status in
         Button(l10n.moveTo(status)) { gnome.perform(.setStatus(status), on: card.id) }
       }
     }
+  }
+}
+
+extension CardBody {
+  /// The hand-off button of a Backlog or Todo card: the table's `.runWithAgent`, small and prominent. System
+  /// `.borderedProminent`, because glass is banned on cards (A4, A11).
+  fileprivate var runButton: some View {
+    CommandButton(
+      gnome: gnome, command: .runWithAgent, target: card.id, title: gnome.l10n.runWithAgent, bindsShortcut: false
+    )
+    .buttonStyle(.borderedProminent).controlSize(.small)
   }
 }
 

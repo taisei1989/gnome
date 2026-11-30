@@ -247,7 +247,7 @@ extension Board {
       return CommandResult(board: replacing(task), task: task)
     case .recordRun(let id, let record):
       var task = try requireTask(id)
-      if task.status == .backlog || task.status == .todo { task.status = .inProgress }
+      if task.status.isUnstarted { task.status = .inProgress }
       guard let run = Run(parsing: record.raw, in: zone) else { throw .invalidRun }
       task.timeline = task.timeline.appending(.run(run), in: zone)
       task.updatedAt = now

@@ -31,7 +31,8 @@ extension GnomeUISuite {
             .buttonStyle(.card(selected: style.selected, fresh: style.fresh, lifted: style.lifted))
             .frame(width: Metric.columnMinWidth)
           } else {
-            CardView(card: card).frame(width: Metric.columnMinWidth)
+            // An offscreen window is never key, and an inactive window draws a prominent button gray.
+            CardView(card: card).frame(width: Metric.columnMinWidth).environment(\.controlActiveState, .key)
           }
         }
       }
@@ -50,6 +51,22 @@ extension GnomeUISuite {
           shot, .danger, in: CGRect(x: 120, y: 20, width: 130, height: 24), tolerance: 0.12, "overdue due label")
         // two tag chips: bug (palette 4) and board (palette 6)
         Expect.containsSwatch(shot, index: PreviewBoardPalette.bug, in: CGRect(x: 20, y: 70, width: 120, height: 40))
+      }
+    }
+
+    @Test func backlogAndTodoCardsOfferTheHandOffAtTheBottomLeadingCorner() {
+      // The same card (TB-4, Todo) before and after it starts: accent fill only while unstarted.
+      let started = Fixture.gnome()
+      started.setStatus(Fixture.issue(4), .inProgress)
+      let corner = CGRect(x: 16, y: 70, width: 98, height: 60)
+      for (number, name) in [(4, "card-handoff-todo"), (1, "card-handoff-backlog")] {
+        for shot in cardShots(name, number: number, height: 160) {
+          Expect.contains(shot, .accent, in: corner, tolerance: 0.06, "\(name) hand-off button")
+        }
+      }
+      for shot in cardShots("card-handoff-started", number: 4, height: 160, gnome: started) {
+        let accent = Snapshot.resolve(GnomeColor.accent.nsColor, in: shot.mode)
+        #expect(!shot.contains(accent, in: corner, tolerance: 0.06), "\(shot.mode): an In Progress card has no button")
       }
     }
 
