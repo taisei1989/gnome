@@ -51,8 +51,39 @@ extension GnomeUISuite {
       host.close()
     }
 
+    /// The inspector's scroll view: the biggest one (the text views have scroll views of their own).
+    private func inspectorScrollView(in root: NSView) -> NSScrollView? {
+      Snapshot.descendants(of: root, as: NSScrollView.self).max { $0.frame.height < $1.frame.height }
+    }
+
+    @Test func switchingIssuesStartsTheNewIssueAtTheTop() {
+      // An issue with 20 comments is taller than the 500 pt window: scroll down, then switch to another issue.
+      let gnome = Gnome.preview(GnomeUISuite.PerfBenchmarks.board(10))
+      gnome.open(Fixture.issue(1))
+      let host = Snapshot.Host(
+        content: InspectorHost().environment(gnome).frame(width: 520, height: 500),
+        size: CGSize(width: 520, height: 500), mode: .light)
+      host.settle()
+      guard let before = inspectorScrollView(in: host.hosting) else {
+        Issue.record("no inspector scroll view")
+        return
+      }
+      let top = before.contentView.bounds.origin.y
+      before.contentView.scroll(to: NSPoint(x: 0, y: top + 400))
+      before.reflectScrolledClipView(before.contentView)
+      host.settle()
+      #expect(before.contentView.bounds.origin.y > top, "the fixture issue is taller than the window")
+
+      gnome.open(Fixture.issue(2))
+      host.settle()
+      #expect(gnome.inspector?.id == Fixture.issue(2))
+      #expect(
+        inspectorScrollView(in: host.hosting)?.contentView.bounds.origin.y == top, "the new issue starts at the top")
+      host.close()
+    }
+
     @Test func theInspectorHostKeysItsContentByTheIssueIdentity() {
-      // The structural half of U1: the host builds IssueInspector(...).id(issue.id). Two issues, two identities.
+      // The structural half of U1: the scroll view is keyed .id(issue.id). Two issues, two identities.
       let gnome = Fixture.gnome(open: "TB-1")
       let a = gnome.inspector?.id
       gnome.open(Fixture.issue(2))

@@ -5,8 +5,11 @@ menus and toolbar items derived from `AppCommand`), `MainWindow`, `Sidebar`, `Bo
 `KeyboardRouter`. It depends on `GnomeModel` and `GnomeDesign` ONLY and reads `Equatable` presentation values. Views
 render and forward; they decide nothing. Root rules ([AGENTS.md](../../AGENTS.md), A-rules) apply; these add to them.
 
-- **U1** Inspector content is keyed `.id(task.id)`. Drafts are view `@State` and are discarded by that identity, never
-  cleared by hand; no draft lives in the model. **[prose]** + **[test]** (switching issues discards the composer draft)
+- **U1** The inspector's scroll CONTENT, which holds everything that can hold a draft, is keyed `.id(issue.id)`. Drafts
+  are view `@State` and are discarded by that identity, never cleared by hand; no draft lives in the model. The scroll
+  view and the header and footer bars hold no state and are NOT keyed (they update in place: rebuilding them on every
+  switch cost a fifth of it; the scroll position is reset explicitly), so a view with `@State` never goes there.
+  **[prose]** + **[test]** (switching issues discards the composer draft and starts at the top)
 - **U2** The toolbar and `.searchable` attach to the board (detail) content in `Board.swift`, never to the split view or
   the inspector, so they stay above the board under Liquid Glass. **[tool]** (`banned` `ui-toolbar-on-board`)
 - **U3** Each of `.sheet`, `.confirmationDialog` and `.popover` is bound to model state, or to view-local `@State` that
