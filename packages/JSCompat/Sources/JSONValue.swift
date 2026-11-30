@@ -475,13 +475,11 @@ public struct JSONTextWriter {
 
 /// An iterative (explicit stack) JSON text parser over UTF-16 units.
 ///
-/// Members and elements are collected on two shared scratch stacks (`keys`, `values`) and copied into an exactly
-/// sized array when their container closes, so a container costs one allocation instead of a growing buffer.
+/// Each open container owns the array it will become, sized from the container that last closed at the same depth
+/// (documents repeat shapes: every task has the same dozen members), so a container is one allocation and no copy.
 private struct JSONParser {
   private let text: UnsafeBufferPointer<UInt16>
   private var position = 0
-  private var keys: [JSString] = []
-  private var values: [JSONValue] = []
   /// Decoded units of a string literal that has escapes, reused so such a string costs one exactly sized copy.
   private var scratch: [UInt16] = []
   /// Object member names repeat (every task has an `id`, every timeline item an `at`): a direct-mapped cache hands
@@ -490,21 +488,23 @@ private struct JSONParser {
   private var keyCache = [JSString](repeating: JSString(units: []), count: JSONParser.keyCacheSlots)
   private static let keyCacheSlots = 128
   private static let keyCacheMaxLength = 32
+  /// How many members / elements the last container closed at each depth had (capped), as the next one's capacity.
+  private var objectSizeHints = [Int](repeating: 0, count: JSON.maxDepth + 1)
+  private var arraySizeHints = [Int](repeating: 0, count: JSON.maxDepth + 1)
+  private static let sizeHintCap = 64
 
   private struct Frame {
     var isObject: Bool
-    /// Where this container's keys / values start on the scratch stacks.
-    var keyBase: Int
-    var valueBase: Int
+    /// The members of an object frame / the elements of an array frame.
+    var members: [JSObject.Member] = []
+    var items: [JSONValue] = []
     var pendingKey = JSString(units: [])
-    /// Offset of each key within the frame, built only for objects past `JSObject.linearSearchLimit`.
+    /// Offset of each key within `members`, built only for objects past `JSObject.linearSearchLimit`.
     var positions: [JSString: Int]?
   }
 
   init(_ text: UnsafeBufferPointer<UInt16>) {
     self.text = text
-    keys.reserveCapacity(32)
-    values.reserveCapacity(64)
     scratch.reserveCapacity(256)
   }
 
@@ -523,55 +523,38 @@ private struct JSONParser {
 
   /// `CreateDataProperty(object, key, value)` on the frame's pending member: a repeated key keeps its first
   /// position and takes the last value.
-  private mutating func addMember(_ value: JSONValue, to frame: inout Frame) {
+  private func addMember(_ value: JSONValue, to frame: inout Frame) {
     let key = frame.pendingKey
-    let count = keys.count - frame.keyBase
     if frame.positions != nil {
       if let at = frame.positions?[key] {
-        values[frame.valueBase + at] = value
+        frame.members[at].value = value
         return
       }
-      frame.positions?[key] = count
+      frame.positions?[key] = frame.members.count
     } else {
-      for offset in 0..<count where keys[frame.keyBase + offset] == key {
-        values[frame.valueBase + offset] = value
+      for offset in frame.members.indices where frame.members[offset].key == key {
+        frame.members[offset].value = value
         return
       }
-      if count + 1 > JSObject.linearSearchLimit {
+      if frame.members.count + 1 > JSObject.linearSearchLimit {
         var table: [JSString: Int] = [:]
-        table.reserveCapacity(count * 2)
-        for offset in 0..<count { table[keys[frame.keyBase + offset]] = offset }
-        table[key] = count
+        table.reserveCapacity(frame.members.count * 2)
+        for (offset, member) in frame.members.enumerated() { table[member.key] = offset }
+        table[key] = frame.members.count
         frame.positions = table
       }
     }
-    keys.append(key)
-    values.append(value)
+    frame.members.append(JSObject.Member(key: key, value: value))
   }
 
-  /// Closes an object: its members leave the scratch stacks (moved, from the top down, so no reference counts
-  /// change) and become the object's array.
-  private mutating func finishObject(_ frame: Frame) -> JSONValue {
-    let count = keys.count - frame.keyBase
-    let members = [JSObject.Member](unsafeUninitializedCapacity: count) { buffer, initialized in
-      for offset in stride(from: count - 1, through: 0, by: -1) {
-        let value = values.removeLast()
-        buffer.initializeElement(at: offset, to: JSObject.Member(key: keys.removeLast(), value: value))
-      }
-      initialized = count
+  private func openFrame(isObject: Bool, depth: Int) -> Frame {
+    var frame = Frame(isObject: isObject)
+    if isObject {
+      frame.members.reserveCapacity(objectSizeHints[depth])
+    } else {
+      frame.items.reserveCapacity(arraySizeHints[depth])
     }
-    return .object(JSObject(members: members, positions: frame.positions))
-  }
-
-  private mutating func finishArray(_ frame: Frame) -> JSONValue {
-    let count = values.count - frame.valueBase
-    let items = [JSONValue](unsafeUninitializedCapacity: count) { buffer, initialized in
-      for offset in stride(from: count - 1, through: 0, by: -1) {
-        buffer.initializeElement(at: offset, to: values.removeLast())
-      }
-      initialized = count
-    }
-    return .array(items)
+    return frame
   }
 
   mutating func parseDocument() throws(JSONParseError) -> JSONValue {
@@ -590,7 +573,7 @@ private struct JSONParser {
           position += 1
           completed = .array([])
         } else {
-          frames.append(Frame(isObject: false, keyBase: keys.count, valueBase: values.count))
+          frames.append(openFrame(isObject: false, depth: frames.count))
           continue parse
         }
       case 0x7B:  // {
@@ -601,7 +584,7 @@ private struct JSONParser {
           position += 1
           completed = .object(JSObject())
         } else {
-          var frame = Frame(isObject: true, keyBase: keys.count, valueBase: values.count)
+          var frame = openFrame(isObject: true, depth: frames.count)
           frame.pendingKey = try parseMemberKey()
           frames.append(frame)
           continue parse
@@ -640,18 +623,21 @@ private struct JSONParser {
           }
           guard unit == 0x7D else { throw failure() }
           position += 1
-          completed = finishObject(frames[top])
+          let frame = frames.removeLast()
+          objectSizeHints[top] = min(frame.members.count, JSONParser.sizeHintCap)
+          completed = .object(JSObject(members: frame.members, positions: frame.positions))
         } else {
-          values.append(completed)
+          frames[top].items.append(completed)
           if unit == 0x2C {
             position += 1
             continue parse
           }
           guard unit == 0x5D else { throw failure() }
           position += 1
-          completed = finishArray(frames[top])
+          let frame = frames.removeLast()
+          arraySizeHints[top] = min(frame.items.count, JSONParser.sizeHintCap)
+          completed = .array(frame.items)
         }
-        frames.removeLast()
       }
     }
   }
