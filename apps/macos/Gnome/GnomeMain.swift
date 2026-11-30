@@ -81,6 +81,17 @@ final class AppLifecycle: NSObject, NSApplicationDelegate, UNUserNotificationCen
 
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
+  /// Commit any active text edit (title / description) and wait for in-flight board writes before exiting.
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    commitActiveEditors()
+    guard gnome.hasPendingWrites else { return .terminateNow }
+    Task { @MainActor in
+      await gnome.flushPendingWrites()
+      sender.reply(toApplicationShouldTerminate: true)
+    }
+    return .terminateLater
+  }
+
   /// Dock click after the window was closed. GnomeScenes hands the `openWindow(id: "main")` action to
   /// `reopenMain` once the main window has appeared at least once.
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -115,15 +126,23 @@ final class AppLifecycle: NSObject, NSApplicationDelegate, UNUserNotificationCen
     if gnome.update == .readyToRelaunch { Task { @MainActor in self.terminateApp() } }
   }
 
-  /// Dismisses any attached sheets / confirmation dialogs before terminating so AppKit never blocks Cmd+Q or relaunch.
+  /// Commits active editors and dismisses any attached sheets / confirmation dialogs (including nested sheets) before
+  /// terminating so AppKit never blocks Cmd+Q or relaunch and unsaved edits are flushed.
   func terminateApp() {
+    commitActiveEditors()
     gnome.dismissSheet()
     gnome.cancelDelete()
     for window in NSApp.windows {
-      if let sheet = window.attachedSheet {
+      while let sheet = window.attachedSheet {
         window.endSheet(sheet, returnCode: .cancel)
       }
     }
     NSApp.terminate(nil)
+  }
+
+  private func commitActiveEditors() {
+    for window in NSApp.windows where window.firstResponder is NSText {
+      window.makeFirstResponder(nil)
+    }
   }
 }

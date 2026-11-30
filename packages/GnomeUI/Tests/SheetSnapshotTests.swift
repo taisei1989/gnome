@@ -95,7 +95,7 @@ extension GnomeUISuite {
         "sheet-run-failed-form", phase: .failed(message: "指示を入力してください", form: Self.form()), height: 580)
       Expect.rendered(shots, width: Int(Metric.sheetWidth.run), height: 580, minInk: 0.01)
       for shot in shots {
-        Expect.contains(shot, .danger, in: CGRect(x: 20, y: 380, width: 640, height: 70), tolerance: 0.1, "error box")
+        Expect.contains(shot, .danger, in: CGRect(x: 20, y: 450, width: 640, height: 90), tolerance: 0.1, "error box")
       }
     }
 

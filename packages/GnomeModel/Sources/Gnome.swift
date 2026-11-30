@@ -114,6 +114,8 @@ public final class Gnome {
   @ObservationIgnored private var heldWhileDragging: (board: Board, added: [BoardTask])?
   @ObservationIgnored private var dragWatchdog: Task<Void, Never>?
   @ObservationIgnored private var loops: [Task<Void, Never>] = []
+  /// In-flight board writes, awaited on termination so edits committed on quit are not lost.
+  @ObservationIgnored private var pendingWrites: [UUID: Task<Void, Never>] = [:]
   /// How long a drag may freeze the board before `dragEnded()` is forced (docs/spec/05 pitfall 7).
   @ObservationIgnored var dragWatchdogDuration: Duration = .seconds(10)
   @ObservationIgnored let sleep: Sleep
@@ -500,6 +502,17 @@ public final class Gnome {
     Task { await work() }
   }
 
+  /// True while any board write is still in flight (used by the shell to flush on termination).
+  public var hasPendingWrites: Bool { !pendingWrites.isEmpty }
+
+  /// Waits until all currently in-flight board writes finish (called by the shell on quit after blurring editors).
+  public func flushPendingWrites() async {
+    while !pendingWrites.isEmpty {
+      let current = Array(pendingWrites.values)
+      for task in current { await task.value }
+    }
+  }
+
   /// One board command; failures are shown verbatim as a toast (`TaskboardError.message`). The new board is NOT taken
   /// from the result: it arrives through `receive` like every other change.
   func write(_ command: BoardCommand, then: Completion? = nil, success: (@MainActor (CommandResult) -> Void)? = nil) {
@@ -507,7 +520,9 @@ public final class Gnome {
       then?(false)
       return
     }
-    spawn {
+    let token = UUID()
+    let task = spawn {
+      defer { self.pendingWrites.removeValue(forKey: token) }
       do throws(TaskboardError) {
         let result = try await self.requiredServices.store.apply(command)
         success?(result)
@@ -517,6 +532,7 @@ public final class Gnome {
         then?(false)
       }
     }
+    pendingWrites[token] = task
   }
 }
 
