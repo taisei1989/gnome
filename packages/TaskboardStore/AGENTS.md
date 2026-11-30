@@ -28,3 +28,7 @@ Root rules ([AGENTS.md](../../AGENTS.md)) apply; these add to them.
 - **S8** A test that depends on elapsed time injects a manual `StoreTimer` and asserts the protocol (retries, poll
   ticks, staleness), never a wall-clock bound. A test that must stay in real time (cross-process, golden replay) lives
   in a `.serialized` suite tagged `.timing`, asserts lower bounds strictly and upper bounds generously. **[prose]**
+- **S9** `context.json` is changed only by `applyContext`: its own in-process gate and `context.lock` (the same `DirLock`
+  and constants as `board.lock`), a FRESH read under the lock, the pure `ContextChange`, atomic write. `context()` reads the
+  file on every call, lock-free. The context is not part of `events()` or its fingerprint: the app re-reads on demand.
+  **[test]** (`ContextStoreTests`)

@@ -19,6 +19,7 @@
 //   let store = TaskboardStore(location: loc, clock: FrozenClock(), zone: SystemTimeZone(identifier: "Asia/Tokyo"), random: FreezeLCG())
 
 public import JSCompat
+internal import Synchronization
 internal import TaskboardCore
 public import TaskboardStore
 
@@ -51,6 +52,8 @@ public struct MCPEnvironment: Sendable {
 public struct MCPServer: Sendable {
   let store: TaskboardStore
   let environment: MCPEnvironment
+  /// What `initialize` told us about the client. The reference keeps no session state; only `set_context` reads this.
+  private let client = ClientSession()
 
   public init(store: TaskboardStore, environment: MCPEnvironment) {
     self.store = store
@@ -90,7 +93,7 @@ public struct MCPServer: Sendable {
     for reply in ordered { await output.write(reply) }
     for call in calls {
       group.addTask {
-        let result = await execute(call.tool, call.arguments, store: store, env: environment)
+        let result = await execute(call.tool, call.arguments, store: store, env: environment, client: call.client)
         if let id = call.id { await output.write(Self.encode(["id": id, "result": result])) }
       }
     }
@@ -120,7 +123,9 @@ public struct MCPServer: Sendable {
     }
     let params = object["params"]
     switch method {
-    case .initialize: return .ordered(id.map { Self.encode(["id": $0, "result": initializeResult(params)]) })
+    case .initialize:
+      client.record(initializeParams: params)
+      return .ordered(id.map { Self.encode(["id": $0, "result": initializeResult(params)]) })
     case .ping: return .ordered(id.map { Self.encode(["id": $0, "result": [:]]) })
     case .toolsList:
       return .ordered(
@@ -128,7 +133,7 @@ public struct MCPServer: Sendable {
     case .toolsCall:
       do {
         let (tool, arguments) = try prepareCall(params)
-        return .toolCall(PendingCall(id: id, tool: tool, arguments: arguments))
+        return .toolCall(PendingCall(id: id, tool: tool, arguments: arguments, client: client.name))
       } catch let failure {
         return .ordered(id.map { Self.encodeError(id: $0, code: failure.code, message: failure.message) })
       }
@@ -186,6 +191,8 @@ struct PendingCall: Sendable {
   let id: JSONValue?
   let tool: ToolName
   let arguments: JSObject
+  /// The client name as of this line, so a call is never attributed to an `initialize` that came after it.
+  let client: JSString
 }
 
 enum Method: String {
@@ -197,6 +204,38 @@ enum Method: String {
 struct RPCFailure: Error {
   let code: Int
   let message: JSString
+}
+
+/// The client name of the last `initialize` (`clientInfo.name`), bounded; empty until one arrives or when it names no
+/// one. Written while a chunk is classified in line order, read there too, so the Mutex is only for crossing tasks.
+final class ClientSession: Sendable {
+  private let current = Mutex<JSString>("")
+
+  var name: JSString { current.withLock { $0 } }
+
+  func record(initializeParams params: JSONValue?) {
+    let raw = params?["clientInfo"]?["name"]?.stringValue ?? ""
+    current.withLock { $0 = ClientName.bounded(raw) }
+  }
+}
+
+/// A client name is untrusted text that ends up in a file the owner reads, so it is one short line.
+enum ClientName {
+  static let maxLength = 64
+
+  /// Line terminators removed, trimmed, at most 64 UTF-16 units (never ending in half a surrogate pair).
+  static func bounded(_ raw: JSString) -> JSString {
+    let oneLine = JSString(units: raw.units.filter { !isLineTerminator($0) }).trim()
+    guard oneLine.length > maxLength else { return oneLine }
+    var units = oneLine.units.prefix(maxLength)
+    if let last = units.last, (0xD800...0xDBFF).contains(last) { units.removeLast() }
+    return JSString(units: units).trim()
+  }
+
+  /// ECMA-262 LineTerminator: LF, CR, U+2028, U+2029.
+  private static func isLineTerminator(_ unit: UInt16) -> Bool {
+    unit == 0x0A || unit == 0x0D || unit == 0x2028 || unit == 0x2029
+  }
 }
 
 /// Splits stdin like Node readline on "\n" (and strips one trailing "\r"), but NOT on a lone "\r" and NOT on

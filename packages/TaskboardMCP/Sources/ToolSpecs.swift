@@ -1,4 +1,5 @@
-// ToolSpecs: THE one place for every verbatim string of the MCP contract (reference v0.2.0).
+// ToolSpecs: THE one place for every verbatim string of the MCP contract (reference v0.2.0) and for Gnome's own
+// `set_context` (not in the reference: divergence D18).
 // Tool names and order, descriptions (mixed English / Japanese), schema property descriptions,
 // `serverInfo`, and `instructions` live here and nowhere else. Conformance goldens
 // (01-initialize-and-protocol, tools/list in every transcript) verify them BYTE-FOR-BYTE against
@@ -91,4 +92,17 @@ enum ToolText {
   static let notify: JSString =
     #"Show a short notice to the user in the Gnome app (system notification when the app is in the background). Use it once per batch of work, for example after adding or updating several tasks ("3件追加しました"), not once per task. Reports whether the app showed it. ユーザーへ短い通知を出す(まとめて1回)。"#
   static let notifyMessage: JSString = "Short notice text, 1-300 characters"
+
+  // set_context (Gnome only, not in the reference). The numbers come from the limits the core enforces.
+  static let setContext: JSString =
+    "Save one lasting fact about the user (role, current focus, projects, status, preferences) to their context. The same key again replaces its value; an empty value deletes the key. Reuse an existing key instead of creating a near-duplicate: call list_tasks first to see them (list_tasks without filters returns the context). Key 1-"
+    + JSNumber.toString(Double(ContextKey.maxLength)) + " characters, value at most "
+    + JSNumber.toString(Double(UserContext.maxValueLength))
+    + " characters. ユーザーのコンテキスト(Key-Value)を1件保存・削除。"
+  static let contextKey: JSString =
+    "Context key, e.g. role, focus, status. Reuse an existing key. 1-" + JSNumber.toString(Double(ContextKey.maxLength))
+    + " characters"
+  static let contextValue: JSString =
+    "What to remember about the user, at most " + JSNumber.toString(Double(UserContext.maxValueLength))
+    + " characters. An empty string deletes the key."
 }

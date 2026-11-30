@@ -99,7 +99,7 @@ struct ConformanceKitTests {
     let entry = DivergenceRegistry.Entry(
       id: "DX", scenario: s.name, summary: "test",
       replies: [.line(#"{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}"#)],
-      files: [])
+      replace: [:], files: [])
     let registry = DivergenceRegistry(entries: [entry])
     // the run that matches the registered sequence passes ...
     let diverging = ReplayRun(
@@ -112,10 +112,23 @@ struct ConformanceKitTests {
     // and a registered entry identical to the golden is stale by itself
     let same = DivergenceRegistry(entries: [
       DivergenceRegistry.Entry(
-        id: "DY", scenario: s.name, summary: "", replies: s.expectedReplies.indices.map { .golden($0) }, files: [])
+        id: "DY", scenario: s.name, summary: "", replies: s.expectedReplies.indices.map { .golden($0) }, replace: [:],
+        files: [])
     ])
     #expect(
       Verdict.compare(s, perfectRun(s), registry: same).contains { $0.contains("does not differ from the golden") })
+  }
+
+  @Test func twoDivergencesReplacingTheSameGoldenReplyAreAProblem() throws {
+    let s = try scenario("02-malformed-input")
+    func entry(_ id: String, _ line: String) -> DivergenceRegistry.Entry {
+      DivergenceRegistry.Entry(id: id, scenario: s.name, summary: "", replies: nil, replace: [0: line], files: [])
+    }
+    let both = DivergenceRegistry(entries: [entry("DA", "first"), entry("DB", "second")])
+    let run = ReplayRun(replies: [s.expectedReplies[0]] + s.expectedReplies.dropFirst(), files: s.expectedFiles)
+    #expect(Verdict.compare(s, run, registry: both).contains { $0.contains("DB") && $0.contains("already replaces") })
+    let one = DivergenceRegistry(entries: [entry("DA", "first")])
+    #expect(!Verdict.compare(s, run, registry: one).contains { $0.contains("already replaces") })
   }
 
   @Test func theTimingAssertionsOfARecordingAreEnforced() throws {

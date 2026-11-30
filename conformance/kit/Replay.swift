@@ -328,22 +328,40 @@ public enum Verdict {
     }
 
     var problems = run.timingProblems
-    var wantReplies = golden
     var wantFiles = goldenFiles
     let entries = registry.entries(for: scenario.name)
+    // `replace` entries first, so a `replies` script of another entry resolves `n` to the replaced line.
+    var replaced: [Int: String] = [:]
+    var replacedBy: [Int: String] = [:]
     for entry in entries {
-      var changed = false
+      for (index, line) in entry.replace.sorted(by: { $0.key < $1.key }) {
+        if golden.indices.contains(index) {
+          if let first = replacedBy[index] {
+            problems.append(
+              "\(entry.id): \(scenario.name) replaces golden reply \(index), which \(first) already replaces")
+          }
+          replacedBy[index] = replacedBy[index] ?? entry.id
+          replaced[index] = line
+        } else {
+          problems.append("\(entry.id): \(scenario.name) replaces golden reply \(index), which does not exist")
+        }
+      }
+    }
+    let baseline = golden.indices.map { replaced[$0] ?? golden[$0] }
+    var wantReplies = baseline
+    for entry in entries {
+      var changed = entry.replace.contains { golden.indices.contains($0.key) && golden[$0.key] != $0.value }
       if let script = entry.replies {
         var scripted: [String] = []
         for element in script {
           switch element {
-          case .golden(let index) where golden.indices.contains(index): scripted.append(golden[index])
+          case .golden(let index) where baseline.indices.contains(index): scripted.append(baseline[index])
           case .golden(let index):
             problems.append("\(entry.id): \(scenario.name) refers to golden reply \(index), which does not exist")
           case .line(let line): scripted.append(line)
           }
         }
-        changed = changed || scripted != golden
+        changed = changed || scripted != baseline
         wantReplies = scripted
       }
       for override in entry.files {

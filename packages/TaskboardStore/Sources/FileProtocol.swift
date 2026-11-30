@@ -70,10 +70,12 @@ func atomicWrite(_ file: String, _ text: JSString, random: any RandomSource) thr
 /// `<file>.tmp-<Math.random().toString(36).slice(2,10)>` in the same directory, then rename(2).
 /// No fsync (reference parity). On failure the tmp file is unlinked (divergence D6, invisible).
 /// Takes bytes so that a caller that remembers what it put on disk encodes once.
-func atomicWrite(_ file: String, _ bytes: [UInt8], random: any RandomSource) throws(TaskboardError) {
+func atomicWrite(_ file: String, _ bytes: [UInt8], mode: mode_t = 0o666, random: any RandomSource)
+  throws(TaskboardError)
+{
   let suffix = JSNumber.toString(random.next(), radix: 36).slice(2, 10)
   let tmp = file + ".tmp-" + suffix.string
-  let fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0o666)
+  let fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, mode)
   guard fd >= 0 else { throw .fileSystem(nodeErrorText(errno: errno, syscall: "open", path: tmp)) }
   var written = 0
   var failure: Int32?
@@ -105,13 +107,24 @@ func readText(_ file: String) throws(TaskboardError) -> JSString? {
 
 /// The raw bytes of a file; nil on ENOENT. `readText` adds the UTF-8 decoding.
 func readBytes(_ file: String) throws(TaskboardError) -> [UInt8]? {
-  var fd = open(file, O_RDONLY)
-  while fd < 0 && errno == EINTR { fd = open(file, O_RDONLY) }
+  try readBytes(file, regularOnly: false)
+}
+
+/// `regularOnly` (the context file): opens with O_NONBLOCK so a FIFO cannot block the open, and throws
+/// `.contextUnavailable` unless the opened file is a regular file.
+func readBytes(_ file: String, regularOnly: Bool) throws(TaskboardError) -> [UInt8]? {
+  let flags = regularOnly ? O_RDONLY | O_NONBLOCK : O_RDONLY
+  var fd = open(file, flags)
+  while fd < 0 && errno == EINTR { fd = open(file, flags) }
   guard fd >= 0 else {
     if errno == ENOENT { return nil }
     throw .fileSystem(nodeErrorText(errno: errno, syscall: "open", path: file))
   }
   defer { close(fd) }
+  if regularOnly {
+    var info = stat()
+    guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { throw .contextUnavailable }
+  }
   var bytes: [UInt8] = []
   var buffer = [UInt8](repeating: 0, count: 65536)
   while true {

@@ -42,6 +42,18 @@ public enum TaskboardError: Error, Sendable, Hashable {
   /// longer the checklist item the user saw (an agent edited the description meanwhile).
   case checklistItemChanged(task: JSString, line: Int)
   case noticeNotString, noticeEmpty, noticeTooLong
+  // User context (context.json)
+  /// A key that is empty, longer than `ContextKey.maxLength` or holds a line break.
+  case contextKeyInvalid
+  case contextValueTooLong
+  /// More than `UserContext.maxEntries` keys after a change.
+  case contextFull
+  /// More than `UserContext.maxTotalValueLength` characters of values after a change.
+  case contextTooLarge
+  /// context.json exists but is not a valid context: no write touches it until the owner fixes or deletes it.
+  case contextCorrupt
+  /// context.json cannot be used: its path is the board file's, or it is not a regular file.
+  case contextUnavailable
   // Protocol
   case boardLocked(lockPath: JSString)
   case mcpDisabled
@@ -75,6 +87,16 @@ public enum TaskboardError: Error, Sendable, Hashable {
     case .noticeNotString: "message must be a string"
     case .noticeEmpty: "message must not be empty"
     case .noticeTooLong: "message must be at most " + JSNumber.toString(Double(NoticeList.max)) + " characters"
+    case .contextKeyInvalid:
+      "Context key must be 1-" + JSNumber.toString(Double(ContextKey.maxLength)) + " characters with no line breaks"
+    case .contextValueTooLong:
+      "Context value must be at most " + JSNumber.toString(Double(UserContext.maxValueLength)) + " characters"
+    case .contextFull: "Context is full: at most " + JSNumber.toString(Double(UserContext.maxEntries)) + " keys"
+    case .contextTooLarge:
+      "Context is too large: values total at most " + JSNumber.toString(Double(UserContext.maxTotalValueLength))
+        + " characters"
+    case .contextCorrupt: "context.json is not valid; fix or delete it"
+    case .contextUnavailable: "context.json is unavailable here: it is the board file or not a regular file"
     case .boardLocked(let p): "Board is locked by another process (" + p + ")"
     case .mcpDisabled: "Gnome の設定で MCP がオフになっています"
     case .fileSystem(let text): text

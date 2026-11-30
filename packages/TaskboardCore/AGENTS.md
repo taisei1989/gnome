@@ -30,3 +30,7 @@ Pure and Foundation-free. Root rules ([AGENTS.md](../../AGENTS.md)) apply; these
   written) when the line no longer holds that checklist item's text, so a toggle cannot overwrite an agent's
   concurrent description edit. `TaskboardMCP` never references it (only `addTask`, `updateTask`, `completeTask`).
   **[tool]** (repo-checks `mcp-commands`, tests)
+- **C9** The user context (`context.json`) changes only through the closed `ContextChange` and `UserContext.applying`, which
+  checks every limit on the RESULT. `ContextFile.decode` never repairs: a file that is not a valid context, or that is
+  over a limit, is `.corrupt`, and `ContextFile.applying` throws `.contextCorrupt` instead of starting over. `OrderedDictionary`
+  stays private to the module. **[test]** (`UserContextTests`)
