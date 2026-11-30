@@ -490,7 +490,12 @@ struct ActivitySection: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
       Text(verbatim: gnome.l10n.activity).textRole(.bodySemibold).padding(.bottom, 4)
-      ForEach(issue.timeline) { ActivityRow(row: $0) }
+      // Lazy: switching issues builds and measures only the rows near the viewport (a timeline has no upper bound, and
+      // the inspector's width is probed more than once). The composer stays eager: it holds the draft (rule U1), which a
+      // row that scrolled out of a lazy stack would lose.
+      LazyVStack(alignment: .leading, spacing: 2) {
+        ForEach(issue.timeline) { ActivityRow(row: $0) }
+      }
       Composer(issueID: issue.id).padding(.top, 12)
     }
   }
