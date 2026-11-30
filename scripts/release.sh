@@ -77,7 +77,8 @@ remote_head=$(git rev-parse "refs/remotes/$remote/$branch_wanted")
 [ "$local_head" = "$remote_head" ] ||
   die "$branch_wanted is not exactly $remote/$branch_wanted (pull or push first): a release publishes what is on $remote"
 
-repo=$(git remote get-url "$remote" | sed -E 's#^(git@github.com:|https://github.com/)##; s#\.git$##')
+remote_url=$(git config --get "remote.$remote.url")
+repo=$(printf '%s\n' "$remote_url" | sed -E 's#^(git@github.com:|https://github.com/|ssh://git@github.com/)##; s#\.git$##')
 
 echo "release: $current -> $version"
 echo "  edit   $xcconfig  MARKETING_VERSION = $version"
@@ -113,6 +114,24 @@ git add "$xcconfig" "$installer"
 git commit -q -m "release: $tag"
 git tag -a "$tag" -m "Gnome $version"
 echo "release: committed and tagged $tag"
+# GitHub requires a successful push-safety check on this exact commit before accepting it on main.
+# Local filesystem remotes used by the isolated release tests have no GitHub check service.
+case "$remote_url" in
+  https://github.com/*|git@github.com:*|ssh://git@github.com/*)
+    candidate="release-check/$tag"
+    revision=$(git rev-parse HEAD)
+    git push "$remote" "HEAD:refs/heads/$candidate" || die "could not submit the release commit for checks"
+    run_id=""
+    for attempt in $(seq 1 30); do
+      run_id=$(gh run list --repo "$repo" --workflow ci.yml --branch "$candidate" --event push --commit "$revision" \
+        --limit 1 --json databaseId --jq '.[0].databaseId // empty') || die "could not look up the release check"
+      [ -z "$run_id" ] || break
+      sleep 4
+    done
+    [ -n "$run_id" ] || die "no CI run found for $candidate; main and the release tag have not been pushed"
+    gh run watch "$run_id" --repo "$repo" --exit-status || die "CI did not pass; main and the release tag have not been pushed"
+    ;;
+esac
 git push "$remote" "HEAD:refs/heads/$branch_wanted" ||
   die "pushing $branch_wanted failed (is it protected?). The commit and tag $tag exist locally; nothing was published."
 git push "$remote" "refs/tags/$tag"
