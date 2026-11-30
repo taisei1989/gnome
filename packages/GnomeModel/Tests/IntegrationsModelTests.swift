@@ -202,7 +202,8 @@ struct IntegrationsModelTests {
     let secrets = FailingDeleteStore()
     let credential = """
       {"clientID":"c","clientSecret":"s","tokens":{"accessToken":"a","refreshToken":"r"},\
-      "redirectURI":"http://127.0.0.1:1/","account":"me@example.com","needsReauth":false}
+      "redirectURI":"http://127.0.0.1:1/","account":"me@example.com","needsReauth":false,\
+      "grantedScopes":["https://www.googleapis.com/auth/drive.readonly"]}
       """
     try secrets.write(Data(credential.utf8), for: .googleCredential)
     let harness = try Harness(secrets: secrets)

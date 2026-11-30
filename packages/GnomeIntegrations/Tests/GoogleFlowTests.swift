@@ -49,6 +49,9 @@ final class FakeGoogle: Sendable {
     /// Holds the thumbnail metadata answer / the image answer back until opened.
     var thumbnailGate: Gate?
     var imageGate: Gate?
+    /// The `scope` the token endpoint answers with on an authorization-code exchange and on a refresh (nil: no such field).
+    var exchangeScope: String? = GoogleConnector.scope
+    var refreshScope: String? = GoogleConnector.scope
   }
 
   static let fileID = "1AbCdEfGhIjKlMnOpQrStUv"
@@ -177,14 +180,14 @@ final class FakeGoogle: Sendable {
         .replacingOccurrences(of: "=", with: "")
       guard digest == issued.challenge else { return .json(["error": "invalid_grant"], status: 400) }
       update { $0.codes[code] = nil }
-      return issueTokens(withRefreshToken: true)
+      return issueTokens(withRefreshToken: true, scope: current.exchangeScope)
     case "refresh_token":
       if current.refreshStatus != 0 { return .json(["error": "rate"], status: current.refreshStatus) }
       guard !current.rejectRefresh, form["refresh_token"] == current.refreshToken else {
         return .json(["error": "invalid_grant"], status: 400)
       }
       // Google does not return a new refresh token on a refresh.
-      var reply = issueTokens(withRefreshToken: false)
+      var reply = issueTokens(withRefreshToken: false, scope: current.refreshScope)
       reply.gate = current.refreshGate
       return reply
     default:
@@ -192,7 +195,7 @@ final class FakeGoogle: Sendable {
     }
   }
 
-  private func issueTokens(withRefreshToken: Bool) -> FakeResponse {
+  private func issueTokens(withRefreshToken: Bool, scope: String?) -> FakeResponse {
     let serial = snapshot.serial + 1
     update {
       $0.serial = serial
@@ -200,6 +203,7 @@ final class FakeGoogle: Sendable {
     }
     var body: [String: Any] = ["access_token": "at-\(serial)", "expires_in": 3599, "token_type": "Bearer"]
     if withRefreshToken { body["refresh_token"] = snapshot.refreshToken }
+    if let scope { body["scope"] = scope }
     return .json(body)
   }
 }

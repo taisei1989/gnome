@@ -46,20 +46,27 @@ struct LinkPreviewTests {
   static let sheet = "https://docs.google.com/spreadsheets/d/1ZyXwVuTsRqPoNmLkJiHgFe/edit"
   static let page = "https://example.com/page"
 
-  /// What the Keychain holds for a connected account (no `expiresAt`: the token is current).
-  static func credential(needsReauth: Bool = false) -> Data {
-    Data(
+  static let driveRead = "https://www.googleapis.com/auth/drive.readonly"
+
+  /// What the Keychain holds for a connected account (no `expiresAt`: the token is current). `scopes: nil` is an item written
+  /// before the granted scopes were recorded.
+  static func credential(needsReauth: Bool = false, scopes: [String]? = [driveRead]) -> Data {
+    let granted = scopes.map { #","grantedScopes":[\#($0.map { "\"\($0)\"" }.joined(separator: ","))]"# } ?? ""
+    return Data(
       """
       {"clientID":"c","clientSecret":"s","tokens":{"accessToken":"a","refreshToken":"r"},\
-      "redirectURI":"http://127.0.0.1:1/","account":"me@example.com","needsReauth":\(needsReauth)}
+      "redirectURI":"http://127.0.0.1:1/","account":"me@example.com","needsReauth":\(needsReauth)\(granted)}
       """.utf8)
   }
 
   private func harness(
-    connected: Bool = true, needsReauth: Bool = false, thumbnails: FakeThumbnails = FakeThumbnails()
+    connected: Bool = true, needsReauth: Bool = false, scopes: [String]? = [driveRead],
+    thumbnails: FakeThumbnails = FakeThumbnails()
   ) throws -> (harness: Harness, thumbnails: FakeThumbnails) {
     let secrets = InMemorySecretStore()
-    if connected || needsReauth { try secrets.write(Self.credential(needsReauth: needsReauth), for: .googleCredential) }
+    if connected || needsReauth {
+      try secrets.write(Self.credential(needsReauth: needsReauth, scopes: scopes), for: .googleCredential)
+    }
     return (try Harness(secrets: secrets, thumbnails: thumbnails), thumbnails)
   }
 
@@ -106,8 +113,14 @@ struct LinkPreviewTests {
   }
 
   @Test func nothingLoadsWhileGoogleIsNotConnectedOrNeedsAReconnect() async throws {
-    for state in [(connected: false, needsReauth: false), (connected: false, needsReauth: true)] {
-      let (harness, fake) = try harness(connected: state.connected, needsReauth: state.needsReauth)
+    // not connected; a rejected refresh; a token stored before the scopes were recorded; a token granted metadata access only
+    let states: [(connected: Bool, needsReauth: Bool, scopes: [String]?)] = [
+      (false, false, [Self.driveRead]), (false, true, [Self.driveRead]), (true, false, nil),
+      (true, false, ["https://www.googleapis.com/auth/drive.metadata.readonly"]),
+    ]
+    for state in states {
+      let (harness, fake) = try harness(
+        connected: state.connected, needsReauth: state.needsReauth, scopes: state.scopes)
       defer { harness.finish() }
       let id = try await harness.seed("A", links: [Self.doc])
       try await harness.sync()

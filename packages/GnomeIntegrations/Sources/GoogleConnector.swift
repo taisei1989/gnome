@@ -31,6 +31,14 @@ struct GoogleCredential: Codable, Sendable, Equatable {
   var account: String?
   /// A refresh was rejected: the user must connect again.
   var needsReauth: Bool
+  /// The scopes Google granted, from the `scope` of the token endpoint's answers (exchange, and refresh when it names them).
+  /// nil: stored by a version that did not record them (its token may hold only `drive.metadata.readonly`), so `status()`
+  /// asks for a reconnect while titles keep working. Optional, so an older item still decodes.
+  var grantedScopes: [String]?
+
+  /// Previews need `drive.readonly` (`GoogleConnector.scope`): Drive fills in `thumbnailLink` only for a token that can read
+  /// the file's content.
+  var grantsDriveRead: Bool { grantedScopes?.contains(GoogleConnector.scope) == true }
 }
 
 /// Flow:
@@ -49,8 +57,10 @@ struct GoogleCredential: Codable, Sendable, Equatable {
 ///     in between wins). A 403 for a rate limit or quota is `fetch_failed` (no fallback); other 403s and 404 and a missing credential fall back to the public web page, which
 ///     still titles files shared with "anyone with the link" (never a sign-in or error page); the codes are `google_not_found` / `google_not_connected`.
 ///  5. `thumbnail(for:)`: `files.get?fields=thumbnailLink`, then that link (size suffix `=s640`) with the Bearer, only when it
-///     is an https URL on `googleusercontent.com` and without following a redirect. Both requests run through the same
-///     authorized loop as `title(for:)` (one refresh per epoch, a replaced or disconnected account's answer is dropped).
+///     is an https URL on `googleusercontent.com` and without following a redirect. The metadata request runs through the
+///     same authorized loop as `title(for:)` (one refresh per epoch, a replaced or disconnected account's answer is dropped).
+///     The image request does not: it is made once with the current token, only while the account that answered the
+///     metadata request is still connected, and never refreshes, retries or marks the credential (any non-2xx is nil).
 public actor GoogleConnector: GoogleTitleResolver, GoogleThumbnailResolver {
   public static let callbackScheme = "dev.gnome.app"
   static let callbackPath = "/oauth/google"
@@ -125,7 +135,15 @@ public actor GoogleConnector: GoogleTitleResolver, GoogleThumbnailResolver {
   public func status() -> ConnectorStatus {
     loadIfNeeded()
     guard let credential else { return .notConnected }
-    return credential.needsReauth ? .needsReauth : .connected(account: credential.account)
+    // A token without `drive.readonly` (stored before the scope was recorded, or consent with the box unticked) still
+    // titles files, so only the status asks for a reconnect: `needsReauth` stays false and `title(for:)` keeps using it.
+    return credential.needsReauth || !credential.grantsDriveRead
+      ? .needsReauth : .connected(account: credential.account)
+  }
+
+  /// A token answer's `scope` as a list; nil when the answer named none.
+  private static func scopes(of granted: String?) -> [String]? {
+    granted.map { $0.split(whereSeparator: \.isWhitespace).map(String.init) }
   }
 
   // MARK: Connect
@@ -195,8 +213,10 @@ public actor GoogleConnector: GoogleTitleResolver, GoogleThumbnailResolver {
       if case .rejected(let reason) = error, reason == "invalid_client" { throw .invalidClient }
       throw .googleTokenExchangeFailed
     }
+    // RFC 6749 section 5.1: an answer without `scope` granted what was asked for.
     var stored = GoogleCredential(
-      clientID: id, clientSecret: secret, tokens: tokens, redirectURI: redirectURI, account: nil, needsReauth: false)
+      clientID: id, clientSecret: secret, tokens: tokens, redirectURI: redirectURI, account: nil, needsReauth: false,
+      grantedScopes: Self.scopes(of: tokens.grantedScope) ?? [Self.scope])
     stored.account = await accountEmail(accessToken: tokens.accessToken)
     do {
       try persist(stored)
@@ -314,12 +334,13 @@ public actor GoogleConnector: GoogleTitleResolver, GoogleThumbnailResolver {
     }
   }
 
-  /// The one authorized Drive request loop (titles and thumbnails): runs `send` with the current credential's Bearer until a
-  /// reply counts. A 401 refreshes once per credential epoch (single flight), then asks again; a rejected refresh is
-  /// `needs_reauth`. A 401 or a refresh only touches the credential it started with, and a 2xx obtained with a disconnected
-  /// or replaced account's token is never returned (the epoch it started in is no longer the current one): the loop asks
-  /// again as whoever is connected now. Any other status is the caller's to interpret. The epoch comes back so a caller that
-  /// makes several requests can tell whether the account changed between them.
+  /// The one authorized Drive API request loop (titles and the thumbnail's metadata): runs `send` with the current
+  /// credential's Bearer until a reply counts. A 401 refreshes once per credential epoch (single flight), then asks
+  /// again; a rejected refresh is `needs_reauth`. A 401 or a refresh only touches the credential it started with, and a
+  /// 2xx obtained with a disconnected or replaced account's token is never returned (the epoch it started in is no
+  /// longer the current one): the loop asks again as whoever is connected now. Any other status is the caller's to
+  /// interpret. The epoch comes back so a caller that makes several requests can tell whether the account changed
+  /// between them.
   private func authorized(
     _ send: (_ accessToken: String) async throws -> DriveReply
   ) async throws(LinkResolveError) -> (reply: DriveReply, epoch: Int) {
@@ -431,14 +452,18 @@ public actor GoogleConnector: GoogleTitleResolver, GoogleThumbnailResolver {
       let link = body["thumbnailLink"]?.stringValue,
       let imageURL = Self.thumbnailURL(link.string, size: Self.thumbnailSize)
     else { return nil }
+    // The image host is not the Drive API, so this request stays out of the `authorized` loop: no refresh, no needs_reauth,
+    // no retry. It is made once, with the current token, and only while the account that answered the metadata request is
+    // still the connected one (before the request and again when its answer arrives); anything but a 2xx image is nil.
     guard
-      let image = try? await authorized({ [self] token in try await fetchImage(imageURL, accessToken: token) }),
-      image.epoch == metadata.epoch,  // the account changed between the two requests: not its file's preview
-      (200...299).contains(image.reply.status),
-      Self.isRasterImage(contentType: image.reply.contentType),
-      !image.reply.data.isEmpty, image.reply.data.count <= Self.maxThumbnailBytes
+      epoch == metadata.epoch, let bearer = credential, !bearer.needsReauth,
+      let image = try? await fetchImage(imageURL, accessToken: bearer.tokens.accessToken),
+      epoch == metadata.epoch,  // the account changed while the image came: not its file's preview
+      (200...299).contains(image.status),
+      Self.isRasterImage(contentType: image.contentType),
+      !image.data.isEmpty, image.data.count <= Self.maxThumbnailBytes
     else { return nil }
-    return image.reply.data
+    return image.data
   }
 
   /// The thumbnail link with its size suffix (`=s220`) set to `size`, or nil unless it is an https URL whose host is
@@ -555,6 +580,8 @@ public actor GoogleConnector: GoogleTitleResolver, GoogleThumbnailResolver {
         transport: transport, now: Date(), extra: [("client_secret", stored.clientSecret)])
       guard generation == started, var updated = credential else { return }
       updated.tokens = tokens
+      // an answer that names no scope leaves the recorded one as it is
+      if let granted = Self.scopes(of: tokens.grantedScope) { updated.grantedScopes = granted }
       updated.needsReauth = false
       credential = updated
       generation += 1
