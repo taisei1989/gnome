@@ -368,29 +368,40 @@ struct LinkList: View {
 
 struct LinkRowView: View {
   @Environment(Gnome.self) private var gnome
+  @Environment(\.openURL) private var openURL
   let issueID: IssueID
   let row: LinkRow
 
   var body: some View {
-    HStack(spacing: 8) {
-      FaviconTile(png: gnome.favicons[row.host], host: row.host, size: Metric.faviconRow)
-      // Only https is clickable (reference); SwiftUI's Link opens the default browser.
-      if row.isClickable, let url = URL(string: row.url) {
-        // The reference's link title is --text (underlined on hover), not the system link blue.
-        Link(destination: url) { Text(verbatim: row.label).lineLimit(1).foregroundStyle(GnomeColor.text.color) }
-          .help(row.url)
-      } else {
-        Text(verbatim: row.label).lineLimit(1).help(row.url)
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 8) {
+        FaviconTile(png: gnome.favicons[row.host], host: row.host, size: Metric.faviconRow)
+        // Only https is clickable (reference); SwiftUI's Link opens the default browser.
+        if row.isClickable, let url = URL(string: row.url) {
+          // The reference's link title is --text (underlined on hover), not the system link blue.
+          Link(destination: url) { Text(verbatim: row.label).lineLimit(1).foregroundStyle(GnomeColor.text.color) }
+            .help(row.url)
+        } else {
+          Text(verbatim: row.label).lineLimit(1).help(row.url)
+        }
+        if let help = row.errorHelp {
+          Text(verbatim: L10n.fetchFailed).textRole(.meta).foregroundStyle(GnomeColor.warn.color).help(help)
+            .accessibilityHint(Text(verbatim: help))
+        }
+        Spacer(minLength: 0)
+        Button(L10n.removeLink, systemImage: "xmark") { gnome.removeLink(issueID, url: row.url) }
+          .labelStyle(.iconOnly).buttonStyle(.icon).help(L10n.removeLink)
       }
-      if let help = row.errorHelp {
-        Text(verbatim: L10n.fetchFailed).textRole(.meta).foregroundStyle(GnomeColor.warn.color).help(help)
-          .accessibilityHint(Text(verbatim: help))
+      .padding(.leading, 10).padding(.trailing, 4).frame(minHeight: Metric.linkRowHeight)
+      if let image = gnome.linkPreviews[row.url] {
+        // Decorative (the title above names the link): a click opens the link like the title does, https only.
+        LinkPreview(data: image).padding(.horizontal, 6).padding(.bottom, 6)
+          .contentShape(.rect)
+          .onTapGesture {
+            if row.isClickable, let url = URL(string: row.url) { openURL(url) }
+          }
       }
-      Spacer(minLength: 0)
-      Button(L10n.removeLink, systemImage: "xmark") { gnome.removeLink(issueID, url: row.url) }
-        .labelStyle(.iconOnly).buttonStyle(.icon).help(L10n.removeLink)
     }
-    .padding(.leading, 10).padding(.trailing, 4).frame(minHeight: Metric.linkRowHeight)
     .contentBox(radius: Radius.row)
   }
 }

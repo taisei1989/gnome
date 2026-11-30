@@ -228,6 +228,8 @@ nonisolated public enum Radius {
   public static let column: CGFloat = 8
   public static let timelineCard: CGFloat = 8
   public static let composer: CGFloat = 8
+  /// NEW (Gnome only, no reference rule): the preview image under a link row, a step inside the row's own radius 6.
+  public static let linkPreview: CGFloat = 4
   // No `modal: 10`: sheets use system corners (05 section 4.4).
 }
 

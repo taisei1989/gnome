@@ -20,6 +20,8 @@ public import TaskboardCore
 
 /// What the Keychain holds for Google: ONE item, so a half-written credential cannot exist.
 struct GoogleCredential: Codable, Sendable, Equatable {
+  /// The client the tokens were issued to: the app's built-in one or the user's own. Every refresh sends this pair, so a
+  /// credential stored before the app had a client of its own keeps refreshing with the client it was created with.
   var clientID: String
   var clientSecret: String
   var tokens: TokenSet
