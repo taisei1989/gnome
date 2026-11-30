@@ -1,0 +1,1 @@
+{"notifications":[{"id":"a","message":"ok","createdAt":"2026-01-01T00:00:01.000Z","deliveredAt":null,"extra":{"x":1}},{"id":"b","message":"no createdAt"},{"id":5,"message":"numeric id"},{"id":"c"},null,"str",{"id":"d","message":"empty deliveredAt","deliveredAt":""},{"id":"e","message":"numeric deliveredAt","deliveredAt":5}],"other":1}

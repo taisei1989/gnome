@@ -1,0 +1,6 @@
+// Target `gnome-mcp` (command-line tool, embedded as Gnome.app/Contents/Helpers/gnome-mcp). It compiles the same
+// one-line main.swift as the SwiftPM executable `gnome-mcp` (apps/mcp/Sources/gnome-mcp) and links `MCPCommand`.
+PRODUCT_BUNDLE_IDENTIFIER = dev.gnome.gnome-mcp
+GENERATE_INFOPLIST_FILE = NO
+// Never installed by `xcodebuild install`; only embedded by the app's Copy Files phase (CodeSignOnCopy).
+SKIP_INSTALL = YES

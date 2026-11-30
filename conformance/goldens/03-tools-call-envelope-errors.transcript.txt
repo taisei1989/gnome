@@ -1,0 +1,40 @@
+# scenario: 03-tools-call-envelope-errors
+# note: tools/call: unknown tool, bad params, bad arguments (JSON-RPC -32602 errors vs isError results)
+# env: {} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"nope","arguments":{}}}
+>>> {"jsonrpc":"2.0","id":2,"method":"tools/call"}
+>>> {"jsonrpc":"2.0","id":3,"method":"tools/call","params":null}
+>>> {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{}}
+>>> {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":5}}
+>>> {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"list_tasks","arguments":[]}}
+>>> {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"list_tasks","arguments":"x"}}
+>>> {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"list_tasks","arguments":5}}
+>>> {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"list_tasks","arguments":null}}
+>>> {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"list_tasks"}}
+>>> {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"list_tasks","arguments":{"unknown_prop":1}}}
+>>> {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"get_task","arguments":{}}}
+>>> {"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"get_task","arguments":{"id":12}}}
+>>> {"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"get_task","arguments":{"id":null}}}
+>>> {"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-1"}}}
+>>> {"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"get_task","arguments":{"id":""}}}
+>>> {"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"LIST_TASKS","arguments":{}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"Unknown tool: nope"}}
+<<< {"jsonrpc":"2.0","id":2,"error":{"code":-32602,"message":"Unknown tool: undefined"}}
+<<< {"jsonrpc":"2.0","id":3,"error":{"code":-32602,"message":"Unknown tool: undefined"}}
+<<< {"jsonrpc":"2.0","id":4,"error":{"code":-32602,"message":"Unknown tool: undefined"}}
+<<< {"jsonrpc":"2.0","id":5,"error":{"code":-32602,"message":"Unknown tool: 5"}}
+<<< {"jsonrpc":"2.0","id":6,"error":{"code":-32602,"message":"arguments must be an object"}}
+<<< {"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"arguments must be an object"}}
+<<< {"jsonrpc":"2.0","id":8,"error":{"code":-32602,"message":"arguments must be an object"}}
+<<< {"jsonrpc":"2.0","id":9,"result":{"content":[{"type":"text","text":"{\n  \"total\": 0,\n  \"counts\": {\n    \"backlog\": 0,\n    \"todo\": 0,\n    \"in_progress\": 0,\n    \"done\": 0\n  },\n  \"tasks\": []\n}"}],"structuredContent":{"total":0,"counts":{"backlog":0,"todo":0,"in_progress":0,"done":0},"tasks":[]}}}
+<<< {"jsonrpc":"2.0","id":10,"result":{"content":[{"type":"text","text":"{\n  \"total\": 0,\n  \"counts\": {\n    \"backlog\": 0,\n    \"todo\": 0,\n    \"in_progress\": 0,\n    \"done\": 0\n  },\n  \"tasks\": []\n}"}],"structuredContent":{"total":0,"counts":{"backlog":0,"todo":0,"in_progress":0,"done":0},"tasks":[]}}}
+<<< {"jsonrpc":"2.0","id":11,"result":{"content":[{"type":"text","text":"{\n  \"total\": 0,\n  \"counts\": {\n    \"backlog\": 0,\n    \"todo\": 0,\n    \"in_progress\": 0,\n    \"done\": 0\n  },\n  \"tasks\": []\n}"}],"structuredContent":{"total":0,"counts":{"backlog":0,"todo":0,"in_progress":0,"done":0},"tasks":[]}}}
+<<< {"jsonrpc":"2.0","id":12,"result":{"content":[{"type":"text","text":"id is required"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":13,"result":{"content":[{"type":"text","text":"id must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":14,"result":{"content":[{"type":"text","text":"id must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":15,"result":{"content":[{"type":"text","text":"Task TB-1 not found"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":16,"result":{"content":[{"type":"text","text":"Task  not found"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":17,"error":{"code":-32602,"message":"Unknown tool: LIST_TASKS"}}
+# ---- scratch dir state after run ----

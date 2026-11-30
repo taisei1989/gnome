@@ -1,0 +1,21 @@
+# scenario: 15-notifications-corrupt-file
+# note: notifications.json is not valid JSON => treated as [] and overwritten
+# env: {"TASKBOARD_NOTIFY_WAIT_MS":"300"} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+# seed (scratch dir before the run): files ["notifications.json"] in 15-notifications-corrupt-file.seed/
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"notify","arguments":{"message":"x"}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"Gnome アプリが開いていないため、次に開いたときに表示します"}]}}
+# ---- scratch dir state after run ----
+=== notifications.json
+{
+  "notifications": [
+    {
+      "id": "n-<NOW36>-0qfwod",
+      "message": "x",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "deliveredAt": null
+    }
+  ]
+}\n(EOF)
+

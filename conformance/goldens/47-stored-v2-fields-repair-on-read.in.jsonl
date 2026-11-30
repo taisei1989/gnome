@@ -1,0 +1,19 @@
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-1"}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-2"}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-3"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-4"}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-5"}}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-6"}}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-7"}}}
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-8"}}}
+{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-9"}}}
+{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-10"}}}
+{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-11"}}}
+{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-12"}}}
+{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-13"}}}
+{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-14"}}}
+{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-15"}}}
+{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-16"}}}
+{"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-17"}}}
+{"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-18"}}}
+{"jsonrpc":"2.0","id":30,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"persist the repair"}}}

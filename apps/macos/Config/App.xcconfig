@@ -1,0 +1,10 @@
+// Target `Gnome` (the app). Layers on top of the project-level Debug/Release.xcconfig.
+INFOPLIST_FILE = Gnome/Info.plist
+GENERATE_INFOPLIST_FILE = NO
+CODE_SIGN_ENTITLEMENTS = Gnome/Gnome.entitlements
+// `Gnome` is also the name of the model class (GnomeModel.Gnome); a module of the same name would make
+// `Gnome.live()` ambiguous, so the Swift module is GnomeShell (ADR 0002 module map).
+PRODUCT_MODULE_NAME = GnomeShell
+// The shell is UI-facing code: every declaration is @MainActor unless it says otherwise (as in the app packages).
+SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/../Frameworks

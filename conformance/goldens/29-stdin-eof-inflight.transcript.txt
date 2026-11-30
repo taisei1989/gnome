@@ -1,0 +1,20 @@
+# scenario: 29-stdin-eof-inflight
+# note: stdin closed right after sending notify: the in-flight request still completes and its response is written before the process exits
+# env: {"TASKBOARD_NOTIFY_WAIT_MS":"600"} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"notify","arguments":{"message":"eof test"}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"Gnome アプリが開いていないため、次に開いたときに表示します"}]}}
+# ---- scratch dir state after run ----
+=== notifications.json
+{
+  "notifications": [
+    {
+      "id": "n-<NOW36>-0qfwod",
+      "message": "eof test",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "deliveredAt": null
+    }
+  ]
+}\n(EOF)
+

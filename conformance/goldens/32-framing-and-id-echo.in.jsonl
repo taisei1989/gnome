@@ -1,0 +1,11 @@
+{"jsonrpc":"2.0","id":1,"method":"ping"}{"jsonrpc":"2.0","id":2,"method":"ping"}
+{"jsonrpc":"2.0","id":1.0,"method":"ping"}
+{"jsonrpc":"2.0","id":1e2,"method":"ping"}
+{"jsonrpc":"2.0","id":-0,"method":"ping"}
+{"jsonrpc":"2.0","id":12345678901234567890,"method":"ping"}
+{"jsonrpc":"2.0","id":0.1,"method":"ping"}
+{"jsonrpc":"2.0","id":"caf\u00e9 \ud83d\ude00 \ud83d x","method":"ping"}
+{"jsonrpc":"2.0","id":7,"id":8,"method":"ping"}
+{"jsonrpc":"2.0","id":9,"method":"ping","method":"nope"}
+{"jsonrpc":"2.0","id":[1,2],"method":"ping"}
+{"jsonrpc":"2.0","id":10,"method":"ping","params":{"__proto__":{"x":1}}}

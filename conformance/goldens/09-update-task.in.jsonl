@@ -1,0 +1,30 @@
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1"}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"done"}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","title":"  New title  ","description":"  desc keeps ws  "}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","title":""}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","title":"   "}}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","description":""}}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","tags":["x","X"," y "]}}}
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","tags":["q"],"add_tags":["Q","z"],"remove_tags":["  Z "]}}}
+{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","tags":[]}}}
+{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","add_tags":["a","A","b"],"remove_tags":["B","nonexistent"]}}}
+{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","add_links":["https://example.com/a","https://github.com/acme/repo/issues/1","HTTPS://EXAMPLE.com/a"]}}}
+{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","remove_links":["https://example.com/a","not a url","https://never-there.example/"]}}}
+{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","remove_links":["HTTPS://GitHub.com/acme/repo/issues/1"],"add_links":["https://github.com/acme/repo/issues/1"]}}}
+{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","add_links":["https://ok.example/","ftp://bad"]}}}
+{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"bogus","title":"will not apply"}}}
+{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-99","status":"done"}}}
+{"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-99","status":"bogus"}}}
+{"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"update_task","arguments":{"status":"done"}}}
+{"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"update_task","arguments":{"id":5}}}
+{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","title":5}}}
+{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":5}}}
+{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","tags":"a"}}}
+{"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","add_tags":["a",1]}}}
+{"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","remove_tags":null}}}
+{"jsonrpc":"2.0","id":25,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","add_links":"https://a.com"}}}
+{"jsonrpc":"2.0","id":26,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","remove_links":[1]}}}
+{"jsonrpc":"2.0","id":27,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":""}}}
+{"jsonrpc":"2.0","id":28,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-2","add_run":{"threadId":"t","projectId":"p","providerId":"x","modelId":"m","startedAt":"2026-01-01T00:00:00.000Z"},"runs":[]}}}
+{"jsonrpc":"2.0","id":29,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-3","status":"in_progress","add_tags":["moved"]}}}
+{"jsonrpc":"2.0","id":30,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}}

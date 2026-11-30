@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "xcode": {
+      "type": "stdio",
+      "command": "xcrun",
+      "args": ["mcpbridge"]
+    },
+    "taskboard-dev": {
+      "type": "stdio",
+      "command": "${CLAUDE_PROJECT_DIR:-.}/scripts/dev-mcp.sh",
+      "args": [],
+      "env": {}
+    }
+  }
+}

@@ -1,0 +1,2 @@
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"notify","arguments":{"message":"delivered case"}}}
+{"marker":"notify returns at the first 200ms poll tick after the app marked it delivered (~500ms) elapsed_ms in [500, 1100]: yes"}

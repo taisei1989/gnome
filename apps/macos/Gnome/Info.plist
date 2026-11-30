@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>ja</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>ja</string>
+		<string>en</string>
+	</array>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.productivity</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>Copyright © Gnome contributors. All rights reserved.</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+
+	<!-- The GitHub repository whose releases the in-app updater reads (`gh api repos/<this>/releases/latest`, ADR 0003).
+	     Read by GnomeModel (AppServices.live); `gnome-mcp app-update --repo` and $GNOME_UPDATE_REPOSITORY override it
+	     on the command line only. -->
+	<key>GnomeUpdateRepository</key>
+	<string>taisei1989/gnome</string>
+
+	<!-- OAuth redirect of the Notion connector: `dev.gnome.app:/oauth/notion` (RFC 8252 private-use scheme).
+	     ADR 0002 section 6 says ASWebAuthenticationSession intercepts this scheme itself, so no registration is
+	     required. It is kept as a defensive fallback (a redirect that reaches LaunchServices still lands in this
+	     app). Removable: delete this key if the OAuth spike shows it is never used. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>dev.gnome.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>dev.gnome.app</string>
+			</array>
+		</dict>
+	</array>
+
+	<!-- The drag payload of a board card (GnomeUI CardDragItem): the task id as data, exported so a drag stays
+	     inside the app (ADR 0002, UI map row 19). -->
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>dev.gnome.task-reference</string>
+			<key>UTTypeDescription</key>
+			<string>Gnome task reference</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict/>
+		</dict>
+	</array>
+
+	<!-- App Transport Security: the link-title resolver fetches whatever http(s) link the user pastes (plain-http pages
+	     included) and the T3 Code bridge talks to its server at 127.0.0.1 over http. Both are non-HTTPS by nature, so
+	     arbitrary loads are allowed; the app is not sandboxed and the fetches are the user's own links. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
+</dict>
+</plist>

@@ -1,0 +1,10 @@
+{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}
+{"jsonrpc":"2.0","id":1,"error":{"code":-32600,"message":"Invalid Request"}}
+{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid Request"}}
+{"jsonrpc":"2.0","id":2,"error":{"code":-32600,"message":"Invalid Request"}}
+{"jsonrpc":"2.0","id":"x","error":{"code":-32600,"message":"Invalid Request"}}
+{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}
+{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}
+{"jsonrpc":"2.0","id":3,"result":{}}
+{"jsonrpc":"2.0","id":4,"result":{}}
+{"jsonrpc":"2.0","id":5,"result":{}}

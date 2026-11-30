@@ -1,0 +1,70 @@
+# scenario: 10-notify-validation
+# note: notify argument validation (UTF-16 length semantics!), wait shortened by TASKBOARD_NOTIFY_WAIT_MS=300
+# env: {"TASKBOARD_NOTIFY_WAIT_MS":"300"} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"notify","arguments":{}}}
+>>> {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"notify","arguments":{"message":5}}}
+>>> {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"notify","arguments":{"message":null}}}
+>>> {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"notify","arguments":{"message":""}}}
+>>> {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"notify","arguments":{"message":"   \n "}}}
+>>> {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"notify","arguments":{"message":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}
+>>> {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"notify","arguments":{"message":" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "}}}
+>>> {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"notify","arguments":{"message":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"}}}
+>>> {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"notify","arguments":{"message":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"}}}
+>>> {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"notify","arguments":{"message":"日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語"}}}
+>>> {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"notify","arguments":{"message":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}}}
+>>> {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"notify","arguments":{"message":"ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}}}
+>>> {"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"notify","arguments":{"message":"  3件追加しました  "}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"message is required"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"message must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"message must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"message must not be empty"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":5,"result":{"content":[{"type":"text","text":"message must not be empty"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":6,"result":{"content":[{"type":"text","text":"message must be at most 300 characters"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"Gnome アプリが開いていないため、次に開いたときに表示します"}]}}
+<<< {"jsonrpc":"2.0","id":8,"result":{"content":[{"type":"text","text":"Gnome アプリが開いていないため、次に開いたときに表示します"}]}}
+<<< {"jsonrpc":"2.0","id":9,"result":{"content":[{"type":"text","text":"message must be at most 300 characters"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":10,"result":{"content":[{"type":"text","text":"Gnome アプリが開いていないため、次に開いたときに表示します"}]}}
+<<< {"jsonrpc":"2.0","id":11,"result":{"content":[{"type":"text","text":"Gnome アプリが開いていないため、次に開いたときに表示します"}]}}
+<<< {"jsonrpc":"2.0","id":12,"result":{"content":[{"type":"text","text":"message must be at most 300 characters"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":13,"result":{"content":[{"type":"text","text":"Gnome アプリが開いていないため、次に開いたときに表示します"}]}}
+# ---- scratch dir state after run ----
+=== notifications.json
+{
+  "notifications": [
+    {
+      "id": "n-<NOW36>-0qfwod",
+      "message": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "deliveredAt": null
+    },
+    {
+      "id": "n-<NOW36>-jjxh5v",
+      "message": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+      "createdAt": "2026-01-01T00:00:01.000Z",
+      "deliveredAt": null
+    },
+    {
+      "id": "n-<NOW36>-wrec4q",
+      "message": "日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語",
+      "createdAt": "2026-01-01T00:00:02.000Z",
+      "deliveredAt": null
+    },
+    {
+      "id": "n-<NOW36>-huo7s1",
+      "message": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "createdAt": "2026-01-01T00:00:03.000Z",
+      "deliveredAt": null
+    },
+    {
+      "id": "n-<NOW36>-lgjnal",
+      "message": "3件追加しました",
+      "createdAt": "2026-01-01T00:00:04.000Z",
+      "deliveredAt": null
+    }
+  ]
+}\n(EOF)
+
+# ---- extra ----
+stored messages (lengths in UTF-16 units): [[300,"aaaaaaaaaaaa"],[300,"😀😀😀😀😀😀"],[300,"日本語日本語日本語日本語"],[300,"éééééé"],[8,"3件追加しました"]]

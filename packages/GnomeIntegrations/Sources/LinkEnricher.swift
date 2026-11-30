@@ -1,0 +1,262 @@
+// Session-scoped link title and favicon resolution, fed every board snapshot.
+//
+// Titles: each (task, url) is tried ONCE per session, `ok` links never, through a pool of 2. Resolvers: GitHub
+// (`gh api`, offline for a repository), the web (URLSession), and the injected Notion and Slack resolvers (a missing
+// credential is the persisted code `notion_not_connected` / `slack_not_connected`, so the UI shows "取得失敗" with a help
+// text). Results go back through the store as `.setLinkMeta` (rule I3; it does not bump `updatedAt`, so cards never
+// reorder). Favicons: google s2 at 64 px, pool of 2, once per host per session, persisted through `store.saveFavicons`
+// in the `favicons.json` format and published on `favicons`.
+//
+// MARK: Usage
+//
+//   let enricher = LinkEnricher(store: store, processes: ProcessRunner(), notion: notionConnector, slack: slackConnector)
+//   for await event in store.events() { if case .board(let board, _, _) = event { await enricher.consider(board) } }
+//   Task { for await map in enricher.favicons { model.setFavicons(map) } }       // host -> PNG bytes, full map each time
+//   await enricher.forgetAttempts()          // Settings > リンク情報を再取得 (right after `.resetLinkMeta`)
+//   await enricher.retry(kind: .notion)      // right after a successful Notion connect: pending/error links resolve now
+
+public import Foundation
+public import JSCompat
+public import TaskboardCore
+public import TaskboardStore
+
+/// The three store calls the enricher makes. `TaskboardStore` is the production conformance; tests use a fake.
+protocol LinkEnrichmentStore: Sendable {
+  func setLinkMeta(task: JSString, url: JSString, meta: LinkMeta) async throws
+  func favicons() async -> [JSString: JSString]
+  func saveFavicons(_ map: [JSString: JSString]) async throws
+}
+
+extension TaskboardStore: LinkEnrichmentStore {
+  func setLinkMeta(task: JSString, url: JSString, meta: LinkMeta) async throws {
+    _ = try await apply(.setLinkMeta(task, url: url, meta))
+  }
+}
+
+public actor LinkEnricher {
+  private struct LinkKey: Hashable {
+    let task: TaskID
+    let url: HTTPURL
+  }
+
+  /// `createPool(limit)`: at most `limit` jobs run at once, the rest wait in arrival order.
+  private struct Pool {
+    var active = 0
+    var waiting: [@Sendable () async -> Void] = []
+  }
+
+  private enum PoolKind { case links, favicons }
+
+  static let poolSize = 2
+
+  private let store: any LinkEnrichmentStore
+  private let processes: ProcessRunner
+  private let notion: any NotionTitleResolver
+  private let slack: any SlackTitleResolver
+  private let session: URLSession
+
+  private var lastBoard: Board?
+  /// Links tried this session, by kind (`retry(kind:)` forgets one kind).
+  private var attempted: [LinkKey: LinkKind] = [:]
+  private var inFlight: Set<LinkKey> = []
+  private var pools: [PoolKind: Pool] = [.links: Pool(), .favicons: Pool()]
+
+  private var faviconData: [JSString: JSString] = [:]
+  private var faviconsLoaded = false
+  private var faviconsLoading = false
+  private var faviconsTried: Set<JSString> = []
+  private var subscribers: [UUID: AsyncStream<[JSString: Data]>.Continuation] = [:]
+
+  public init(
+    store: TaskboardStore, processes: ProcessRunner, notion: any NotionTitleResolver, slack: any SlackTitleResolver,
+    session: URLSession = .shared
+  ) {
+    self.init(
+      sink: store, processes: processes, notion: notion, slack: slack, session: session)
+  }
+
+  init(
+    sink: any LinkEnrichmentStore, processes: ProcessRunner, notion: any NotionTitleResolver,
+    slack: any SlackTitleResolver, session: URLSession
+  ) {
+    self.store = sink
+    self.processes = processes
+    self.notion = notion
+    self.slack = slack
+    self.session = session
+  }
+
+  // MARK: Feed
+
+  /// Called with every board snapshot: enqueues the links not yet tried and the favicons not yet fetched. A link that is
+  /// no longer on the board forgets its attempt (adding the same url again tries it again).
+  public func consider(_ board: Board) {
+    lastBoard = board
+    var live = Set<LinkKey>()
+    for task in board.tasks {
+      for link in task.links {
+        let key = LinkKey(task: task.id, url: link.url)
+        live.insert(key)
+        if link.state == .ok || attempted[key] != nil || inFlight.contains(key) { continue }
+        attempted[key] = link.kind
+        enqueueLink(key, link)
+      }
+    }
+    attempted = attempted.filter { live.contains($0.key) }
+    if faviconsLoaded {
+      enqueueFavicons(board)
+    } else {
+      loadFavicons()
+    }
+  }
+
+  /// Settings "リンク情報を再取得": clears the session's attempted set (the store resets the board).
+  public func forgetAttempts() { attempted.removeAll() }
+
+  /// After a successful Notion/Slack connect: forgets this session's attempts for links of that kind (and only those),
+  /// so pending and error links resolve immediately, without a board write.
+  public func retry(kind: LinkKind) {
+    attempted = attempted.filter { $0.value != kind }
+    if let lastBoard { consider(lastBoard) }
+  }
+
+  // MARK: Pools
+
+  private func enqueue(_ kind: PoolKind, _ job: @escaping @Sendable () async -> Void) {
+    pools[kind, default: Pool()].waiting.append(job)
+    pump(kind)
+  }
+
+  private func pump(_ kind: PoolKind) {
+    while let pool = pools[kind], pool.active < Self.poolSize, !pool.waiting.isEmpty {
+      let job = pools[kind]?.waiting.removeFirst()
+      pools[kind]?.active += 1
+      guard let job else { break }
+      Task {
+        await job()
+        self.finished(kind)
+      }
+    }
+  }
+
+  private func finished(_ kind: PoolKind) {
+    pools[kind]?.active -= 1
+    pump(kind)
+  }
+
+  // MARK: Titles
+
+  private func enqueueLink(_ key: LinkKey, _ link: Link) {
+    inFlight.insert(key)
+    let id = key.task.raw
+    enqueue(.links) { [self] in
+      let meta = await self.resolve(link)
+      await self.recorded(key, task: id, link: link, meta: meta)
+    }
+  }
+
+  /// `resolveLink`: the resolver of the link's kind; a failure is `{title: nil, state: error(code)}`.
+  private nonisolated func resolve(_ link: Link) async -> LinkMeta {
+    let href = link.url.href
+    do {
+      let title: JSString
+      switch link.kind {
+      case .github:
+        let session = session
+        title = try await GitHubTitles.title(href: href, processes: processes) { (url) async throws(LinkResolveError) in
+          try await WebTitles.title(href: url, session: session)
+        }
+      case .notion: title = try await notion.title(for: link.url)
+      case .slack: title = try await slack.title(for: link.url)
+      case .web: title = try await WebTitles.title(href: href, session: session)
+      }
+      return LinkMeta(title: title, state: .ok)
+    } catch {
+      let code = (error as? LinkResolveError)?.code ?? .failed
+      return LinkMeta(title: nil, state: .error(code: JSString(code.rawValue)))
+    }
+  }
+
+  private func recorded(_ key: LinkKey, task: JSString, link: Link, meta: LinkMeta) async {
+    inFlight.remove(key)
+    // The task or link may have been removed while resolving: the write is then refused, which is fine.
+    try? await store.setLinkMeta(task: task, url: link.url.href, meta: meta)
+  }
+
+  // MARK: Favicons
+
+  private func loadFavicons() {
+    guard !faviconsLoading else { return }
+    faviconsLoading = true
+    Task {
+      let saved = await self.store.favicons()
+      self.faviconsLoaded(saved)
+    }
+  }
+
+  private func faviconsLoaded(_ saved: [JSString: JSString]) {
+    faviconData.merge(saved) { current, _ in current }
+    faviconsLoaded = true
+    faviconsLoading = false
+    publish()
+    if let lastBoard { enqueueFavicons(lastBoard) }
+  }
+
+  /// `enqueueFavicons`: per link `host = new URL(url).hostname.toLowerCase()`, matching `^[a-z0-9.-]+$`, not cached and not
+  /// tried this session.
+  private func enqueueFavicons(_ board: Board) {
+    for task in board.tasks {
+      for link in task.links {
+        let host = link.url.hostname.toLowerCase()
+        guard Self.isFetchableHost(host), faviconData[host] == nil, faviconsTried.insert(host).inserted else {
+          continue
+        }
+        enqueue(.favicons) { [self] in
+          guard let png = await WebTitles.favicon(host: host, session: self.session) else { return }
+          await self.faviconFetched(host, png)
+        }
+      }
+    }
+  }
+
+  static func isFetchableHost(_ host: JSString) -> Bool {
+    !host.isEmpty
+      && host.units.allSatisfy { ($0 >= 0x61 && $0 <= 0x7A) || ($0 >= 0x30 && $0 <= 0x39) || $0 == 0x2E || $0 == 0x2D }
+  }
+
+  private func faviconFetched(_ host: JSString, _ png: Data) async {
+    faviconData[host] = WebTitles.dataURL(png)
+    try? await store.saveFavicons(faviconData)
+    publish()
+  }
+
+  private func decodedFavicons() -> [JSString: Data] {
+    faviconData.compactMapValues { WebTitles.png(fromDataURL: $0) }
+  }
+
+  private func publish() {
+    let map = decodedFavicons()
+    for continuation in subscribers.values { continuation.yield(map) }
+  }
+
+  /// host -> PNG bytes: the whole map on subscription (once the saved cache is loaded) and again whenever a favicon
+  /// arrives. Any number of subscribers.
+  public nonisolated var favicons: AsyncStream<[JSString: Data]> {
+    AsyncStream { continuation in
+      let id = UUID()
+      Task { await self.subscribe(id, continuation) }
+      continuation.onTermination = { _ in Task { await self.unsubscribe(id) } }
+    }
+  }
+
+  private func subscribe(_ id: UUID, _ continuation: AsyncStream<[JSString: Data]>.Continuation) {
+    subscribers[id] = continuation
+    if faviconsLoaded {
+      continuation.yield(decodedFavicons())
+    } else {
+      loadFavicons()
+    }
+  }
+
+  private func unsubscribe(_ id: UUID) { subscribers[id] = nil }
+}

@@ -1,0 +1,111 @@
+# scenario: 45-list-tasks-summary-of-legacy-board
+# note: the summary of the v0.1.0 board of goldens 07-09: no runs key any more (the run of TB-2 is only visible through get_task timeline), due/source null
+# env: {} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+# seed (scratch dir before the run): files ["board.json"] in 45-list-tasks-summary-of-legacy-board.seed/
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}}
+>>> {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-2"}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\n  \"total\": 5,\n  \"counts\": {\n    \"backlog\": 1,\n    \"todo\": 2,\n    \"in_progress\": 1,\n    \"done\": 1\n  },\n  \"tasks\": [\n    {\n      \"id\": \"TB-2\",\n      \"title\": \"Beta feature\",\n      \"status\": \"in_progress\",\n      \"tags\": [\n        \"feature\"\n      ],\n      \"links\": [\n        {\n          \"url\": \"https://www.notion.so/x\",\n          \"title\": null\n        }\n      ],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-03T00:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-1\",\n      \"title\": \"Alpha bug\",\n      \"status\": \"todo\",\n      \"tags\": [\n        \"Bug\",\n        \"ui\"\n      ],\n      \"links\": [\n        {\n          \"url\": \"https://github.com/acme/repo/issues/1\",\n          \"title\": \"#1 Crash\"\n        }\n      ],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"Fix the CRASH on save\",\n      \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-3\",\n      \"title\": \"Gamma\",\n      \"status\": \"done\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"line1\\nline2 with Needle\",\n      \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-4\",\n      \"title\": \"Epsilon tie\",\n      \"status\": \"todo\",\n      \"tags\": [\n        \"ui\"\n      ],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-10\",\n      \"title\": \"Delta\",\n      \"status\": \"backlog\",\n      \"tags\": [\n        \"BUG\"\n      ],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2025-12-31T23:59:59.999Z\"\n    }\n  ]\n}"}],"structuredContent":{"total":5,"counts":{"backlog":1,"todo":2,"in_progress":1,"done":1},"tasks":[{"id":"TB-2","title":"Beta feature","status":"in_progress","tags":["feature"],"links":[{"url":"https://www.notion.so/x","title":null}],"due":null,"source":null,"description":"","updatedAt":"2026-01-03T00:00:00.000Z"},{"id":"TB-1","title":"Alpha bug","status":"todo","tags":["Bug","ui"],"links":[{"url":"https://github.com/acme/repo/issues/1","title":"#1 Crash"}],"due":null,"source":null,"description":"Fix the CRASH on save","updatedAt":"2026-01-02T10:00:00.000Z"},{"id":"TB-3","title":"Gamma","status":"done","tags":[],"links":[],"due":null,"source":null,"description":"line1\nline2 with Needle","updatedAt":"2026-01-02T10:00:00.000Z"},{"id":"TB-4","title":"Epsilon tie","status":"todo","tags":["ui"],"links":[],"due":null,"source":null,"description":"","updatedAt":"2026-01-02T10:00:00.000Z"},{"id":"TB-10","title":"Delta","status":"backlog","tags":["BUG"],"links":[],"due":null,"source":null,"description":"","updatedAt":"2025-12-31T23:59:59.999Z"}]}}}
+<<< {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-2\",\n  \"title\": \"Beta feature\",\n  \"description\": \"\",\n  \"status\": \"in_progress\",\n  \"tags\": [\n    \"feature\"\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://www.notion.so/x\",\n      \"title\": null,\n      \"kind\": \"notion\",\n      \"state\": \"error\",\n      \"error\": \"needs_reauth\"\n    }\n  ],\n  \"timeline\": [\n    {\n      \"kind\": \"run\",\n      \"at\": \"2026-01-03T00:00:00.000Z\",\n      \"threadId\": \"mcp:abc\",\n      \"projectId\": \"p1\",\n      \"providerId\": \"claudeAgent\",\n      \"modelId\": \"claude-opus-5-5\",\n      \"options\": {\n        \"effort\": \"high\",\n        \"fastMode\": false\n      },\n      \"url\": \"t3code://threads/env/mcp%3Aabc\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T11:00:00.000Z\",\n  \"updatedAt\": \"2026-01-03T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-2","title":"Beta feature","description":"","status":"in_progress","tags":["feature"],"links":[{"url":"https://www.notion.so/x","title":null,"kind":"notion","state":"error","error":"needs_reauth"}],"timeline":[{"kind":"run","at":"2026-01-03T00:00:00.000Z","threadId":"mcp:abc","projectId":"p1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","fastMode":false},"url":"t3code://threads/env/mcp%3Aabc"}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T11:00:00.000Z","updatedAt":"2026-01-03T00:00:00.000Z"}}}
+# ---- scratch dir state after run ----
+=== board.json
+{
+  "version": 1,
+  "nextNumber": 20,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "Alpha bug",
+      "description": "Fix the CRASH on save",
+      "status": "todo",
+      "tags": [
+        "Bug",
+        "ui"
+      ],
+      "links": [
+        {
+          "url": "https://github.com/acme/repo/issues/1",
+          "title": "#1 Crash",
+          "kind": "github",
+          "state": "ok"
+        }
+      ],
+      "runs": [],
+      "createdAt": "2026-01-01T10:00:00.000Z",
+      "updatedAt": "2026-01-02T10:00:00.000Z"
+    },
+    {
+      "id": "TB-2",
+      "title": "Beta feature",
+      "description": "",
+      "status": "in_progress",
+      "tags": [
+        "feature"
+      ],
+      "links": [
+        {
+          "url": "https://www.notion.so/x",
+          "title": null,
+          "kind": "notion",
+          "state": "error",
+          "error": "needs_reauth"
+        }
+      ],
+      "runs": [
+        {
+          "threadId": "mcp:abc",
+          "projectId": "p1",
+          "providerId": "claudeAgent",
+          "modelId": "claude-opus-5-5",
+          "options": {
+            "effort": "high",
+            "fastMode": false
+          },
+          "url": "t3code://threads/env/mcp%3Aabc",
+          "startedAt": "2026-01-03T00:00:00.000Z"
+        }
+      ],
+      "createdAt": "2026-01-01T11:00:00.000Z",
+      "updatedAt": "2026-01-03T00:00:00.000Z"
+    },
+    {
+      "id": "TB-3",
+      "title": "Gamma",
+      "description": "line1\nline2 with Needle",
+      "status": "done",
+      "tags": [],
+      "links": [],
+      "runs": [],
+      "createdAt": "2026-01-01T12:00:00.000Z",
+      "updatedAt": "2026-01-02T10:00:00.000Z"
+    },
+    {
+      "id": "TB-10",
+      "title": "Delta",
+      "description": "",
+      "status": "backlog",
+      "tags": [
+        "BUG"
+      ],
+      "links": [],
+      "runs": [],
+      "createdAt": "2026-01-01T13:00:00.000Z",
+      "updatedAt": "2025-12-31T23:59:59.999Z"
+    },
+    {
+      "id": "TB-4",
+      "title": "Epsilon tie",
+      "description": "",
+      "status": "todo",
+      "tags": [
+        "ui"
+      ],
+      "links": [],
+      "runs": [],
+      "createdAt": "2026-01-01T13:00:00.000Z",
+      "updatedAt": "2026-01-02T10:00:00.000Z"
+    }
+  ]
+}\n(EOF)
+

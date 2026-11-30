@@ -1,0 +1,11 @@
+# scenario: 18-config-variant-01-enabled-string-false
+# note: config.json content: "{\"mcp\":{\"enabled\":\"false\"}}"
+# env: {} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+# seed (scratch dir before the run): files ["config.json"] in 18-config-variant-01-enabled-string-false.seed/
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\n  \"total\": 0,\n  \"counts\": {\n    \"backlog\": 0,\n    \"todo\": 0,\n    \"in_progress\": 0,\n    \"done\": 0\n  },\n  \"tasks\": []\n}"}],"structuredContent":{"total":0,"counts":{"backlog":0,"todo":0,"in_progress":0,"done":0},"tasks":[]}}}
+# ---- scratch dir state after run ----
+=== config.json
+{"mcp":{"enabled":"false"}}

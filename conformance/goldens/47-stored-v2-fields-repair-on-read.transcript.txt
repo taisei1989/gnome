@@ -1,0 +1,319 @@
+# scenario: 47-stored-v2-fields-repair-on-read
+# note: due is re-canonicalized on read (invalid => null), source is trimmed and DROPPED to null when longer than 200 units after trim or not a string; unknown fields vanish. add_task then persists the normalized form
+# env: {} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+# seed (scratch dir before the run): files ["board.json"] in 47-stored-v2-fields-repair-on-read.seed/
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-1"}}}
+>>> {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-2"}}}
+>>> {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-3"}}}
+>>> {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-4"}}}
+>>> {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-5"}}}
+>>> {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-6"}}}
+>>> {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-7"}}}
+>>> {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-8"}}}
+>>> {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-9"}}}
+>>> {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-10"}}}
+>>> {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-11"}}}
+>>> {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-12"}}}
+>>> {"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-13"}}}
+>>> {"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-14"}}}
+>>> {"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-15"}}}
+>>> {"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-16"}}}
+>>> {"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-17"}}}
+>>> {"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-18"}}}
+>>> {"jsonrpc":"2.0","id":30,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"persist the repair"}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"due T and seconds\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": \"2026-03-15T09:30\",\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"due T and seconds","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":"2026-03-15T09:30","source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-2\",\n  \"title\": \"due space and seconds\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": \"2026-03-15T09:30\",\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-2","title":"due space and seconds","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":"2026-03-15T09:30","source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-3\",\n  \"title\": \"due padded\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": \"2026-03-15\",\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-3","title":"due padded","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":"2026-03-15","source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-4\",\n  \"title\": \"due impossible date\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-4","title":"due impossible date","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":5,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-5\",\n  \"title\": \"due number\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-5","title":"due number","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":6,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-6\",\n  \"title\": \"due with Z\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-6","title":"due with Z","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-7\",\n  \"title\": \"due words\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-7","title":"due words","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":8,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-8\",\n  \"title\": \"due empty\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-8","title":"due empty","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":9,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-9\",\n  \"title\": \"due leap day\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": \"2024-02-29\",\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-9","title":"due leap day","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":"2024-02-29","source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":10,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-10\",\n  \"title\": \"source padded\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": \"gcal:x\",\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-10","title":"source padded","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":"gcal:x","parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":11,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-11\",\n  \"title\": \"source empty\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-11","title":"source empty","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":12,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-12\",\n  \"title\": \"source blank\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-12","title":"source blank","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":13,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-13\",\n  \"title\": \"source 200\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-13","title":"source 200","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":14,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-14\",\n  \"title\": \"source 201 is DROPPED, not truncated\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-14","title":"source 201 is DROPPED, not truncated","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":15,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-15\",\n  \"title\": \"source padded to 201 total but 200 trimmed\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-15","title":"source padded to 201 total but 200 trimmed","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":16,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-16\",\n  \"title\": \"source number\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-16","title":"source number","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":17,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-17\",\n  \"title\": \"source array\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-17","title":"source array","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":18,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-18\",\n  \"title\": \"unknown v0.2.0-looking fields are dropped\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-18","title":"unknown v0.2.0-looking fields are dropped","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":30,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-19\",\n  \"title\": \"persist the repair\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:05:42.000Z\",\n  \"updatedAt\": \"2026-01-01T00:05:42.000Z\"\n}"}],"structuredContent":{"id":"TB-19","title":"persist the repair","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:05:42.000Z","updatedAt":"2026-01-01T00:05:42.000Z"}}}
+# ---- scratch dir state after run ----
+=== board.json
+{
+  "version": 1,
+  "nextNumber": 20,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "due T and seconds",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": "2026-03-15T09:30",
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-2",
+      "title": "due space and seconds",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": "2026-03-15T09:30",
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-3",
+      "title": "due padded",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": "2026-03-15",
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-4",
+      "title": "due impossible date",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-5",
+      "title": "due number",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-6",
+      "title": "due with Z",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-7",
+      "title": "due words",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-8",
+      "title": "due empty",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-9",
+      "title": "due leap day",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": "2024-02-29",
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-10",
+      "title": "source padded",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "gcal:x",
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-11",
+      "title": "source empty",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-12",
+      "title": "source blank",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-13",
+      "title": "source 200",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-14",
+      "title": "source 201 is DROPPED, not truncated",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-15",
+      "title": "source padded to 201 total but 200 trimmed",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-16",
+      "title": "source number",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-17",
+      "title": "source array",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-18",
+      "title": "unknown v0.2.0-looking fields are dropped",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-19",
+      "title": "persist the repair",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:05:42.000Z",
+      "updatedAt": "2026-01-01T00:05:42.000Z"
+    }
+  ]
+}\n(EOF)
+

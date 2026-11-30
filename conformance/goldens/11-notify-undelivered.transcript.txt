@@ -1,0 +1,21 @@
+# scenario: 11-notify-undelivered
+# note: no app running => after NOTIFY wait the "not shown" string is returned; entry stays deliveredAt:null
+# env: {"TASKBOARD_NOTIFY_WAIT_MS":"700"} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"notify","arguments":{"message":"hello"}}}
+>>> {"marker":"notify returns at the first poll tick >= NOTIFY_WAIT_MS=700 elapsed_ms in [700, 1400]: yes"}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"Gnome アプリが開いていないため、次に開いたときに表示します"}]}}
+# ---- scratch dir state after run ----
+=== notifications.json
+{
+  "notifications": [
+    {
+      "id": "n-<NOW36>-0qfwod",
+      "message": "hello",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "deliveredAt": null
+    }
+  ]
+}\n(EOF)
+

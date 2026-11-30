@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "nextNumber": 5,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "has due",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": "2026-03-15T09:30",
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-2",
+      "title": "no due",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    }
+  ]
+}

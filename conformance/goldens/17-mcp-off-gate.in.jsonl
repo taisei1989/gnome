@@ -1,0 +1,16 @@
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}
+{"jsonrpc":"2.0","id":2,"method":"tools/list"}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"x"}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"notify","arguments":{"message":"x"}}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"get_task","arguments":{}}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"nope","arguments":{}}}
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"list_tasks","arguments":[]}}
+{"jsonrpc":"2.0","id":9,"method":"ping"}
+{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"complete_task","arguments":{}}}
+{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-1","report":"x"}}}
+{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","due":"not a date"}}}
+{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"list_tasks","arguments":{"overdue":"yes"}}}
+{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}}
+{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}}
+{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}}

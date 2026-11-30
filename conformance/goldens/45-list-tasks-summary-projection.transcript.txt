@@ -1,0 +1,129 @@
+# scenario: 45-list-tasks-summary-projection
+# note: list_tasks summary = id,title,status,tags,links[{url,title}],due,source,description,updatedAt (v0.2.0: runs removed; due/source added; no timeline/parent/createdAt, no link kind/state/error). get_task returns the full task. Sorted by updatedAt desc (stable ties)
+# env: {} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+# seed (scratch dir before the run): files ["board.json"] in 45-list-tasks-summary-projection.seed/
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}}
+>>> {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_tasks","arguments":{"status":"done"}}}
+>>> {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-1"}}}
+>>> {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-2"}}}
+>>> {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-3"}}}
+>>> {"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-4"}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\n  \"total\": 4,\n  \"counts\": {\n    \"backlog\": 1,\n    \"todo\": 1,\n    \"in_progress\": 1,\n    \"done\": 1\n  },\n  \"tasks\": [\n    {\n      \"id\": \"TB-2\",\n      \"title\": \"Child A done\",\n      \"status\": \"done\",\n      \"tags\": [],\n      \"links\": [\n        {\n          \"url\": \"https://github.com/acme/repo/pull/7\",\n          \"title\": \"#7 Fix\"\n        }\n      ],\n      \"due\": \"2026-01-10T17:00\",\n      \"source\": \"gcal:evt-2\",\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-09T10:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-3\",\n      \"title\": \"Child B reopened\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": null,\n      \"source\": \"slack:C1/p1\",\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-06T00:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-4\",\n      \"title\": \"Plain\",\n      \"status\": \"backlog\",\n      \"tags\": [\n        \"x\"\n      ],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-03T00:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-1\",\n      \"title\": \"Parent epic\",\n      \"status\": \"in_progress\",\n      \"tags\": [\n        \"epic\"\n      ],\n      \"links\": [],\n      \"due\": \"2026-02-01\",\n      \"source\": \"gcal:evt-1\",\n      \"description\": \"- [x] design\\n- [ ] build\\n- [ ] ship\",\n      \"updatedAt\": \"2026-01-02T01:00:00.000Z\"\n    }\n  ]\n}"}],"structuredContent":{"total":4,"counts":{"backlog":1,"todo":1,"in_progress":1,"done":1},"tasks":[{"id":"TB-2","title":"Child A done","status":"done","tags":[],"links":[{"url":"https://github.com/acme/repo/pull/7","title":"#7 Fix"}],"due":"2026-01-10T17:00","source":"gcal:evt-2","description":"","updatedAt":"2026-01-09T10:00:00.000Z"},{"id":"TB-3","title":"Child B reopened","status":"todo","tags":[],"links":[],"due":null,"source":"slack:C1/p1","description":"","updatedAt":"2026-01-06T00:00:00.000Z"},{"id":"TB-4","title":"Plain","status":"backlog","tags":["x"],"links":[],"due":null,"source":null,"description":"","updatedAt":"2026-01-03T00:00:00.000Z"},{"id":"TB-1","title":"Parent epic","status":"in_progress","tags":["epic"],"links":[],"due":"2026-02-01","source":"gcal:evt-1","description":"- [x] design\n- [ ] build\n- [ ] ship","updatedAt":"2026-01-02T01:00:00.000Z"}]}}}
+<<< {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\n  \"total\": 1,\n  \"counts\": {\n    \"backlog\": 0,\n    \"todo\": 0,\n    \"in_progress\": 0,\n    \"done\": 1\n  },\n  \"tasks\": [\n    {\n      \"id\": \"TB-2\",\n      \"title\": \"Child A done\",\n      \"status\": \"done\",\n      \"tags\": [],\n      \"links\": [\n        {\n          \"url\": \"https://github.com/acme/repo/pull/7\",\n          \"title\": \"#7 Fix\"\n        }\n      ],\n      \"due\": \"2026-01-10T17:00\",\n      \"source\": \"gcal:evt-2\",\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-09T10:00:00.000Z\"\n    }\n  ]\n}"}],"structuredContent":{"total":1,"counts":{"backlog":0,"todo":0,"in_progress":0,"done":1},"tasks":[{"id":"TB-2","title":"Child A done","status":"done","tags":[],"links":[{"url":"https://github.com/acme/repo/pull/7","title":"#7 Fix"}],"due":"2026-01-10T17:00","source":"gcal:evt-2","description":"","updatedAt":"2026-01-09T10:00:00.000Z"}]}}}
+<<< {"jsonrpc":"2.0","id":10,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"Parent epic\",\n  \"description\": \"- [x] design\\n- [ ] build\\n- [ ] ship\",\n  \"status\": \"in_progress\",\n  \"tags\": [\n    \"epic\"\n  ],\n  \"links\": [],\n  \"timeline\": [\n    {\n      \"kind\": \"run\",\n      \"at\": \"2026-01-02T00:00:00.000Z\",\n      \"threadId\": \"mcp:t1\",\n      \"projectId\": \"p1\",\n      \"providerId\": \"claudeAgent\",\n      \"modelId\": \"claude-opus-5-5\",\n      \"options\": {\n        \"effort\": \"high\",\n        \"fastMode\": false\n      },\n      \"url\": \"t3code://threads/env/mcp%3At1\"\n    },\n    {\n      \"kind\": \"comment\",\n      \"at\": \"2026-01-02T01:00:00.000Z\",\n      \"body\": \"kickoff\"\n    }\n  ],\n  \"due\": \"2026-02-01\",\n  \"source\": \"gcal:evt-1\",\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-02T01:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"Parent epic","description":"- [x] design\n- [ ] build\n- [ ] ship","status":"in_progress","tags":["epic"],"links":[],"timeline":[{"kind":"run","at":"2026-01-02T00:00:00.000Z","threadId":"mcp:t1","projectId":"p1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","fastMode":false},"url":"t3code://threads/env/mcp%3At1"},{"kind":"comment","at":"2026-01-02T01:00:00.000Z","body":"kickoff"}],"due":"2026-02-01","source":"gcal:evt-1","parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-02T01:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":11,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-2\",\n  \"title\": \"Child A done\",\n  \"description\": \"\",\n  \"status\": \"done\",\n  \"tags\": [],\n  \"links\": [\n    {\n      \"url\": \"https://github.com/acme/repo/pull/7\",\n      \"title\": \"#7 Fix\",\n      \"kind\": \"github\",\n      \"state\": \"ok\"\n    }\n  ],\n  \"timeline\": [\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-09T10:00:00.000Z\",\n      \"report\": \"Shipped.\\n\\n- [x] a\"\n    }\n  ],\n  \"due\": \"2026-01-10T17:00\",\n  \"source\": \"gcal:evt-2\",\n  \"parent\": \"TB-1\",\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-09T10:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-2","title":"Child A done","description":"","status":"done","tags":[],"links":[{"url":"https://github.com/acme/repo/pull/7","title":"#7 Fix","kind":"github","state":"ok"}],"timeline":[{"kind":"completed","at":"2026-01-09T10:00:00.000Z","report":"Shipped.\n\n- [x] a"}],"due":"2026-01-10T17:00","source":"gcal:evt-2","parent":"TB-1","createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-09T10:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":12,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-3\",\n  \"title\": \"Child B reopened\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-05T00:00:00.000Z\",\n      \"report\": \"first pass\"\n    },\n    {\n      \"kind\": \"reopened\",\n      \"at\": \"2026-01-06T00:00:00.000Z\"\n    }\n  ],\n  \"due\": null,\n  \"source\": \"slack:C1/p1\",\n  \"parent\": \"TB-1\",\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-06T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-3","title":"Child B reopened","description":"","status":"todo","tags":[],"links":[],"timeline":[{"kind":"completed","at":"2026-01-05T00:00:00.000Z","report":"first pass"},{"kind":"reopened","at":"2026-01-06T00:00:00.000Z"}],"due":null,"source":"slack:C1/p1","parent":"TB-1","createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-06T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":13,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-4\",\n  \"title\": \"Plain\",\n  \"description\": \"\",\n  \"status\": \"backlog\",\n  \"tags\": [\n    \"x\"\n  ],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-03T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-4","title":"Plain","description":"","status":"backlog","tags":["x"],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-03T00:00:00.000Z"}}}
+# ---- scratch dir state after run ----
+=== board.json
+{
+  "version": 1,
+  "nextNumber": 30,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "Parent epic",
+      "description": "- [x] design\n- [ ] build\n- [ ] ship",
+      "status": "in_progress",
+      "tags": [
+        "epic"
+      ],
+      "links": [],
+      "timeline": [
+        {
+          "kind": "run",
+          "at": "2026-01-02T00:00:00.000Z",
+          "threadId": "mcp:t1",
+          "projectId": "p1",
+          "providerId": "claudeAgent",
+          "modelId": "claude-opus-5-5",
+          "options": {
+            "effort": "high",
+            "fastMode": false
+          },
+          "url": "t3code://threads/env/mcp%3At1"
+        },
+        {
+          "kind": "comment",
+          "at": "2026-01-02T01:00:00.000Z",
+          "body": "kickoff"
+        }
+      ],
+      "due": "2026-02-01",
+      "source": "gcal:evt-1",
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-02T01:00:00.000Z"
+    },
+    {
+      "id": "TB-2",
+      "title": "Child A done",
+      "description": "",
+      "status": "done",
+      "tags": [],
+      "links": [
+        {
+          "url": "https://github.com/acme/repo/pull/7",
+          "title": "#7 Fix",
+          "kind": "github",
+          "state": "ok"
+        }
+      ],
+      "timeline": [
+        {
+          "kind": "completed",
+          "at": "2026-01-09T10:00:00.000Z",
+          "report": "Shipped.\n\n- [x] a"
+        }
+      ],
+      "due": "2026-01-10T17:00",
+      "source": "gcal:evt-2",
+      "parent": "TB-1",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-09T10:00:00.000Z"
+    },
+    {
+      "id": "TB-3",
+      "title": "Child B reopened",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [
+        {
+          "kind": "completed",
+          "at": "2026-01-05T00:00:00.000Z",
+          "report": "first pass"
+        },
+        {
+          "kind": "reopened",
+          "at": "2026-01-06T00:00:00.000Z"
+        }
+      ],
+      "due": null,
+      "source": "slack:C1/p1",
+      "parent": "TB-1",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-06T00:00:00.000Z"
+    },
+    {
+      "id": "TB-4",
+      "title": "Plain",
+      "description": "",
+      "status": "backlog",
+      "tags": [
+        "x"
+      ],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-03T00:00:00.000Z"
+    }
+  ]
+}\n(EOF)
+

@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "nextNumber": 20,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "Alpha bug",
+      "description": "Fix the CRASH on save",
+      "status": "todo",
+      "tags": [
+        "Bug",
+        "ui"
+      ],
+      "links": [
+        {
+          "url": "https://github.com/acme/repo/issues/1",
+          "title": "#1 Crash",
+          "kind": "github",
+          "state": "ok"
+        }
+      ],
+      "runs": [],
+      "createdAt": "2026-01-01T10:00:00.000Z",
+      "updatedAt": "2026-01-02T10:00:00.000Z"
+    },
+    {
+      "id": "TB-2",
+      "title": "Beta feature",
+      "description": "",
+      "status": "in_progress",
+      "tags": [
+        "feature"
+      ],
+      "links": [
+        {
+          "url": "https://www.notion.so/x",
+          "title": null,
+          "kind": "notion",
+          "state": "error",
+          "error": "needs_reauth"
+        }
+      ],
+      "runs": [
+        {
+          "threadId": "mcp:abc",
+          "projectId": "p1",
+          "providerId": "claudeAgent",
+          "modelId": "claude-opus-5-5",
+          "options": {
+            "effort": "high",
+            "fastMode": false
+          },
+          "url": "t3code://threads/env/mcp%3Aabc",
+          "startedAt": "2026-01-03T00:00:00.000Z"
+        }
+      ],
+      "createdAt": "2026-01-01T11:00:00.000Z",
+      "updatedAt": "2026-01-03T00:00:00.000Z"
+    },
+    {
+      "id": "TB-3",
+      "title": "Gamma",
+      "description": "line1\nline2 with Needle",
+      "status": "done",
+      "tags": [],
+      "links": [],
+      "runs": [],
+      "createdAt": "2026-01-01T12:00:00.000Z",
+      "updatedAt": "2026-01-02T10:00:00.000Z"
+    },
+    {
+      "id": "TB-10",
+      "title": "Delta",
+      "description": "",
+      "status": "backlog",
+      "tags": [
+        "BUG"
+      ],
+      "links": [],
+      "runs": [],
+      "createdAt": "2026-01-01T13:00:00.000Z",
+      "updatedAt": "2025-12-31T23:59:59.999Z"
+    },
+    {
+      "id": "TB-4",
+      "title": "Epsilon tie",
+      "description": "",
+      "status": "todo",
+      "tags": [
+        "ui"
+      ],
+      "links": [],
+      "runs": [],
+      "createdAt": "2026-01-01T13:00:00.000Z",
+      "updatedAt": "2026-01-02T10:00:00.000Z"
+    }
+  ]
+}

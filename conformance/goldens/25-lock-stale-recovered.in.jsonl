@@ -1,0 +1,2 @@
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"after stale lock"}}}
+{"marker":"add_task (stale lock recovered without waiting) elapsed_ms in [0, 1500]: yes"}

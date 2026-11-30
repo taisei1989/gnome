@@ -1,0 +1,86 @@
+# The only publisher of Gnome releases (ADR 0003). A pushed tag `vX.Y.Z` (made by `make release VERSION=X.Y.Z`) builds the
+# Release Gnome.app with its embedded gnome-mcp, zips it, writes SHA256SUMS and creates the GitHub Release the in-app updater
+# and `make install-app` read. CI on pull requests (ci.yml) never publishes.
+#
+# Signing: ad-hoc by default. A repository secret GNOME_SIGN_IDENTITY switches the identity `xcodebuild` signs with (the
+# certificate itself must then be on the runner: a Developer ID + notarization step is the next change, not a redesign).
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      # The newest Xcode 26.x on the image (Swift 6.3 toolchain), as in ci.yml.
+      - name: Select Xcode 26.x
+        run: |
+          xcode=$(printf '%s\n' /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "using $xcode"
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+      # The tag IS the version: a tag that disagrees with MARKETING_VERSION would publish a bundle the updater rejects.
+      - name: Assert the tag equals MARKETING_VERSION
+        run: |
+          version=$(sed -nE 's/^MARKETING_VERSION[[:space:]]*=[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$/\1/p' apps/macos/Config/Base.xcconfig)
+          if [ -z "$version" ]; then echo "::error::no MARKETING_VERSION in apps/macos/Config/Base.xcconfig"; exit 1; fi
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match MARKETING_VERSION $version (use make release VERSION=$version)"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: .build/xcode/SourcePackages
+          key: xcode-spm-${{ runner.os }}-${{ hashFiles('Package.resolved', 'apps/macos/Gnome.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          restore-keys: xcode-spm-${{ runner.os }}-
+      - name: Build Gnome.app (Release) with the embedded helper
+        env:
+          GNOME_SIGN_IDENTITY: ${{ secrets.GNOME_SIGN_IDENTITY }}
+        run: |
+          if [ -n "$GNOME_SIGN_IDENTITY" ]; then
+            make app SIGN_IDENTITY="$GNOME_SIGN_IDENTITY"
+          else
+            make app
+          fi
+      - name: Test (GnomeAppTests)
+        run: make app-test
+      # What the updater will check on the client, checked here first: a release that fails these is never published.
+      - name: Verify the bundle like the updater does
+        run: |
+          app=.build/xcode/Build/Products/Release/Gnome.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = dev.gnome.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$VERSION"
+          codesign --verify --deep --strict "$app"
+          test "$("$app/Contents/Helpers/gnome-mcp" --version)" = "$VERSION"
+      - name: Package Gnome-${{ env.VERSION }}.zip and SHA256SUMS
+        run: |
+          mkdir dist
+          ditto -c -k --keepParent .build/xcode/Build/Products/Release/Gnome.app "dist/Gnome-$VERSION.zip"
+          (cd dist && shasum -a 256 "Gnome-$VERSION.zip" > SHA256SUMS && cat SHA256SUMS)
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" "dist/Gnome-$VERSION.zip" dist/SHA256SUMS \
+            --title "Gnome $VERSION" --generate-notes --verify-tag
+      # The published assets round-trip through the same code path the app uses (gh download, SHA-256, unpack, codesign).
+      - name: Smoke test, fetch the release like the app does
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GNOME_UPDATE_REPOSITORY: ${{ github.repository }}
+        run: |
+          .build/xcode/Build/Products/Release/Gnome.app/Contents/Helpers/gnome-mcp app-update fetch \
+            --to "$RUNNER_TEMP/verify" --version "$VERSION"

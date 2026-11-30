@@ -1,0 +1,176 @@
+{
+  "version": 1,
+  "nextNumber": 10,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "legacy runs only",
+      "description": "",
+      "status": "in_progress",
+      "tags": [],
+      "links": [],
+      "runs": [
+        {
+          "threadId": "th-b",
+          "projectId": "p1",
+          "providerId": "claudeAgent",
+          "modelId": "claude-opus-5-5",
+          "options": {
+            "effort": "high",
+            "fastMode": false,
+            "junk": 1
+          },
+          "url": "t3code://threads/env/th-b",
+          "startedAt": "2026-01-03T00:00:00.000Z",
+          "extra": "dropped"
+        },
+        {
+          "threadId": "th-a",
+          "projectId": "p1",
+          "providerId": "claudeAgent",
+          "modelId": "claude-opus-5-5",
+          "options": {},
+          "url": "https://not-t3code",
+          "startedAt": "2026-01-02T00:00:00.000Z"
+        },
+        {
+          "threadId": "th-a",
+          "projectId": "p1",
+          "providerId": "x",
+          "modelId": "m",
+          "startedAt": "2026-01-09T00:00:00.000Z",
+          "url": "t3code://dup-dropped"
+        },
+        {
+          "threadId": "th-c",
+          "projectId": "p1",
+          "providerId": "x",
+          "modelId": "m",
+          "startedAt": "not a date"
+        },
+        {
+          "threadId": "th-d",
+          "projectId": "p1",
+          "providerId": "x",
+          "modelId": "m",
+          "at": "2026-01-05T00:00:00.000Z"
+        },
+        {
+          "threadId": "th-e",
+          "projectId": "p1",
+          "providerId": "x",
+          "modelId": "m",
+          "startedAt": "2026-01-02T00:00:00.000Z",
+          "url": "t3code://tie"
+        },
+        "str",
+        null,
+        5,
+        [],
+        {}
+      ],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-03T00:00:00.000Z"
+    },
+    {
+      "id": "TB-2",
+      "title": "timeline and legacy runs together",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [
+        {
+          "kind": "run",
+          "at": "2026-01-04T00:00:00.000Z",
+          "threadId": "th-a",
+          "projectId": "p1",
+          "providerId": "claudeAgent",
+          "modelId": "claude-opus-5-5",
+          "options": {
+            "effort": "high",
+            "fastMode": false
+          },
+          "url": "t3code://threads/env/th-a"
+        },
+        {
+          "kind": "comment",
+          "at": "2026-01-01T00:00:00.000Z",
+          "body": "earliest"
+        }
+      ],
+      "runs": [
+        {
+          "threadId": "th-a",
+          "projectId": "p1",
+          "providerId": "x",
+          "modelId": "m",
+          "startedAt": "2026-01-02T00:00:00.000Z"
+        },
+        {
+          "threadId": "th-z",
+          "projectId": "p1",
+          "providerId": "x",
+          "modelId": "m",
+          "startedAt": "2026-01-06T00:00:00.000Z"
+        }
+      ],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-06T00:00:00.000Z"
+    },
+    {
+      "id": "TB-3",
+      "title": "runs is not an array, timeline is a string",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "runs": {
+        "a": 1
+      },
+      "timeline": "nope",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-4",
+      "title": "legacy run with both at and startedAt (startedAt wins) and a bogus kind",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "runs": [
+        {
+          "threadId": "th-q",
+          "projectId": "p1",
+          "providerId": "x",
+          "modelId": "m",
+          "at": "2026-05-05T00:00:00.000Z",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "kind": "comment",
+          "body": "forced to run",
+          "threadId": "th-r",
+          "projectId": "p1",
+          "providerId": "x",
+          "modelId": "m",
+          "startedAt": "2026-01-02T00:00:00.000Z"
+        }
+      ],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-5",
+      "title": "untouched legacy task",
+      "description": "x",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "runs": [],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    }
+  ]
+}

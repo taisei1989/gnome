@@ -1,0 +1,167 @@
+# scenario: 20-board-repair-persisted-by-add
+# note: the next mutation rewrites board.json in normalized form: version forced to 1, unknown top-level/task fields dropped, nextNumber = max(declared, highest id + 1)
+# env: {} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+# seed (scratch dir before the run): files ["board.json"] in 20-board-repair-persisted-by-add.seed/
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"after repair"}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-23\",\n  \"title\": \"after repair\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:06.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:06.000Z\"\n}"}],"structuredContent":{"id":"TB-23","title":"after repair","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:06.000Z","updatedAt":"2026-01-01T00:00:06.000Z"}}}
+# ---- scratch dir state after run ----
+=== board.json
+{
+  "version": 1,
+  "nextNumber": 24,
+  "tasks": [
+    {
+      "id": "TB-5",
+      "title": "padded title",
+      "description": "",
+      "status": "todo",
+      "tags": [
+        "A",
+        "b"
+      ],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-007",
+      "title": "leading zeros kept",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:02.000Z",
+      "updatedAt": "2026-01-01T00:00:02.000Z"
+    },
+    {
+      "id": "TB-20",
+      "title": "links",
+      "description": "",
+      "status": "done",
+      "tags": [],
+      "links": [
+        {
+          "url": "https://github.com/a/b/issues/3",
+          "title": "T1",
+          "kind": "github",
+          "state": "ok"
+        },
+        {
+          "url": "https://example.com/",
+          "title": null,
+          "kind": "web",
+          "state": "error",
+          "error": "gh_not_found"
+        },
+        {
+          "url": "https://e2.example/",
+          "title": null,
+          "kind": "web",
+          "state": "pending"
+        },
+        {
+          "url": "https://e3.example/",
+          "title": null,
+          "kind": "web",
+          "state": "error"
+        },
+        {
+          "url": "https://e4.example/",
+          "title": null,
+          "kind": "web",
+          "state": "error",
+          "error": ""
+        },
+        {
+          "url": "https://e5.example/",
+          "title": null,
+          "kind": "web",
+          "state": "ok"
+        }
+      ],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-21",
+      "title": "runs",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [
+        {
+          "kind": "run",
+          "at": "2026-02-02T00:00:00.000Z",
+          "threadId": "th1",
+          "projectId": "p",
+          "providerId": "x",
+          "modelId": "m",
+          "options": {
+            "a": "v",
+            "b": true
+          },
+          "url": ""
+        },
+        {
+          "kind": "run",
+          "at": "2026-02-02T00:00:00.000Z",
+          "threadId": "th2",
+          "projectId": "p",
+          "providerId": "x",
+          "modelId": "m",
+          "options": {},
+          "url": "t3code://threads/e/th2"
+        }
+      ],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-22",
+      "title": "status ok",
+      "description": "desc",
+      "status": "in_progress",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01",
+      "updatedAt": "2026-03-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-23",
+      "title": "after repair",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:06.000Z",
+      "updatedAt": "2026-01-01T00:00:06.000Z"
+    }
+  ]
+}\n(EOF)
+

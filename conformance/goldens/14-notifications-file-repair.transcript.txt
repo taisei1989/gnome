@@ -1,0 +1,44 @@
+# scenario: 14-notifications-file-repair
+# note: parseNotifications keeps only entries with string id + string message; unknown fields on kept entries are preserved verbatim; corrupt file => treated as empty
+# env: {"TASKBOARD_NOTIFY_WAIT_MS":"300"} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+# seed (scratch dir before the run): files ["notifications.json"] in 14-notifications-file-repair.seed/
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"notify","arguments":{"message":"x"}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"Gnome アプリが開いていないため、次に開いたときに表示します"}]}}
+# ---- scratch dir state after run ----
+=== notifications.json
+{
+  "notifications": [
+    {
+      "id": "a",
+      "message": "ok",
+      "createdAt": "2026-01-01T00:00:01.000Z",
+      "deliveredAt": null,
+      "extra": {
+        "x": 1
+      }
+    },
+    {
+      "id": "b",
+      "message": "no createdAt"
+    },
+    {
+      "id": "d",
+      "message": "empty deliveredAt",
+      "deliveredAt": ""
+    },
+    {
+      "id": "e",
+      "message": "numeric deliveredAt",
+      "deliveredAt": 5
+    },
+    {
+      "id": "n-<NOW36>-0qfwod",
+      "message": "x",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "deliveredAt": null
+    }
+  ]
+}\n(EOF)
+

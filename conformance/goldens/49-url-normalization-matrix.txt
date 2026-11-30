@@ -1,0 +1,82 @@
+# normalizeUrl / linkKind matrix (WHATWG URL as implemented by Node v26.8.1; the percent-encode sets and IDNA tables follow that Node/ada release)
+"https://example.com"                          => "https://example.com/"  kind=web
+"HTTPS://EXAMPLE.COM/Path"                     => "https://example.com/Path"  kind=web
+"http://example.com:80/"                       => "http://example.com/"  kind=web
+"https://example.com:443"                      => "https://example.com/"  kind=web
+"https://example.com:/"                        => "https://example.com/"  kind=web
+"https://a.com:0/"                             => "https://a.com:0/"  kind=web
+"https://a.com:65535/"                         => "https://a.com:65535/"  kind=web
+"https://a.com:65536/"                         => null
+"https://a.com\\path\\x"                       => "https://a.com/path/x"  kind=web
+"https://a.com/a/%2e%2e/b"                     => "https://a.com/b"  kind=web
+"https://a.com/a/../../b"                      => "https://a.com/b"  kind=web
+"https://a.com/./a"                            => "https://a.com/a"  kind=web
+"https://exa\nmple.com/p\tq"                   => "https://example.com/pq"  kind=web
+"\thttps://a.com/\n"                           => "https://a.com/"  kind=web
+" https://a.com/ "                             => "https://a.com/"  kind=web
+"﻿https://a.com/"                              => "https://a.com/"  kind=web
+"https://a_b.com/"                             => "https://a_b.com/"  kind=web
+"https://a.com./x"                             => "https://a.com./x"  kind=web
+"https://1.2.3/"                               => "https://1.2.0.3/"  kind=web
+"http://127.1/"                                => "http://127.0.0.1/"  kind=web
+"http://2130706433/"                           => "http://127.0.0.1/"  kind=web
+"https://%41.com/"                             => "https://a.com/"  kind=web
+"https://a b.com/"                             => null
+"https://a<b.com/"                             => null
+"https://a.com/<>\"`{}|^"                      => "https://a.com/%3C%3E%22%60%7B%7D|%5E"  kind=web
+"https://a.com/?q='x'"                         => "https://a.com/?q=%27x%27"  kind=web
+"https://a.com/?q=<>\""                        => "https://a.com/?q=%3C%3E%22"  kind=web
+"https://A.com/?Q=A#F"                         => "https://a.com/?Q=A#F"  kind=web
+"https://a.com/#"                              => "https://a.com/#"  kind=web
+"https://a.com/?"                              => "https://a.com/?"  kind=web
+"https://a.com?#"                              => "https://a.com/?#"  kind=web
+"http://[2001:DB8::1]/"                        => "http://[2001:db8::1]/"  kind=web
+"http://[::ffff:1.2.3.4]/"                     => "http://[::ffff:102:304]/"  kind=web
+"https://münchen.de"                           => "https://xn--mnchen-3ya.de/"  kind=web
+"https://MÜNCHEN.de"                           => "https://xn--mnchen-3ya.de/"  kind=web
+"https://xn--mnchen-3ya.de"                    => "https://xn--mnchen-3ya.de/"  kind=web
+"https://ＥＸＡＭＰＬＥ.com/"                         => "https://example.com/"  kind=web
+"https://a.com/%zz"                            => "https://a.com/%zz"  kind=web
+"https://a.com/%E3%81"                         => "https://a.com/%E3%81"  kind=web
+"https://a.com/日本"                             => "https://a.com/%E6%97%A5%E6%9C%AC"  kind=web
+"https://日本.jp"                                => "https://xn--wgv71a.jp/"  kind=web
+"https://faß.de/"                              => "https://xn--fa-hia.de/"  kind=web
+"https://ǆ.com"                                => "https://xn--d-toa.com/"  kind=web
+"https://user@a.com"                           => "https://user@a.com/"  kind=web
+"https://:pw@a.com"                            => "https://:pw@a.com/"  kind=web
+"https://u:p@A.com:8080/x"                     => "https://u:p@a.com:8080/x"  kind=web
+"https://a.com@evil.com/"                      => "https://a.com@evil.com/"  kind=web
+"https:a.com"                                  => "https://a.com/"  kind=web
+"https:/a.com"                                 => "https://a.com/"  kind=web
+"https:\\\\a.com"                              => "https://a.com/"  kind=web
+"http:\\\\a.com\\x"                            => "http://a.com/x"  kind=web
+"https://"                                     => null
+"https:///"                                    => null
+"https://."                                    => "https://./"  kind=web
+"https://a..b/"                                => "https://a..b/"  kind=web
+"https://-a.com/"                              => "https://-a.com/"  kind=web
+"https://a-.com/"                              => "https://a-.com/"  kind=web
+"ftp://a.com"                                  => null
+"file:///etc/passwd"                           => null
+"mailto:a@b.c"                                 => null
+"data:text/plain,hi"                           => null
+"javascript:alert(1)"                          => null
+"ws://a.com"                                   => null
+"a.com"                                        => null
+"//a.com"                                      => null
+"/path"                                        => null
+""                                             => null
+"   "                                          => null
+"http"                                         => null
+"http:"                                        => null
+"https://a.com:80/"                            => "https://a.com:80/"  kind=web
+"http://a.com:443/"                            => "http://a.com:443/"  kind=web
+"https://github.com./x"                        => "https://github.com./x"  kind=web
+"https://GitHub.Com/x"                         => "https://github.com/x"  kind=github
+"https://sub.github.com/x"                     => "https://sub.github.com/x"  kind=github
+"https://x.notion.so"                          => "https://x.notion.so/"  kind=notion
+"https://notion.site"                          => "https://notion.site/"  kind=notion
+"https://a.slack.com"                          => "https://a.slack.com/"  kind=slack
+"https://slack.com."                           => "https://slack.com./"  kind=web
+"https://enterprise.github.com"                => "https://enterprise.github.com/"  kind=github
+non-string: null null null null

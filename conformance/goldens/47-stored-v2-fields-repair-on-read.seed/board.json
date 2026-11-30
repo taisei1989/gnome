@@ -1,0 +1,119 @@
+{
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "due T and seconds",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "due": "2026-03-15T09:30:45"
+    },
+    {
+      "id": "TB-2",
+      "title": "due space and seconds",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "due": "2026-03-15 09:30:45"
+    },
+    {
+      "id": "TB-3",
+      "title": "due padded",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "due": "  2026-03-15  "
+    },
+    {
+      "id": "TB-4",
+      "title": "due impossible date",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "due": "2026-02-30"
+    },
+    {
+      "id": "TB-5",
+      "title": "due number",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "due": 5
+    },
+    {
+      "id": "TB-6",
+      "title": "due with Z",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "due": "2026-03-15T09:30Z"
+    },
+    {
+      "id": "TB-7",
+      "title": "due words",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "due": "tomorrow"
+    },
+    {
+      "id": "TB-8",
+      "title": "due empty",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "due": ""
+    },
+    {
+      "id": "TB-9",
+      "title": "due leap day",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "due": "2024-02-29"
+    },
+    {
+      "id": "TB-10",
+      "title": "source padded",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "source": "  gcal:x  "
+    },
+    {
+      "id": "TB-11",
+      "title": "source empty",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "source": ""
+    },
+    {
+      "id": "TB-12",
+      "title": "source blank",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "source": "   "
+    },
+    {
+      "id": "TB-13",
+      "title": "source 200",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "id": "TB-14",
+      "title": "source 201 is DROPPED, not truncated",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "id": "TB-15",
+      "title": "source padded to 201 total but 200 trimmed",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "source": " aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "
+    },
+    {
+      "id": "TB-16",
+      "title": "source number",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "source": 5
+    },
+    {
+      "id": "TB-17",
+      "title": "source array",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "source": [
+        "x"
+      ]
+    },
+    {
+      "id": "TB-18",
+      "title": "unknown v0.2.0-looking fields are dropped",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "dueDate": "2026-03-15",
+      "origin": "x",
+      "subtasks": [
+        1
+      ],
+      "parentId": "TB-1"
+    }
+  ]
+}

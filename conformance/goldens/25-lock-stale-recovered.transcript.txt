@@ -1,0 +1,32 @@
+# scenario: 25-lock-stale-recovered
+# note: board.lock older than 10000ms (mtime) is treated as stale: removed (rmdir) and the mutation proceeds
+# env: {} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+# seed (scratch dir before the run): files ["board.json"] in 25-lock-stale-recovered.seed/; directories without bytes ["board.lock"]
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"after stale lock"}}}
+>>> {"marker":"add_task (stale lock recovered without waiting) elapsed_ms in [0, 1500]: yes"}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"after stale lock\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"after stale lock","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+# ---- scratch dir state after run ----
+=== board.json
+{
+  "version": 1,
+  "nextNumber": 2,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "after stale lock",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    }
+  ]
+}\n(EOF)
+

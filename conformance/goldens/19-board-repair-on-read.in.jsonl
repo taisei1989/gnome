@@ -1,0 +1,8 @@
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}}
+{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-5"}}}
+{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-7"}}}
+{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-007"}}}
+{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-20"}}}
+{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-21"}}}
+{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-22"}}}
+{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-1"}}}

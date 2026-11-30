@@ -1,0 +1,12 @@
+# notify timing probes (real clock). Each latency is recorded as an ASSERTED RANGE [lo, hi] in ms (request written -> response read), never the raw number, so this file is byte-stable.
+env unset (default 4000)                                   deliveredAt@-ms  response within [4000, 4800]ms: yes  => Gnome アプリが開いていないため、次に開いたときに表示します
+TASKBOARD_NOTIFY_WAIT_MS=0 (falsy => 4000)                 deliveredAt@-ms  response within [4000, 4800]ms: yes  => Gnome アプリが開いていないため、次に開いたときに表示します
+TASKBOARD_NOTIFY_WAIT_MS=abc (NaN => 4000)                 deliveredAt@-ms  response within [4000, 4800]ms: yes  => Gnome アプリが開いていないため、次に開いたときに表示します
+TASKBOARD_NOTIFY_WAIT_MS=-5 (truthy, deadline already past) deliveredAt@-ms  response within [200, 700]ms: yes  => Gnome アプリが開いていないため、次に開いたときに表示します
+TASKBOARD_NOTIFY_WAIT_MS=1 (min is one 200ms poll)         deliveredAt@-ms  response within [200, 700]ms: yes  => Gnome アプリが開いていないため、次に開いたときに表示します
+TASKBOARD_NOTIFY_WAIT_MS=1e3 (Number() parses exp)         deliveredAt@-ms  response within [1000, 1700]ms: yes  => Gnome アプリが開いていないため、次に開いたときに表示します
+TASKBOARD_NOTIFY_WAIT_MS=" 500 " (Number trims)            deliveredAt@-ms  response within [500, 1100]ms: yes  => Gnome アプリが開いていないため、次に開いたときに表示します
+TASKBOARD_NOTIFY_WAIT_MS=0x1F4 (hex => 500)                deliveredAt@-ms  response within [500, 1100]ms: yes  => Gnome アプリが開いていないため、次に開いたときに表示します
+delivered 30ms after request (min latency = first poll)    deliveredAt@30ms  response within [200, 700]ms: yes  => 通知しました
+delivered 450ms after request                              deliveredAt@450ms  response within [450, 1000]ms: yes  => 通知しました
+delivered just after deadline (wait=500, deliver@700)      deliveredAt@700ms  response within [500, 1000]ms: yes  => Gnome アプリが開いていないため、次に開いたときに表示します

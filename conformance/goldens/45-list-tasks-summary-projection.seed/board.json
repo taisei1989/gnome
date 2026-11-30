@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "nextNumber": 30,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "Parent epic",
+      "description": "- [x] design\n- [ ] build\n- [ ] ship",
+      "status": "in_progress",
+      "tags": [
+        "epic"
+      ],
+      "links": [],
+      "timeline": [
+        {
+          "kind": "run",
+          "at": "2026-01-02T00:00:00.000Z",
+          "threadId": "mcp:t1",
+          "projectId": "p1",
+          "providerId": "claudeAgent",
+          "modelId": "claude-opus-5-5",
+          "options": {
+            "effort": "high",
+            "fastMode": false
+          },
+          "url": "t3code://threads/env/mcp%3At1"
+        },
+        {
+          "kind": "comment",
+          "at": "2026-01-02T01:00:00.000Z",
+          "body": "kickoff"
+        }
+      ],
+      "due": "2026-02-01",
+      "source": "gcal:evt-1",
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-02T01:00:00.000Z"
+    },
+    {
+      "id": "TB-2",
+      "title": "Child A done",
+      "description": "",
+      "status": "done",
+      "tags": [],
+      "links": [
+        {
+          "url": "https://github.com/acme/repo/pull/7",
+          "title": "#7 Fix",
+          "kind": "github",
+          "state": "ok"
+        }
+      ],
+      "timeline": [
+        {
+          "kind": "completed",
+          "at": "2026-01-09T10:00:00.000Z",
+          "report": "Shipped.\n\n- [x] a"
+        }
+      ],
+      "due": "2026-01-10T17:00",
+      "source": "gcal:evt-2",
+      "parent": "TB-1",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-09T10:00:00.000Z"
+    },
+    {
+      "id": "TB-3",
+      "title": "Child B reopened",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [
+        {
+          "kind": "completed",
+          "at": "2026-01-05T00:00:00.000Z",
+          "report": "first pass"
+        },
+        {
+          "kind": "reopened",
+          "at": "2026-01-06T00:00:00.000Z"
+        }
+      ],
+      "due": null,
+      "source": "slack:C1/p1",
+      "parent": "TB-1",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-06T00:00:00.000Z"
+    },
+    {
+      "id": "TB-4",
+      "title": "Plain",
+      "description": "",
+      "status": "backlog",
+      "tags": [
+        "x"
+      ],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-03T00:00:00.000Z"
+    }
+  ]
+}

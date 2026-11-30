@@ -1,0 +1,214 @@
+{
+  "version": 1,
+  "nextNumber": 3,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "messy timeline",
+      "description": "",
+      "status": "done",
+      "tags": [],
+      "links": [],
+      "timeline": [
+        {
+          "kind": "comment",
+          "at": "2026-01-05T00:00:00.000Z",
+          "body": "  padded body  \n"
+        },
+        {
+          "kind": "comment",
+          "at": "2026-01-05T00:00:00.000Z",
+          "body": "   "
+        },
+        {
+          "kind": "comment",
+          "at": "2026-01-05T00:00:00.000Z",
+          "body": 5
+        },
+        {
+          "kind": "comment",
+          "at": "nope",
+          "body": "bad at"
+        },
+        {
+          "kind": "comment",
+          "at": "2026-01-05T00:00:00.000Z",
+          "body": "extra fields dropped",
+          "author": "x",
+          "id": 7
+        },
+        {
+          "kind": "completed",
+          "at": "2026-01-04T00:00:00.000Z",
+          "report": "  done R  "
+        },
+        {
+          "kind": "completed",
+          "at": "2026-01-04T00:00:00.000Z"
+        },
+        {
+          "kind": "completed",
+          "at": "2026-01-04T00:00:01.000Z",
+          "report": 5
+        },
+        {
+          "kind": "completed",
+          "at": 5,
+          "report": "at is not a string"
+        },
+        {
+          "kind": "reopened",
+          "at": "2026-01-04T12:00:00.000Z",
+          "extra": "dropped"
+        },
+        {
+          "kind": "reopened"
+        },
+        {
+          "kind": "run",
+          "at": "2026-01-06T00:00:00.000Z",
+          "threadId": "t1",
+          "projectId": "p1",
+          "providerId": "claudeAgent",
+          "modelId": "claude-opus-5-5",
+          "options": {
+            "effort": "high",
+            "fastMode": false,
+            "n": 1,
+            "nul": null,
+            "arr": [
+              "x"
+            ],
+            "obj": {
+              "y": 1
+            }
+          },
+          "url": "https://not-t3code",
+          "extra": 1
+        },
+        {
+          "kind": "run",
+          "at": "2026-01-07T00:00:00.000Z",
+          "threadId": "t1",
+          "projectId": "p1",
+          "providerId": "claudeAgent",
+          "modelId": "claude-opus-5-5",
+          "options": {
+            "effort": "high",
+            "fastMode": false
+          },
+          "url": "t3code://dup-thread-dropped"
+        },
+        {
+          "kind": "run",
+          "at": "2026-01-06T00:00:00.000Z",
+          "threadId": "t2",
+          "projectId": "p1",
+          "providerId": "claudeAgent",
+          "modelId": "claude-opus-5-5",
+          "options": [
+            "x"
+          ],
+          "url": null
+        },
+        {
+          "kind": "run",
+          "at": "2026-01-06T00:00:00.000Z",
+          "threadId": "t3",
+          "projectId": "p",
+          "providerId": "x"
+        },
+        {
+          "kind": "run",
+          "at": "2026-01-06T00:00:00.000Z",
+          "threadId": "",
+          "projectId": "p",
+          "providerId": "x",
+          "modelId": "m"
+        },
+        {
+          "kind": "run",
+          "threadId": "t4",
+          "projectId": "p",
+          "providerId": "x",
+          "modelId": "m"
+        },
+        {
+          "kind": "run",
+          "at": "2026-01-06T00:00:00.000Z",
+          "startedAt": "2026-01-02T00:00:00.000Z",
+          "threadId": "t5",
+          "projectId": "p",
+          "providerId": "x",
+          "modelId": "m"
+        },
+        {
+          "kind": "mystery",
+          "at": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "kind": "Run",
+          "at": "2026-01-01T00:00:00.000Z",
+          "threadId": "t6",
+          "projectId": "p",
+          "providerId": "x",
+          "modelId": "m"
+        },
+        {
+          "at": "2026-01-01T00:00:00.000Z",
+          "body": "no kind"
+        },
+        null,
+        5,
+        "str",
+        [],
+        {},
+        {
+          "kind": "comment",
+          "at": "2026-01-10T09:00:00+09:00",
+          "body": "tie-A (+09:00)"
+        },
+        {
+          "kind": "comment",
+          "at": "2026-01-10T00:00:00.000Z",
+          "body": "tie-B (.000Z)"
+        },
+        {
+          "kind": "comment",
+          "at": "2026-01-10T00:00:00Z",
+          "body": "tie-C (Z)"
+        },
+        {
+          "kind": "comment",
+          "at": "2026-02-01",
+          "body": "date-only: UTC midnight"
+        },
+        {
+          "kind": "comment",
+          "at": "2026-02-01T00:00:00",
+          "body": "zone-less ISO: LOCAL midnight"
+        },
+        {
+          "kind": "comment",
+          "at": "Feb 1, 2026",
+          "body": "legacy V8 format: local midnight"
+        },
+        {
+          "kind": "comment",
+          "at": "2026-02-01 00:00:00",
+          "body": "space-separated: local midnight"
+        },
+        {
+          "kind": "comment",
+          "at": "2026-02-01T00:00:00Z",
+          "body": "explicit Z midnight"
+        }
+      ],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    }
+  ]
+}

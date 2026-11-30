@@ -1,0 +1,48 @@
+# scenario: 33-unicode-roundtrip-in-results
+# note: non-ASCII is emitted raw (no \u escapes), "/" is not escaped, control chars use short escapes where JSON defines them, U+007F is raw, U+2028/2029 are raw in output (well-formed JSON.stringify), lone surrogates become \udXXX
+# env: {} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"é日本😀 / \\ \" \b\f\n\r\t \u0001 ","description":"plain"}}}
+>>> {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"sep \u2028 \u2029 end","description":"lone \ud83d surrogate \ude00 and DEL \u007f"}}}
+>>> {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-2"}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"é日本😀 / \\\\ \\\" \\b\\f\\n\\r\\t \\u0001 \",\n  \"description\": \"plain\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"é日本😀 / \\ \" \b\f\n\r\t \u0001 ","description":"plain","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-2\",\n  \"title\": \"sep     end\",\n  \"description\": \"lone \\ud83d surrogate \\ude00 and DEL \",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:02.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:02.000Z\"\n}"}],"structuredContent":{"id":"TB-2","title":"sep     end","description":"lone \ud83d surrogate \ude00 and DEL ","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:02.000Z","updatedAt":"2026-01-01T00:00:02.000Z"}}}
+<<< {"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-2\",\n  \"title\": \"sep     end\",\n  \"description\": \"lone \\ud83d surrogate \\ude00 and DEL \",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:02.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:02.000Z\"\n}"}],"structuredContent":{"id":"TB-2","title":"sep     end","description":"lone \ud83d surrogate \ude00 and DEL ","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:02.000Z","updatedAt":"2026-01-01T00:00:02.000Z"}}}
+# ---- scratch dir state after run ----
+=== board.json
+{
+  "version": 1,
+  "nextNumber": 3,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "é日本😀 / \\ \" \b\f\n\r\t \u0001 ",
+      "description": "plain",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-2",
+      "title": "sep     end",
+      "description": "lone \ud83d surrogate \ude00 and DEL ",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:02.000Z",
+      "updatedAt": "2026-01-01T00:00:02.000Z"
+    }
+  ]
+}\n(EOF)
+

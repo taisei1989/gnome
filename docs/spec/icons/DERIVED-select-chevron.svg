@@ -1,0 +1,2 @@
+<!-- DERIVED from CSS: .select::after / .picker-btn::after = 5x5 box, border-right and border-bottom 1.5px secondary token, transform: rotate(45deg) translateY(-2px), right:10px, vertically centred. Equivalent polyline below at 10x10 viewBox (a "v" chevron). SF Symbol: chevron.down (small weight). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="butt"><path d="M1.5 3.5L5 7L8.5 3.5"/></svg>

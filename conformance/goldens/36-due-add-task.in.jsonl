@@ -1,0 +1,104 @@
+{"marker":"case: date only"}
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due date only","due":"2026-03-15"}}}
+{"marker":"case: date + time"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due date + time","due":"2026-03-15T09:30"}}}
+{"marker":"case: space separator"}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due space separator","due":"2026-03-15 09:30"}}}
+{"marker":"case: seconds dropped (T)"}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due seconds dropped (T)","due":"2026-03-15T09:30:45"}}}
+{"marker":"case: seconds dropped (space)"}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due seconds dropped (space)","due":"2026-03-15 09:30:59"}}}
+{"marker":"case: midnight"}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due midnight","due":"2026-03-15T00:00"}}}
+{"marker":"case: last minute"}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due last minute","due":"2026-03-15T23:59"}}}
+{"marker":"case: last second dropped"}
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due last second dropped","due":"2026-03-15T23:59:59"}}}
+{"marker":"case: trimmed"}
+{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due trimmed","due":"  2026-03-15  "}}}
+{"marker":"case: trimmed tab/newline"}
+{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due trimmed tab/newline","due":"\t2026-03-15T09:30\n"}}}
+{"marker":"case: BOM trimmed (JS trim)"}
+{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due BOM trimmed (JS trim)","due":"﻿2026-03-15"}}}
+{"marker":"case: NBSP trimmed"}
+{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due NBSP trimmed","due":" 2026-03-15 "}}}
+{"marker":"case: leap day 2024"}
+{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due leap day 2024","due":"2024-02-29"}}}
+{"marker":"case: leap day 2000"}
+{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due leap day 2000","due":"2000-02-29"}}}
+{"marker":"case: leap day year 0"}
+{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due leap day year 0","due":"0000-02-29"}}}
+{"marker":"case: max"}
+{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due max","due":"9999-12-31T23:59"}}}
+{"marker":"case: 30-day month end"}
+{"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due 30-day month end","due":"2026-04-30"}}}
+{"marker":"case: invalid: not a leap year 2026"}
+{"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: not a leap year 2026","due":"2026-02-29"}}}
+{"marker":"case: invalid: 1900"}
+{"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: 1900","due":"1900-02-29"}}}
+{"marker":"case: invalid: 2100"}
+{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: 2100","due":"2100-02-29"}}}
+{"marker":"case: invalid: April 31"}
+{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: April 31","due":"2026-04-31"}}}
+{"marker":"case: invalid: Feb 30"}
+{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: Feb 30","due":"2026-02-30"}}}
+{"marker":"case: invalid: month 13"}
+{"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: month 13","due":"2026-13-01"}}}
+{"marker":"case: invalid: month 00"}
+{"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: month 00","due":"2026-00-10"}}}
+{"marker":"case: invalid: day 00"}
+{"jsonrpc":"2.0","id":25,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: day 00","due":"2026-01-00"}}}
+{"marker":"case: invalid: day 32"}
+{"jsonrpc":"2.0","id":26,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: day 32","due":"2026-01-32"}}}
+{"marker":"case: invalid: hour 24"}
+{"jsonrpc":"2.0","id":27,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: hour 24","due":"2026-03-15T24:00"}}}
+{"marker":"case: invalid: minute 60"}
+{"jsonrpc":"2.0","id":28,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: minute 60","due":"2026-03-15T23:60"}}}
+{"marker":"case: invalid: second 60"}
+{"jsonrpc":"2.0","id":29,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: second 60","due":"2026-03-15T23:59:60"}}}
+{"marker":"case: invalid: 1-digit hour"}
+{"jsonrpc":"2.0","id":30,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: 1-digit hour","due":"2026-03-15T9:30"}}}
+{"marker":"case: invalid: no minutes"}
+{"jsonrpc":"2.0","id":31,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: no minutes","due":"2026-03-15T09"}}}
+{"marker":"case: invalid: 1-digit month"}
+{"jsonrpc":"2.0","id":32,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: 1-digit month","due":"2026-3-15"}}}
+{"marker":"case: invalid: Z suffix"}
+{"jsonrpc":"2.0","id":33,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: Z suffix","due":"2026-03-15T09:30Z"}}}
+{"marker":"case: invalid: offset"}
+{"jsonrpc":"2.0","id":34,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: offset","due":"2026-03-15T09:30+09:00"}}}
+{"marker":"case: invalid: lowercase t"}
+{"jsonrpc":"2.0","id":35,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: lowercase t","due":"2026-03-15t09:30"}}}
+{"marker":"case: invalid: two spaces"}
+{"jsonrpc":"2.0","id":36,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: two spaces","due":"2026-03-15  09:30"}}}
+{"marker":"case: invalid: fractional seconds"}
+{"jsonrpc":"2.0","id":37,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: fractional seconds","due":"2026-03-15 09:30:45.123"}}}
+{"marker":"case: invalid: slashes"}
+{"jsonrpc":"2.0","id":38,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: slashes","due":"2026/03/15"}}}
+{"marker":"case: invalid: compact"}
+{"jsonrpc":"2.0","id":39,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: compact","due":"20260315"}}}
+{"marker":"case: invalid: fullwidth digits"}
+{"jsonrpc":"2.0","id":40,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: fullwidth digits","due":"２０２６-03-15"}}}
+{"marker":"case: invalid: ZWSP not trimmed"}
+{"jsonrpc":"2.0","id":41,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: ZWSP not trimmed","due":"2026-03-15​"}}}
+{"marker":"case: invalid: plus sign year"}
+{"jsonrpc":"2.0","id":42,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: plus sign year","due":"+2026-03-15"}}}
+{"marker":"case: invalid: words"}
+{"jsonrpc":"2.0","id":43,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: words","due":"tomorrow"}}}
+{"marker":"case: invalid: long garbage (message shows the first 80 chars)"}
+{"jsonrpc":"2.0","id":44,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: long garbage (message shows the first 80 chars)","due":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}}
+{"marker":"case: invalid: blank (not a clear on add_task either)"}
+{"jsonrpc":"2.0","id":45,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: blank (not a clear on add_task either)","due":"   "}}}
+{"marker":"case: empty string => no due"}
+{"jsonrpc":"2.0","id":46,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due empty string => no due","due":""}}}
+{"jsonrpc":"2.0","id":47,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due null","due":null}}}
+{"jsonrpc":"2.0","id":48,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due number","due":5}}}
+{"jsonrpc":"2.0","id":49,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due array","due":["2026-03-15"]}}}
+{"jsonrpc":"2.0","id":50,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due object","due":{}}}}
+{"jsonrpc":"2.0","id":51,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"no due given"}}}
+{"jsonrpc":"2.0","id":52,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"x","due":5,"tags":5}}}
+{"jsonrpc":"2.0","id":53,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"x","due":5,"source":5}}}
+{"jsonrpc":"2.0","id":54,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"","due":"bad"}}}
+{"jsonrpc":"2.0","id":55,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"x","status":"bogus","due":"bad"}}}
+{"jsonrpc":"2.0","id":56,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"x","links":["ftp://x"],"due":"bad"}}}
+{"jsonrpc":"2.0","id":57,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"x","due":"bad","source":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}
+{"jsonrpc":"2.0","id":58,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}}

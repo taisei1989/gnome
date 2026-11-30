@@ -1,0 +1,496 @@
+# t3-bridge.mjs behaviour probes (fake t3 / fake open / fake T3 MCP endpoint; see conformance/harness/bridge-probe.mjs). <ROOT> = scratch dir, <ORIGIN> = the fake endpoint
+
+## usage: no command
+argv: []
+exit: 1
+stdout: ""
+stderr: "使い方: t3-bridge.mjs catalog|start\n"
+
+## usage: unknown command
+argv: ["bogus"]
+exit: 1
+stdout: ""
+stderr: "使い方: t3-bridge.mjs catalog|start\n"
+
+# ---- catalog ----
+## catalog OK (JSON responses)
+argv: ["catalog"]
+exit: 0
+stdout: "{\"environmentId\":\"env-uuid-1\",\"projects\":[{\"id\":\"proj-1\",\"title\":\"Gnome\",\"root\":\"/Users/x/gnome\"},{\"id\":\"proj-2\",\"title\":\"proj-2\",\"root\":\"/two\"},{\"id\":\"proj-3\",\"title\":\"proj-3\",\"root\":\"\"}],\"providers\":[{\"id\":\"claudeAgent\",\"name\":\"Claude\",\"driver\":\"claudeAgent\",\"models\":[{\"id\":\"claude-opus-5-5\",\"label\":\"Opus 5.5\",\"options\":[{\"id\":\"effort\",\"values\":[\"low\",\"high\"],\"default\":\"high\"},{\"id\":\"ultracode\",\"values\":[true,false],\"default\":false},{\"id\":\"bad-default\",\"values\":[\"a\",\"b\"],\"default\":\"a\"}]},{\"id\":\"claude-sonnet-5-5\",\"label\":\"claude-sonnet-5-5\",\"options\":[]}]},{\"id\":\"codex\",\"name\":\"codex\",\"driver\":\"\",\"models\":[{\"id\":\"gpt-x\",\"label\":\"gpt-x\",\"options\":[]}]}]}\n"
+stderr: ""
+fake t3/open call log:
+t3 auth session issue --subject mcp-client --scope orchestration:read --ttl 5m --label gnome-catalog --json
+t3 auth session revoke sess1
+HTTP requests to fake T3 /mcp:
+  /mcp auth=Bearer tok123 session=null accept=application/json, text/event-stream ct=application/json body={"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"gnome-bridge","version":"0"}}}
+  /mcp auth=Bearer tok123 session=sess-abc accept=application/json, text/event-stream ct=application/json body={"jsonrpc":"2.0","method":"notifications/initialized"}
+  /mcp auth=Bearer tok123 session=sess-abc accept=application/json, text/event-stream ct=application/json body={"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"t3_project_list","arguments":{"cursor":0,"limit":100}}}
+  /mcp auth=Bearer tok123 session=sess-abc accept=application/json, text/event-stream ct=application/json body={"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"t3_project_list","arguments":{"cursor":"c2","limit":100}}}
+  /mcp auth=Bearer tok123 session=sess-abc accept=application/json, text/event-stream ct=application/json body={"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"orchestrator_capabilities","arguments":{}}}
+
+## catalog OK (SSE responses)
+argv: ["catalog"]
+exit: 0
+stdout: "{\"environmentId\":\"env-uuid-1\",\"projects\":[{\"id\":\"proj-1\",\"title\":\"Gnome\",\"root\":\"/Users/x/gnome\"},{\"id\":\"proj-2\",\"title\":\"proj-2\",\"root\":\"/two\"},{\"id\":\"proj-3\",\"title\":\"proj-3\",\"root\":\"\"}],\"providers\":[{\"id\":\"claudeAgent\",\"name\":\"Claude\",\"driver\":\"claudeAgent\",\"models\":[{\"id\":\"claude-opus-5-5\",\"label\":\"Opus 5.5\",\"options\":[{\"id\":\"effort\",\"values\":[\"low\",\"high\"],\"default\":\"high\"},{\"id\":\"ultracode\",\"values\":[true,false],\"default\":false},{\"id\":\"bad-default\",\"values\":[\"a\",\"b\"],\"default\":\"a\"}]},{\"id\":\"claude-sonnet-5-5\",\"label\":\"claude-sonnet-5-5\",\"options\":[]}]},{\"id\":\"codex\",\"name\":\"codex\",\"driver\":\"\",\"models\":[{\"id\":\"gpt-x\",\"label\":\"gpt-x\",\"options\":[]}]}]}\n"
+stderr: ""
+fake t3/open call log:
+t3 auth session issue --subject mcp-client --scope orchestration:read --ttl 5m --label gnome-catalog --json
+t3 auth session revoke sess1
+HTTP requests to fake T3 /mcp:
+  /mcp auth=Bearer tok123 session=null accept=application/json, text/event-stream ct=application/json body={"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"gnome-bridge","version":"0"}}}
+  /mcp auth=Bearer tok123 session=sess-abc accept=application/json, text/event-stream ct=application/json body={"jsonrpc":"2.0","method":"notifications/initialized"}
+  /mcp auth=Bearer tok123 session=sess-abc accept=application/json, text/event-stream ct=application/json body={"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"t3_project_list","arguments":{"cursor":0,"limit":100}}}
+  /mcp auth=Bearer tok123 session=sess-abc accept=application/json, text/event-stream ct=application/json body={"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"t3_project_list","arguments":{"cursor":"c2","limit":100}}}
+  /mcp auth=Bearer tok123 session=sess-abc accept=application/json, text/event-stream ct=application/json body={"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"orchestrator_capabilities","arguments":{}}}
+
+## catalog without environment-id file => environmentId null
+argv: ["catalog"]
+exit: 0
+stdout: "{\"environmentId\":null,\"projects\":[{\"id\":\"proj-1\",\"title\":\"Gnome\",\"root\":\"/Users/x/gnome\"},{\"id\":\"proj-2\",\"title\":\"proj-2\",\"root\":\"/two\"},{\"id\":\"proj-3\",\"title\":\"proj-3\",\"root\":\"\"}],\"providers\":[{\"id\":\"claudeAgent\",\"name\":\"Claude\",\"driver\":\"claudeAgent\",\"models\":[{\"id\":\"claude-opus-5-5\",\"label\":\"Opus 5.5\",\"options\":[{\"id\":\"effort\",\"values\":[\"low\",\"high\"],\"default\":\"high\"},{\"id\":\"ultracode\",\"values\":[true,false],\"default\":false},{\"id\":\"bad-default\",\"values\":[\"a\",\"b\"],\"default\":\"a\"}]},{\"id\":\"claude-sonnet-5-5\",\"label\":\"claude-sonnet-5-5\",\"options\":[]}]},{\"id\":\"codex\",\"name\":\"codex\",\"driver\":\"\",\"models\":[{\"id\":\"gpt-x\",\"label\":\"gpt-x\",\"options\":[]}]}]}\n"
+stderr: ""
+fake t3/open call log:
+t3 auth session issue --subject mcp-client --scope orchestration:read --ttl 5m --label gnome-catalog --json
+t3 auth session revoke sess1
+HTTP requests to fake T3 /mcp:
+  /mcp auth=Bearer tok123 session=null accept=application/json, text/event-stream ct=application/json body={"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"gnome-bridge","version":"0"}}}
+  /mcp auth=Bearer tok123 session=sess-abc accept=application/json, text/event-stream ct=application/json body={"jsonrpc":"2.0","method":"notifications/initialized"}
+  /mcp auth=Bearer tok123 session=sess-abc accept=application/json, text/event-stream ct=application/json body={"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"t3_project_list","arguments":{"cursor":0,"limit":100}}}
+  /mcp auth=Bearer tok123 session=sess-abc accept=application/json, text/event-stream ct=application/json body={"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"t3_project_list","arguments":{"cursor":"c2","limit":100}}}
+  /mcp auth=Bearer tok123 session=sess-abc accept=application/json, text/event-stream ct=application/json body={"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"orchestrator_capabilities","arguments":{}}}
+
+## catalog: T3 endpoint returns HTTP 500
+argv: ["catalog"]
+exit: 1
+stdout: ""
+stderr: "T3 Code が HTTP 500 を返しました\n"
+fake t3/open call log:
+t3 auth session issue --subject mcp-client --scope orchestration:read --ttl 5m --label gnome-catalog --json
+t3 auth session revoke sess1
+HTTP requests to fake T3 /mcp:
+  /mcp auth=Bearer tok123 session=null accept=application/json, text/event-stream ct=application/json body={"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"gnome-bridge","version":"0"}}}
+
+## catalog: T3 endpoint returns non-JSON
+argv: ["catalog"]
+exit: 1
+stdout: ""
+stderr: "T3 Code の応答を解釈できませんでした\n"
+fake t3/open call log:
+t3 auth session issue --subject mcp-client --scope orchestration:read --ttl 5m --label gnome-catalog --json
+t3 auth session revoke sess1
+HTTP requests to fake T3 /mcp:
+  /mcp auth=Bearer tok123 session=null accept=application/json, text/event-stream ct=application/json body={"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"gnome-bridge","version":"0"}}}
+
+## catalog: initialize returns JSON-RPC error
+argv: ["catalog"]
+exit: 1
+stdout: ""
+stderr: "T3 Code: init refused\n"
+fake t3/open call log:
+t3 auth session issue --subject mcp-client --scope orchestration:read --ttl 5m --label gnome-catalog --json
+t3 auth session revoke sess1
+HTTP requests to fake T3 /mcp:
+  /mcp auth=Bearer tok123 session=null accept=application/json, text/event-stream ct=application/json body={"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"gnome-bridge","version":"0"}}}
+
+## catalog: tool call isError
+argv: ["catalog"]
+exit: 1
+stdout: ""
+stderr: "T3 Code: forbidden scope\n"
+fake t3/open call log:
+t3 auth session issue --subject mcp-client --scope orchestration:read --ttl 5m --label gnome-catalog --json
+t3 auth session revoke sess1
+HTTP requests to fake T3 /mcp:
+  /mcp auth=Bearer tok123 session=null accept=application/json, text/event-stream ct=application/json body={"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"gnome-bridge","version":"0"}}}
+  /mcp auth=Bearer tok123 session=sess-abc accept=application/json, text/event-stream ct=application/json body={"jsonrpc":"2.0","method":"notifications/initialized"}
+  /mcp auth=Bearer tok123 session=sess-abc accept=application/json, text/event-stream ct=application/json body={"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"t3_project_list","arguments":{"cursor":0,"limit":100}}}
+
+## catalog: t3 auth issue fails (non-JSON output)
+argv: ["catalog"]
+env: {"FAKE_T3":"badissue"}
+exit: 1
+stdout: ""
+stderr: "t3 auth session issue の出力を解釈できませんでした\n"
+fake t3/open call log:
+t3 auth session issue --subject mcp-client --scope orchestration:read --ttl 5m --label gnome-catalog --json
+
+## catalog: t3 reports no running server
+argv: ["catalog"]
+env: {"FAKE_T3":"nodaemon"}
+exit: 1
+stdout: ""
+stderr: "T3 Code が起動していません。アプリを開いてからやり直してください。\n"
+fake t3/open call log:
+t3 auth session issue --subject mcp-client --scope orchestration:read --ttl 5m --label gnome-catalog --json
+
+## catalog: t3 exits 2 with stderr (first line only)
+argv: ["catalog"]
+env: {"FAKE_T3":"fail"}
+exit: 1
+stdout: ""
+stderr: "boom first line\n"
+fake t3/open call log:
+t3 auth session issue --subject mcp-client --scope orchestration:read --ttl 5m --label gnome-catalog --json
+
+## catalog: t3 exits 2 with stdout only
+argv: ["catalog"]
+env: {"FAKE_T3":"failstdout"}
+exit: 1
+stdout: ""
+stderr: "only stdout message\n"
+fake t3/open call log:
+t3 auth session issue --subject mcp-client --scope orchestration:read --ttl 5m --label gnome-catalog --json
+
+## catalog: t3 exits 9 silently
+argv: ["catalog"]
+env: {"FAKE_T3":"failsilent"}
+exit: 1
+stdout: ""
+stderr: "t3 が終了コード 9 で終了しました\n"
+fake t3/open call log:
+t3 auth session issue --subject mcp-client --scope orchestration:read --ttl 5m --label gnome-catalog --json
+
+## catalog: t3 binary not found anywhere
+argv: ["catalog"]
+exit: 1
+stdout: ""
+stderr: "t3 コマンドが見つかりません。\n"
+
+## catalog: T3_BIN points to a missing file => spawn error
+argv: ["catalog"]
+env: {"T3_BIN":"<ROOT>/does-not-exist"}
+exit: 1
+stdout: ""
+stderr: "t3 を実行できません: spawn <ROOT>/does-not-exist ENOENT\n"
+
+## catalog: server-runtime.json invalid
+argv: ["catalog"]
+exit: 1
+stdout: ""
+stderr: "T3 Code が起動していません。アプリを開いてからやり直してください。\n"
+
+## catalog: server-runtime.json without origin
+argv: ["catalog"]
+exit: 1
+stdout: ""
+stderr: "T3 Code が起動していません。アプリを開いてからやり直してください。\n"
+
+## catalog: server-runtime.json missing
+argv: ["catalog"]
+exit: 1
+stdout: ""
+stderr: "T3 Code が起動していません。アプリを開いてからやり直してください。\n"
+
+## catalog: origin unreachable (connection refused)
+argv: ["catalog"]
+exit: 1
+stdout: ""
+stderr: "T3 Code が起動していません。アプリを開いてからやり直してください。\n"
+fake t3/open call log:
+t3 auth session issue --subject mcp-client --scope orchestration:read --ttl 5m --label gnome-catalog --json
+t3 auth session revoke sess1
+
+# ---- start ----
+## start OK (full request)
+argv: ["start"]
+stdin: {"projectId":"proj-1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","ultracode":false},"title":"  TB-3 ベクトルDB  ","message":"# TB-3 title\n\nbody with 'quotes' and \"dq\" $HOME `x`"}
+exit: 0
+stdout: "{\"threadId\":\"mcp:abc 123/x\",\"projectId\":\"proj-1\",\"url\":\"t3code://threads/env-uuid-1/mcp%3Aabc%20123%2Fx\"}\n"
+stderr: ""
+fake t3/open call log:
+t3 thread start --json --provider claudeAgent --model claude-opus-5-5 --option effort=high --option ultracode=false --title TB-3 ベクトルDB proj-1 -
+--- stdin:
+# TB-3 title
+
+body with 'quotes' and "dq" $HOME `x`
+open t3code://threads/env-uuid-1/mcp%3Aabc%20123%2Fx
+
+## start OK (no title, no options)
+argv: ["start"]
+stdin: {"projectId":"p","providerId":"c","modelId":"m","message":"hi"}
+exit: 0
+stdout: "{\"threadId\":\"mcp:abc 123/x\",\"projectId\":\"proj-1\",\"url\":\"t3code://threads/env-uuid-1/mcp%3Aabc%20123%2Fx\"}\n"
+stderr: ""
+fake t3/open call log:
+t3 thread start --json --provider c --model m p -
+--- stdin:
+hi
+open t3code://threads/env-uuid-1/mcp%3Aabc%20123%2Fx
+
+## start OK (whitespace-only title is dropped; title not required)
+argv: ["start"]
+stdin: {"projectId":"p","providerId":"c","modelId":"m","message":"hi","title":"   "}
+exit: 0
+stdout: "{\"threadId\":\"mcp:abc 123/x\",\"projectId\":\"proj-1\",\"url\":\"t3code://threads/env-uuid-1/mcp%3Aabc%20123%2Fx\"}\n"
+stderr: ""
+fake t3/open call log:
+t3 thread start --json --provider c --model m p -
+--- stdin:
+hi
+open t3code://threads/env-uuid-1/mcp%3Aabc%20123%2Fx
+
+## start OK (t3 prints noise around the JSON line)
+argv: ["start"]
+stdin: {"projectId":"proj-1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","ultracode":false},"title":"  TB-3 ベクトルDB  ","message":"# TB-3 title\n\nbody with 'quotes' and \"dq\" $HOME `x`"}
+env: {"FAKE_T3":"noisy"}
+exit: 0
+stdout: "{\"threadId\":\"mcp:noisy\",\"projectId\":\"proj-9\",\"url\":\"t3code://threads/env-uuid-1/mcp%3Anoisy\"}\n"
+stderr: ""
+fake t3/open call log:
+t3 thread start --json --provider claudeAgent --model claude-opus-5-5 --option effort=high --option ultracode=false --title TB-3 ベクトルDB proj-1 -
+--- stdin:
+# TB-3 title
+
+body with 'quotes' and "dq" $HOME `x`
+open t3code://threads/env-uuid-1/mcp%3Anoisy
+
+## start OK without environment-id => url null and no open call
+argv: ["start"]
+stdin: {"projectId":"proj-1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","ultracode":false},"title":"  TB-3 ベクトルDB  ","message":"# TB-3 title\n\nbody with 'quotes' and \"dq\" $HOME `x`"}
+exit: 0
+stdout: "{\"threadId\":\"mcp:abc 123/x\",\"projectId\":\"proj-1\",\"url\":null}\n"
+stderr: ""
+fake t3/open call log:
+t3 thread start --json --provider claudeAgent --model claude-opus-5-5 --option effort=high --option ultracode=false --title TB-3 ベクトルDB proj-1 -
+--- stdin:
+# TB-3 title
+
+body with 'quotes' and "dq" $HOME `x`
+
+## start: environment-id file is blank => url null
+argv: ["start"]
+stdin: {"projectId":"proj-1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","ultracode":false},"title":"  TB-3 ベクトルDB  ","message":"# TB-3 title\n\nbody with 'quotes' and \"dq\" $HOME `x`"}
+exit: 0
+stdout: "{\"threadId\":\"mcp:abc 123/x\",\"projectId\":\"proj-1\",\"url\":null}\n"
+stderr: ""
+fake t3/open call log:
+t3 thread start --json --provider claudeAgent --model claude-opus-5-5 --option effort=high --option ultracode=false --title TB-3 ベクトルDB proj-1 -
+--- stdin:
+# TB-3 title
+
+body with 'quotes' and "dq" $HOME `x`
+
+## start: stdin empty
+argv: ["start"]
+stdin: 
+exit: 1
+stdout: ""
+stderr: "start: 標準入力が JSON ではありません\n"
+
+## start: stdin not JSON
+argv: ["start"]
+stdin: hello
+exit: 1
+stdout: ""
+stderr: "start: 標準入力が JSON ではありません\n"
+
+## start: stdin JSON null
+argv: ["start"]
+stdin: null
+exit: 1
+stdout: ""
+stderr: "Cannot read properties of null (reading 'options')\n"
+
+## start: stdin JSON array
+argv: ["start"]
+stdin: []
+exit: 1
+stdout: ""
+stderr: "start: projectId が必要です\n"
+
+## start: missing projectId
+argv: ["start"]
+stdin: {"providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","ultracode":false},"title":"  TB-3 ベクトルDB  ","message":"# TB-3 title\n\nbody with 'quotes' and \"dq\" $HOME `x`"}
+exit: 1
+stdout: ""
+stderr: "start: projectId が必要です\n"
+
+## start: missing providerId
+argv: ["start"]
+stdin: {"projectId":"proj-1","modelId":"claude-opus-5-5","options":{"effort":"high","ultracode":false},"title":"  TB-3 ベクトルDB  ","message":"# TB-3 title\n\nbody with 'quotes' and \"dq\" $HOME `x`"}
+exit: 1
+stdout: ""
+stderr: "start: providerId が必要です\n"
+
+## start: missing modelId
+argv: ["start"]
+stdin: {"projectId":"proj-1","providerId":"claudeAgent","options":{"effort":"high","ultracode":false},"title":"  TB-3 ベクトルDB  ","message":"# TB-3 title\n\nbody with 'quotes' and \"dq\" $HOME `x`"}
+exit: 1
+stdout: ""
+stderr: "start: modelId が必要です\n"
+
+## start: missing message
+argv: ["start"]
+stdin: {"projectId":"proj-1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","ultracode":false},"title":"  TB-3 ベクトルDB  "}
+exit: 1
+stdout: ""
+stderr: "start: message が必要です\n"
+
+## start: projectId whitespace only
+argv: ["start"]
+stdin: {"projectId":"   ","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","ultracode":false},"title":"  TB-3 ベクトルDB  ","message":"# TB-3 title\n\nbody with 'quotes' and \"dq\" $HOME `x`"}
+exit: 1
+stdout: ""
+stderr: "start: projectId が必要です\n"
+
+## start: projectId number
+argv: ["start"]
+stdin: {"projectId":5,"providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","ultracode":false},"title":"  TB-3 ベクトルDB  ","message":"# TB-3 title\n\nbody with 'quotes' and \"dq\" $HOME `x`"}
+exit: 1
+stdout: ""
+stderr: "start: projectId が必要です\n"
+
+## start: message whitespace only
+argv: ["start"]
+stdin: {"projectId":"proj-1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","ultracode":false},"title":"  TB-3 ベクトルDB  ","message":" \n "}
+exit: 1
+stdout: ""
+stderr: "start: message が必要です\n"
+
+## start: message surrounding whitespace is NOT trimmed
+argv: ["start"]
+stdin: {"projectId":"proj-1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","ultracode":false},"title":"  TB-3 ベクトルDB  ","message":"\n\n  keep me  \n"}
+exit: 0
+stdout: "{\"threadId\":\"mcp:abc 123/x\",\"projectId\":\"proj-1\",\"url\":\"t3code://threads/env-uuid-1/mcp%3Aabc%20123%2Fx\"}\n"
+stderr: ""
+fake t3/open call log:
+t3 thread start --json --provider claudeAgent --model claude-opus-5-5 --option effort=high --option ultracode=false --title TB-3 ベクトルDB proj-1 -
+--- stdin:
+
+
+  keep me  
+
+open t3code://threads/env-uuid-1/mcp%3Aabc%20123%2Fx
+
+## start: options array
+argv: ["start"]
+stdin: {"projectId":"proj-1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":[],"title":"  TB-3 ベクトルDB  ","message":"# TB-3 title\n\nbody with 'quotes' and \"dq\" $HOME `x`"}
+exit: 1
+stdout: ""
+stderr: "start: options は {id: 文字列または真偽値} の形で指定してください\n"
+
+## start: options null (explicit)
+argv: ["start"]
+stdin: {"projectId":"proj-1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":null,"title":"  TB-3 ベクトルDB  ","message":"# TB-3 title\n\nbody with 'quotes' and \"dq\" $HOME `x`"}
+exit: 0
+stdout: "{\"threadId\":\"mcp:abc 123/x\",\"projectId\":\"proj-1\",\"url\":\"t3code://threads/env-uuid-1/mcp%3Aabc%20123%2Fx\"}\n"
+stderr: ""
+fake t3/open call log:
+t3 thread start --json --provider claudeAgent --model claude-opus-5-5 --title TB-3 ベクトルDB proj-1 -
+--- stdin:
+# TB-3 title
+
+body with 'quotes' and "dq" $HOME `x`
+open t3code://threads/env-uuid-1/mcp%3Aabc%20123%2Fx
+
+## start: options value number
+argv: ["start"]
+stdin: {"projectId":"proj-1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"a":1},"title":"  TB-3 ベクトルDB  ","message":"# TB-3 title\n\nbody with 'quotes' and \"dq\" $HOME `x`"}
+exit: 1
+stdout: ""
+stderr: "start: options は {id: 文字列または真偽値} の形で指定してください\n"
+
+## start: options key with =
+argv: ["start"]
+stdin: {"projectId":"proj-1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"a=b":"x"},"title":"  TB-3 ベクトルDB  ","message":"# TB-3 title\n\nbody with 'quotes' and \"dq\" $HOME `x`"}
+exit: 1
+stdout: ""
+stderr: "start: options は {id: 文字列または真偽値} の形で指定してください\n"
+
+## start: options key empty
+argv: ["start"]
+stdin: {"projectId":"proj-1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"":"x"},"title":"  TB-3 ベクトルDB  ","message":"# TB-3 title\n\nbody with 'quotes' and \"dq\" $HOME `x`"}
+exit: 1
+stdout: ""
+stderr: "start: options は {id: 文字列または真偽値} の形で指定してください\n"
+
+## start: options value contains = and spaces
+argv: ["start"]
+stdin: {"projectId":"proj-1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"k":"a=b c"},"title":"  TB-3 ベクトルDB  ","message":"# TB-3 title\n\nbody with 'quotes' and \"dq\" $HOME `x`"}
+exit: 0
+stdout: "{\"threadId\":\"mcp:abc 123/x\",\"projectId\":\"proj-1\",\"url\":\"t3code://threads/env-uuid-1/mcp%3Aabc%20123%2Fx\"}\n"
+stderr: ""
+fake t3/open call log:
+t3 thread start --json --provider claudeAgent --model claude-opus-5-5 --option k=a=b c --title TB-3 ベクトルDB proj-1 -
+--- stdin:
+# TB-3 title
+
+body with 'quotes' and "dq" $HOME `x`
+open t3code://threads/env-uuid-1/mcp%3Aabc%20123%2Fx
+
+## start: title not a string => ignored
+argv: ["start"]
+stdin: {"projectId":"proj-1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","ultracode":false},"title":5,"message":"# TB-3 title\n\nbody with 'quotes' and \"dq\" $HOME `x`"}
+exit: 0
+stdout: "{\"threadId\":\"mcp:abc 123/x\",\"projectId\":\"proj-1\",\"url\":\"t3code://threads/env-uuid-1/mcp%3Aabc%20123%2Fx\"}\n"
+stderr: ""
+fake t3/open call log:
+t3 thread start --json --provider claudeAgent --model claude-opus-5-5 --option effort=high --option ultracode=false proj-1 -
+--- stdin:
+# TB-3 title
+
+body with 'quotes' and "dq" $HOME `x`
+open t3code://threads/env-uuid-1/mcp%3Aabc%20123%2Fx
+
+## start: extra fields ignored
+argv: ["start"]
+stdin: {"projectId":"proj-1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","ultracode":false},"title":"  TB-3 ベクトルDB  ","message":"# TB-3 title\n\nbody with 'quotes' and \"dq\" $HOME `x`","junk":1}
+exit: 0
+stdout: "{\"threadId\":\"mcp:abc 123/x\",\"projectId\":\"proj-1\",\"url\":\"t3code://threads/env-uuid-1/mcp%3Aabc%20123%2Fx\"}\n"
+stderr: ""
+fake t3/open call log:
+t3 thread start --json --provider claudeAgent --model claude-opus-5-5 --option effort=high --option ultracode=false --title TB-3 ベクトルDB proj-1 -
+--- stdin:
+# TB-3 title
+
+body with 'quotes' and "dq" $HOME `x`
+open t3code://threads/env-uuid-1/mcp%3Aabc%20123%2Fx
+
+## start: t3 no running server
+argv: ["start"]
+stdin: {"projectId":"proj-1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","ultracode":false},"title":"  TB-3 ベクトルDB  ","message":"# TB-3 title\n\nbody with 'quotes' and \"dq\" $HOME `x`"}
+env: {"FAKE_T3":"nodaemon"}
+exit: 1
+stdout: ""
+stderr: "T3 Code が起動していません。アプリを開いてからやり直してください。\n"
+fake t3/open call log:
+t3 thread start --json --provider claudeAgent --model claude-opus-5-5 --option effort=high --option ultracode=false --title TB-3 ベクトルDB proj-1 -
+--- stdin:
+# TB-3 title
+
+body with 'quotes' and "dq" $HOME `x`
+
+## start: t3 exit 2 with stderr
+argv: ["start"]
+stdin: {"projectId":"proj-1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","ultracode":false},"title":"  TB-3 ベクトルDB  ","message":"# TB-3 title\n\nbody with 'quotes' and \"dq\" $HOME `x`"}
+env: {"FAKE_T3":"fail"}
+exit: 1
+stdout: ""
+stderr: "boom first line\n"
+fake t3/open call log:
+t3 thread start --json --provider claudeAgent --model claude-opus-5-5 --option effort=high --option ultracode=false --title TB-3 ベクトルDB proj-1 -
+--- stdin:
+# TB-3 title
+
+body with 'quotes' and "dq" $HOME `x`
+
+## start: t3 prints no threadId
+argv: ["start"]
+stdin: {"projectId":"proj-1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","ultracode":false},"title":"  TB-3 ベクトルDB  ","message":"# TB-3 title\n\nbody with 'quotes' and \"dq\" $HOME `x`"}
+env: {"FAKE_T3":"nothread"}
+exit: 1
+stdout: ""
+stderr: "t3 の出力に threadId がありません: started but no id\n"
+fake t3/open call log:
+t3 thread start --json --provider claudeAgent --model claude-opus-5-5 --option effort=high --option ultracode=false --title TB-3 ベクトルDB proj-1 -
+--- stdin:
+# TB-3 title
+
+body with 'quotes' and "dq" $HOME `x`
+
+## start: t3 missing
+argv: ["start"]
+stdin: {"projectId":"proj-1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","ultracode":false},"title":"  TB-3 ベクトルDB  ","message":"# TB-3 title\n\nbody with 'quotes' and \"dq\" $HOME `x`"}
+exit: 1
+stdout: ""
+stderr: "t3 コマンドが見つかりません。\n"
+

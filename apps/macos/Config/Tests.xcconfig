@@ -1,0 +1,5 @@
+// Target `GnomeAppTests` (Swift Testing, NOT hosted: it inspects the built Gnome.app that sits next to it).
+PRODUCT_BUNDLE_IDENTIFIER = dev.gnome.app.tests
+GENERATE_INFOPLIST_FILE = YES
+ENABLE_HARDENED_RUNTIME = NO
+SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated

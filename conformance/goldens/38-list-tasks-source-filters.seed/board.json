@@ -1,0 +1,136 @@
+{
+  "version": 1,
+  "nextNumber": 20,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "evt1",
+      "description": "",
+      "status": "todo",
+      "tags": [
+        "cal"
+      ],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "gcal:evt1",
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-05T00:00:00.000Z"
+    },
+    {
+      "id": "TB-2",
+      "title": "evt2",
+      "description": "",
+      "status": "done",
+      "tags": [
+        "cal"
+      ],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "gcal:evt2",
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-04T00:00:00.000Z"
+    },
+    {
+      "id": "TB-3",
+      "title": "EVT1 other case",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "GCAL:evt1",
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-03T00:00:00.000Z"
+    },
+    {
+      "id": "TB-4",
+      "title": "slack",
+      "description": "",
+      "status": "in_progress",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "slack:C1/p170",
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-02T00:00:00.000Z"
+    },
+    {
+      "id": "TB-5",
+      "title": "no source",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-6",
+      "title": "bare prefix as a source",
+      "description": "",
+      "status": "backlog",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "gcal:",
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2025-12-31T00:00:00.000Z"
+    },
+    {
+      "id": "TB-7",
+      "title": "emoji source",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "😀x",
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2025-12-30T00:00:00.000Z"
+    },
+    {
+      "id": "TB-8",
+      "title": "decomposed e acute",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "éx",
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2025-12-29T00:00:00.000Z"
+    },
+    {
+      "id": "TB-9",
+      "title": "second evt1",
+      "description": "",
+      "status": "backlog",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "gcal:evt1",
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2025-12-28T00:00:00.000Z"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+// Build settings shared by every target and configuration of Gnome.xcodeproj.
+// This is the ONE place build settings live (rule R11): project.pbxproj holds wiring only and is never edited by
+// hand. Per-target settings are in App/Helper/Tests.xcconfig; per-configuration ones in Debug/Release.xcconfig.
+// Reference: docs/adr/0002-native-app-layer.md, apps/macos/AGENTS.md.
+
+// ---- language and platform ---------------------------------------------------------------------------------------
+SDKROOT = macosx
+SUPPORTED_PLATFORMS = macosx
+MACOSX_DEPLOYMENT_TARGET = 26.0
+SWIFT_VERSION = 6.0
+SWIFT_TREAT_WARNINGS_AS_ERRORS = YES
+GCC_TREAT_WARNINGS_AS_ERRORS = YES
+// The same import hygiene Package.swift gives every package target.
+SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES
+SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT = YES
+SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES
+
+// ---- identity and version ----------------------------------------------------------------------------------------
+// MARKETING_VERSION is the product version of the app + gnome-mcp pair. repo-checks `version-sync` asserts it equals
+// `MCPVersion.current` (packages/GnomeInstall). Never state it anywhere else.
+MARKETING_VERSION = 1.0.0
+CURRENT_PROJECT_VERSION = 1
+PRODUCT_NAME = $(TARGET_NAME)
+PRODUCT_BUNDLE_IDENTIFIER = dev.gnome.app
+
+// ---- signing -----------------------------------------------------------------------------------------------------
+// Ad-hoc ("sign to run locally") by default so a checkout builds with no team. A Developer ID build is a human step:
+//   xcodebuild ... CODE_SIGN_IDENTITY="Developer ID Application" DEVELOPMENT_TEAM=<team>
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =
+// Hardened runtime on, App Sandbox off: the app runs `gh` and `t3` and writes the ~/.taskboard files (ADR 0002).
+ENABLE_HARDENED_RUNTIME = YES
+ENABLE_APP_SANDBOX = NO
+ENABLE_USER_SCRIPT_SANDBOXING = YES
+
+// ---- assets ------------------------------------------------------------------------------------------------------
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor
+COMBINE_HIDPI_IMAGES = YES
+
+// ---- project hygiene ---------------------------------------------------------------------------------------------
+ALWAYS_SEARCH_USER_PATHS = NO

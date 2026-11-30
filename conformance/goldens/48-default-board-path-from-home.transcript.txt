@@ -1,0 +1,36 @@
+# scenario: 48-default-board-path-from-home
+# note: TASKBOARD_FILE unset: the board is <homedir>/.taskboard/board.json. The harness sets HOME to the scratch dir, so the live ~/.taskboard is never involved. initialize.instructions embeds the resolved path
+# env: {} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call TASKBOARD_FILE=<unset> (default path under HOME=<DIR>)
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+>>> {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}
+>>> {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}}
+>>> {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"created under HOME/.taskboard"}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"taskboard","version":"0.2.0"},"instructions":"Kanban board stored at <DIR>/.taskboard/board.json. Statuses: backlog, todo, in_progress, done. Use update_task to move a task between columns. To finish a task, call complete_task with a Markdown report of what was done: it moves the task to done and leaves the report on the task's timeline, which get_task returns. Tasks may have a due (local time, YYYY-MM-DD or YYYY-MM-DDTHH:MM) and a source (a provenance key such as gcal:<event_id>, shared by tasks from the same origin): before adding tasks from a known origin, call list_tasks with source or source_prefix so the same task is not registered twice. A description may hold Markdown checklist lines (- [ ] item), which the app shows as checkboxes."}}
+<<< {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\n  \"total\": 0,\n  \"counts\": {\n    \"backlog\": 0,\n    \"todo\": 0,\n    \"in_progress\": 0,\n    \"done\": 0\n  },\n  \"tasks\": []\n}"}],"structuredContent":{"total":0,"counts":{"backlog":0,"todo":0,"in_progress":0,"done":0},"tasks":[]}}}
+<<< {"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"created under HOME/.taskboard\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:01.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:01.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"created under HOME/.taskboard","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:01.000Z","updatedAt":"2026-01-01T00:00:01.000Z"}}}
+# ---- scratch dir state after run ----
+=== .taskboard
+<directory>
+# ---- extra ----
+<DIR>/.taskboard contains: ["board.json"]
+{
+  "version": 1,
+  "nextNumber": 2,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "created under HOME/.taskboard",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:01.000Z",
+      "updatedAt": "2026-01-01T00:00:01.000Z"
+    }
+  ]
+}

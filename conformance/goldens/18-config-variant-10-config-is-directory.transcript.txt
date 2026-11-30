@@ -1,0 +1,11 @@
+# scenario: 18-config-variant-10-config-is-directory
+# note: config.json is a directory => readFile throws EISDIR (not ENOENT) => surfaced as isError text of the OS error
+# env: {} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+# seed (scratch dir before the run): no files; directories without bytes ["config.json"]
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"EISDIR: illegal operation on a directory, read '<DIR>/config.json'"}],"isError":true}}
+# ---- scratch dir state after run ----
+=== config.json
+<directory>

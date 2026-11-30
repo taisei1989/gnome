@@ -1,0 +1,173 @@
+{
+  "version": 1,
+  "nextNumber": 20,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "todo task",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-2",
+      "title": "in progress task",
+      "description": "",
+      "status": "in_progress",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-3",
+      "title": "backlog task",
+      "description": "",
+      "status": "backlog",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-6",
+      "title": "done, no status item at all",
+      "description": "",
+      "status": "done",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-7",
+      "title": "done but the last status item is reopened",
+      "description": "",
+      "status": "done",
+      "tags": [],
+      "links": [],
+      "timeline": [
+        {
+          "kind": "completed",
+          "at": "2025-12-02T00:00:00.000Z",
+          "report": "old report"
+        },
+        {
+          "kind": "reopened",
+          "at": "2025-12-03T00:00:00.000Z"
+        }
+      ],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-8",
+      "title": "done without report, a comment after it",
+      "description": "",
+      "status": "done",
+      "tags": [],
+      "links": [],
+      "timeline": [
+        {
+          "kind": "completed",
+          "at": "2025-12-02T00:00:00.000Z",
+          "report": ""
+        },
+        {
+          "kind": "comment",
+          "at": "2025-12-03T00:00:00.000Z",
+          "body": "later comment"
+        }
+      ],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-9",
+      "title": "todo, previously completed then reopened",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [
+        {
+          "kind": "completed",
+          "at": "2025-12-02T00:00:00.000Z",
+          "report": "old report"
+        },
+        {
+          "kind": "reopened",
+          "at": "2025-12-03T00:00:00.000Z"
+        }
+      ],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-10",
+      "title": "done with report, run + comment after",
+      "description": "",
+      "status": "done",
+      "tags": [],
+      "links": [],
+      "timeline": [
+        {
+          "kind": "completed",
+          "at": "2025-12-02T00:00:00.000Z",
+          "report": "A"
+        },
+        {
+          "kind": "comment",
+          "at": "2025-12-03T00:00:00.000Z",
+          "body": "c"
+        },
+        {
+          "kind": "run",
+          "at": "2025-12-04T00:00:00.000Z",
+          "threadId": "mcp:t",
+          "projectId": "p1",
+          "providerId": "claudeAgent",
+          "modelId": "claude-opus-5-5",
+          "options": {
+            "effort": "high",
+            "fastMode": false
+          },
+          "url": "t3code://threads/env/mcp%3At"
+        }
+      ],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    }
+  ]
+}

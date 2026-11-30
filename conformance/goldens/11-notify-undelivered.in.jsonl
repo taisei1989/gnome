@@ -1,0 +1,2 @@
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"notify","arguments":{"message":"hello"}}}
+{"marker":"notify returns at the first poll tick >= NOTIFY_WAIT_MS=700 elapsed_ms in [700, 1400]: yes"}

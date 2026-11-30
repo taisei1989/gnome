@@ -1,0 +1,312 @@
+import Foundation
+import JSCompat
+import Synchronization
+import TaskboardCore
+import TaskboardStore
+import Testing
+
+@testable import GnomeIntegrations
+
+/// A Notion / Slack resolver the test scripts: counts calls, measures concurrency, answers from a closure.
+final class ScriptedResolver: NotionTitleResolver, SlackTitleResolver {
+  private struct State {
+    var calls: [JSString] = []
+    var active = 0
+    var maxActive = 0
+  }
+  private let state = Mutex(State())
+  private let answer: Mutex<@Sendable (JSString) async throws -> JSString>
+  let delay: Duration
+
+  init(delay: Duration = .zero, _ answer: @escaping @Sendable (JSString) async throws -> JSString) {
+    self.answer = Mutex(answer)
+    self.delay = delay
+  }
+
+  var calls: [JSString] { state.withLock { $0.calls } }
+  var maxConcurrency: Int { state.withLock { $0.maxActive } }
+  func setAnswer(_ next: @escaping @Sendable (JSString) async throws -> JSString) { answer.withLock { $0 = next } }
+
+  func title(for url: HTTPURL) async throws -> JSString {
+    state.withLock { state in
+      state.calls.append(url.href)
+      state.active += 1
+      state.maxActive = max(state.maxActive, state.active)
+    }
+    defer { state.withLock { $0.active -= 1 } }
+    if delay > .zero { try? await Task.sleep(for: delay) }
+    let current = answer.withLock { $0 }
+    return try await current(url.href)
+  }
+}
+
+/// A real `TaskboardStore` on a temp directory, an enricher over it, and fakes for everything it talks to.
+struct EnricherRig {
+  let temp: TempDirectory
+  let store: TaskboardStore
+  let notion: ScriptedResolver
+  let slack: ScriptedResolver
+  let web = FakeServer()
+  let enricher: LinkEnricher
+
+  init(
+    notion: ScriptedResolver = ScriptedResolver { _ in throw LinkResolveError(code: .notionNotConnected) },
+    slack: ScriptedResolver = ScriptedResolver { _ in throw LinkResolveError(code: .slackNotConnected) },
+    ghBody: String = #"echo "Fix the thing""#
+  ) throws {
+    temp = try TempDirectory()
+    store = TaskboardStore(location: StoreLocation(boardFile: temp.file("board.json")))
+    self.notion = notion
+    self.slack = slack
+    try temp.script(".local/bin/gh", ghBody)
+    let processes = ProcessRunner(
+      environment: ["HOME": temp.path, "PATH": "/usr/bin:/bin"], searchPrefix: [temp.file(".local/bin")])
+    web.setHandler { _ in .text("<title>Web page</title>") }
+    enricher = LinkEnricher(
+      store: store, processes: processes, notion: notion, slack: slack, session: FakeServer.session(for: [web]))
+  }
+
+  var webURL: String { "\(web.origin)/page" }
+
+  func add(_ title: String = "T", links: [String]) async throws -> Board {
+    try await store.apply(.addTask(NewTask(title: JSString(title), links: links.map { JSString($0) }))).board
+  }
+
+  func board() async throws -> Board { try await store.readBoard() }
+
+  /// Polls the store until `condition` holds (or 10 s pass).
+  func eventually(_ condition: (Board) -> Bool) async throws -> Board {
+    let deadline = ContinuousClock.now + .seconds(10)
+    while ContinuousClock.now < deadline {
+      let board = try await self.board()
+      if condition(board) { return board }
+      try await Task.sleep(for: .milliseconds(25))
+    }
+    return try await board()
+  }
+
+  func link(_ board: Board, _ url: String, task: Int = 0) -> Link? {
+    guard task < board.tasks.count, let key = HTTPURL(normalizing: JSString(url)) else { return nil }
+    return board.tasks[task].links[url: key]
+  }
+
+  func remove() { temp.remove() }
+}
+
+private func settled(_ board: Board) -> Bool {
+  board.tasks.allSatisfy { $0.links.allSatisfy { $0.state != .pending } }
+}
+
+// Serialized: every enricher also fetches favicons from the fixed host www.google.com, which the favicon tests fake.
+@Suite("LinkEnricher", .serialized)
+struct LinkEnricherTests {
+  private static let github = "https://github.com/acme/repo"
+  private static let issue = "https://github.com/acme/repo/issues/7"
+  private static let notionPage = "https://www.notion.so/Roadmap-1"
+  private static let slackMessage = "https://acme.slack.com/archives/C0123456789/p1700000000123456"
+
+  @Test func everyKindResolvesAndIsWrittenBackWithoutBumpingUpdatedAt() async throws {
+    let rig = try EnricherRig(
+      notion: ScriptedResolver { _ in "Roadmap Q4" },
+      slack: ScriptedResolver { _ in throw LinkResolveError(code: .needsReauth) })
+    defer { rig.remove() }
+    let before = try await rig.add(links: [
+      rig.webURL, Self.github, Self.issue, Self.notionPage, Self.slackMessage, "https://github.com/acme/repo/tree/main",
+    ])
+    let updatedAt = try #require(before.tasks.first).updatedAt
+    await rig.enricher.consider(before)
+    let after = try await rig.eventually(settled)
+
+    #expect(rig.link(after, rig.webURL)?.title == "Web page" && rig.link(after, rig.webURL)?.state == .ok)
+    #expect(rig.link(after, Self.github)?.title == "acme/repo" && rig.link(after, Self.github)?.state == .ok)
+    #expect(rig.link(after, Self.issue)?.title == "#7 Fix the thing")
+    #expect(rig.link(after, Self.notionPage)?.title == "Roadmap Q4")
+    let slack = try #require(rig.link(after, Self.slackMessage))
+    #expect(slack.title == nil && slack.state == .error(code: "needs_reauth"))
+    // a github page that is not a repo/issue/pull falls back to the web resolver (here: the fake web is another host,
+    // so the page is unreachable and the code is fetch_failed)
+    #expect(rig.link(after, "https://github.com/acme/repo/tree/main")?.state == .error(code: "fetch_failed"))
+    // updatedAt untouched: cards never reorder because a title arrived
+    #expect(after.tasks[0].updatedAt == updatedAt)
+  }
+
+  @Test func eachLinkIsTriedOncePerSession_okIsNeverRetried() async throws {
+    let rig = try EnricherRig()
+    defer { rig.remove() }
+    let board = try await rig.add(links: [Self.notionPage, Self.slackMessage, rig.webURL])
+    await rig.enricher.consider(board)
+    let settledBoard = try await rig.eventually(settled)
+    #expect(rig.notion.calls.count == 1 && rig.slack.calls.count == 1 && rig.web.requests.count == 1)
+    // snapshots keep coming: nothing is tried again (the two error links stay errors this session, the ok one stays ok)
+    for _ in 0..<3 { await rig.enricher.consider(settledBoard) }
+    await rig.enricher.consider(board)  // even a stale snapshot that still says "pending"
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(rig.notion.calls.count == 1 && rig.slack.calls.count == 1 && rig.web.requests.count == 1)
+    #expect(rig.link(settledBoard, Self.notionPage)?.state == .error(code: "notion_not_connected"))
+    #expect(rig.link(settledBoard, Self.slackMessage)?.state == .error(code: "slack_not_connected"))
+  }
+
+  @Test func theTitlePoolRunsTwoAtATime() async throws {
+    let slow = ScriptedResolver(delay: .milliseconds(150)) { _ in "Slow" }
+    let rig = try EnricherRig(notion: slow)
+    defer { rig.remove() }
+    let links = (1...6).map { "https://www.notion.so/Page-\($0)" }
+    let board = try await rig.add(links: links)
+    await rig.enricher.consider(board)
+    let done = try await rig.eventually(settled)
+    #expect(slow.calls.count == 6)
+    #expect(slow.maxConcurrency == 2, "pool of 2, saw \(slow.maxConcurrency)")
+    #expect(done.tasks[0].links.allSatisfy { $0.state == .ok })
+  }
+
+  @Test func refetchAfterAResetResolvesEverythingAgain() async throws {
+    let rig = try EnricherRig(notion: ScriptedResolver { _ in "Notion" })
+    defer { rig.remove() }
+    let board = try await rig.add(links: [Self.notionPage])
+    await rig.enricher.consider(board)
+    _ = try await rig.eventually(settled)
+    #expect(rig.notion.calls.count == 1)
+    // Settings > リンク情報を再取得: the store resets the board, the enricher forgets its attempts
+    let reset = try await rig.store.apply(.resetLinkMeta).board
+    #expect(reset.tasks[0].links.allSatisfy { $0.state == .pending && $0.title == nil })
+    await rig.enricher.forgetAttempts()
+    await rig.enricher.consider(reset)
+    let again = try await rig.eventually(settled)
+    #expect(rig.notion.calls.count == 2 && rig.link(again, Self.notionPage)?.title == "Notion")
+  }
+
+  @Test func retryForgetsOnlyTheKindThatConnected() async throws {
+    let rig = try EnricherRig()
+    defer { rig.remove() }
+    let board = try await rig.add(links: [Self.notionPage, Self.slackMessage])
+    await rig.enricher.consider(board)
+    let failed = try await rig.eventually(settled)
+    #expect(rig.link(failed, Self.notionPage)?.state == .error(code: "notion_not_connected"))
+    // the user connects Notion
+    rig.notion.setAnswer { _ in "Now connected" }
+    await rig.enricher.retry(kind: .notion)
+    let resolved = try await rig.eventually { rig.link($0, Self.notionPage)?.state == .ok }
+    #expect(rig.link(resolved, Self.notionPage)?.title == "Now connected")
+    #expect(rig.notion.calls.count == 2)
+    // Slack was not retried, and nothing else was written for it
+    #expect(
+      rig.slack.calls.count == 1 && rig.link(resolved, Self.slackMessage)?.state == .error(code: "slack_not_connected"))
+  }
+
+  @Test func removingALinkAndAddingItAgainTriesItAgain() async throws {
+    let rig = try EnricherRig(notion: ScriptedResolver { _ in "Notion" })
+    defer { rig.remove() }
+    var board = try await rig.add(links: [Self.notionPage])
+    await rig.enricher.consider(board)
+    _ = try await rig.eventually(settled)
+    // remove the link (the board no longer has it), then add it back: it is a new link, pending again
+    let id = board.tasks[0].id.raw
+    board = try await rig.store.apply(.updateTask(id, TaskPatch(removeLinks: [JSString(Self.notionPage)]))).board
+    await rig.enricher.consider(board)
+    board = try await rig.store.apply(.updateTask(id, TaskPatch(addLinks: [JSString(Self.notionPage)]))).board
+    #expect(rig.link(board, Self.notionPage)?.state == .pending)
+    await rig.enricher.consider(board)
+    _ = try await rig.eventually(settled)
+    #expect(rig.notion.calls.count == 2)
+  }
+
+  @Test func aLinkRemovedWhileResolvingIsHarmless() async throws {
+    let slow = ScriptedResolver(delay: .milliseconds(300)) { _ in "Late" }
+    let rig = try EnricherRig(notion: slow)
+    defer { rig.remove() }
+    let board = try await rig.add(links: [Self.notionPage])
+    await rig.enricher.consider(board)
+    _ = try await rig.store.apply(.deleteTask(board.tasks[0].id.raw))  // the whole task goes away mid-flight
+    try await Task.sleep(for: .milliseconds(700))
+    #expect(try await rig.board().tasks.isEmpty)
+  }
+
+  @Test func theStoreHoldsNoSecretsOrWireTextFromTheConnectors() async throws {
+    let rig = try EnricherRig(notion: ScriptedResolver { _ in throw NSError(domain: "boom", code: 1) })
+    defer { rig.remove() }
+    let board = try await rig.add(links: [Self.notionPage])
+    await rig.enricher.consider(board)
+    let after = try await rig.eventually(settled)
+    // an unknown failure is the persisted code `failed` (`^[a-z_]{2,40}$`), never the error's text
+    #expect(rig.link(after, Self.notionPage)?.state == .error(code: "failed"))
+  }
+}
+
+extension LinkEnricherTests {
+  private static let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] + Array(repeating: 7, count: 40))
+
+  @Test func faviconsComeFromGoogleAsPNGOnly() async throws {
+    let google = FakeServer(host: "www.google.com") { request in
+      request.query["domain"] == "github.com" ? .bytes(Self.png) : .text("<html>404</html>", status: 404)
+    }
+    let session = FakeServer.session(for: [google])
+    #expect(await WebTitles.favicon(host: "github.com", session: session) == Self.png)
+    #expect(await WebTitles.favicon(host: "other.example", session: session) == nil)
+    #expect(google.requests.compactMap { $0.query["domain"] } == ["github.com"])
+    #expect(await WebTitles.favicon(host: "slack.com", session: session) == nil)  // reject non-PNG replies
+    let request = try #require(google.requests.first)
+    #expect(request.path == "/s2/favicons" && request.query["sz"] == "64")
+  }
+
+  @Test func faviconsAreFetchedOncePerHostPersistedAndPublished() async throws {
+    let rig = try EnricherRig(notion: ScriptedResolver { _ in "N" })
+    defer { rig.remove() }
+    let google = FakeServer(host: "www.google.com") { _ in .bytes(Self.png) }
+    let board = try await rig.add(links: [
+      "https://www.notion.so/a", "https://www.notion.so/b", "https://acme.slack.com/archives/C1/p1700000000123456",
+      "https://broken.example/x", "http://[::1]/ipv6",
+    ])
+    var stream = rig.enricher.favicons.makeAsyncIterator()
+    await rig.enricher.consider(board)
+    // the first published map is the (empty) saved cache, then it grows as favicons arrive
+    var latest: [JSString: Data] = [:]
+    let deadline = ContinuousClock.now + .seconds(10)
+    while ContinuousClock.now < deadline, latest.count < 2, let map = await stream.next() { latest = map }
+    #expect(Set(latest.keys) == ["www.notion.so", "acme.slack.com"])
+    #expect(latest.values.allSatisfy { $0 == Self.png })
+    // persisted in the favicons.json format: host -> data URL, the broken host NOT stored
+    let saved = await rig.store.favicons()
+    #expect(Set(saved.keys) == ["www.notion.so", "acme.slack.com"])
+    #expect(saved["acme.slack.com"] == WebTitles.dataURL(Self.png))
+    // Only service domains reach Google, even when the board includes a tenant subdomain and a private host.
+    try await Task.sleep(for: .milliseconds(300))
+    let domains = google.requests.compactMap { $0.query["domain"] }.sorted()
+    #expect(domains == ["notion.so", "slack.com"], "\(domains)")
+    await rig.enricher.consider(board)
+    await rig.enricher.consider(board)
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(google.requests.count == 2)
+  }
+
+  @Test func aSavedCacheIsLoadedAndNotFetchedAgain() async throws {
+    let rig = try EnricherRig(notion: ScriptedResolver { _ in "N" })
+    defer { rig.remove() }
+    let google = FakeServer(host: "www.google.com") { _ in .bytes(Self.png) }
+    try await rig.store.saveFavicons(["www.notion.so": WebTitles.dataURL(Self.png), "stale.invalid": "not a data url"])
+    let board = try await rig.add(links: ["https://www.notion.so/a"])
+    var stream = rig.enricher.favicons.makeAsyncIterator()
+    await rig.enricher.consider(board)
+    let first = await stream.next()
+    #expect(first == ["www.notion.so": Self.png])  // the invalid entry was dropped on load
+    try await Task.sleep(for: .milliseconds(300))
+    #expect(google.requests.isEmpty)
+  }
+
+  @Test func everySubscriberSeesTheMap() async throws {
+    let rig = try EnricherRig(notion: ScriptedResolver { _ in "N" })
+    defer { rig.remove() }
+    _ = FakeServer(host: "www.google.com") { _ in .bytes(Self.png) }
+    let board = try await rig.add(links: ["https://www.notion.so/a"])
+    var one = rig.enricher.favicons.makeAsyncIterator()
+    var two = rig.enricher.favicons.makeAsyncIterator()
+    await rig.enricher.consider(board)
+    var seenOne: [JSString: Data] = [:]
+    var seenTwo: [JSString: Data] = [:]
+    let deadline = ContinuousClock.now + .seconds(10)
+    while ContinuousClock.now < deadline, seenOne.isEmpty || seenTwo.isEmpty {
+      if seenOne.isEmpty, let map = await one.next() { seenOne = map }
+      if seenTwo.isEmpty, let map = await two.next() { seenTwo = map }
+    }
+    #expect(seenOne == ["www.notion.so": Self.png] && seenTwo == seenOne)
+  }
+}

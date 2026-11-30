@@ -1,0 +1,46 @@
+{
+  "light": {
+    "bg": "fcfcfd",
+    "sidebar": "f5f5f6",
+    "card": "ffffff",
+    "card-hover": "f4f4f6",
+    "raised": "ffffff",
+    "border": "e6e6e9",
+    "border-strong": "d3d3d9",
+    "text": "1b1b1f",
+    "muted": "3f4247",
+    "secondary": "6b6f76",
+    "tertiary": "9b9ea4",
+    "accent-hover": "4b57c0",
+    "danger": "cf222e",
+    "accent": "5e6ad2",
+    "on-accent": "ffffff",
+    "ok": "30a46c",
+    "warn": "f2c94c"
+  },
+  "dark": {
+    "bg": "0f1011",
+    "sidebar": "0b0b0c",
+    "card": "141516",
+    "card-hover": "18191a",
+    "raised": "191a1b",
+    "border": "23252a",
+    "border-strong": "34343a",
+    "text": "f7f8f8",
+    "muted": "d0d6e0",
+    "secondary": "8a8f98",
+    "tertiary": "62666d",
+    "accent-hover": "828fff",
+    "danger": "f2555a"
+  },
+  "tags": [
+    "e5484d",
+    "f76b15",
+    "f2c94c",
+    "30a46c",
+    "12a594",
+    "3e63dd",
+    "8e4ec6",
+    "d6409f"
+  ]
+}

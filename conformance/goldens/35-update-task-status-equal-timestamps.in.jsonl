@@ -1,0 +1,6 @@
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"done"}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"todo"}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"done"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"in_progress"}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"done"}}}
+{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-1"}}}

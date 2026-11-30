@@ -1,0 +1,137 @@
+{
+  "note": "Accepted divergences from the reference v0.2.0 oracle. Prose and reasons: docs/DIVERGENCES.md. Read by conformance/kit (DivergenceRegistry); replies is the COMPLETE expected reply sequence of the Swift server for the scenario (integer = golden reply with that index, string = literal line), files lists file contents that differ. Never edit goldens to remove a divergence.",
+  "divergences": [
+    {
+      "id": "D1",
+      "scenario": "28-u2028-splits-lines",
+      "summary": "Stdin lines split on \"\\n\" only (a trailing \"\\r\" is stripped). The reference (Node readline) also splits on a lone CR and on U+2028/U+2029; JSON.stringify emits raw U+2028/U+2029, so a request containing one was cut into two parse errors and never answered.",
+      "replies": [
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\n  \\\"id\\\": \\\"TB-1\\\",\\n  \\\"title\\\": \\\"a b\\\",\\n  \\\"description\\\": \\\"\\\",\\n  \\\"status\\\": \\\"todo\\\",\\n  \\\"tags\\\": [],\\n  \\\"links\\\": [],\\n  \\\"timeline\\\": [],\\n  \\\"due\\\": null,\\n  \\\"source\\\": null,\\n  \\\"parent\\\": null,\\n  \\\"createdAt\\\": \\\"<T0>\\\",\\n  \\\"updatedAt\\\": \\\"<T0>\\\"\\n}\"}],\"structuredContent\":{\"id\":\"TB-1\",\"title\":\"a b\",\"description\":\"\",\"status\":\"todo\",\"tags\":[],\"links\":[],\"timeline\":[],\"due\":null,\"source\":null,\"parent\":null,\"createdAt\":\"<T0>\",\"updatedAt\":\"<T0>\"}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\n  \\\"id\\\": \\\"TB-2\\\",\\n  \\\"title\\\": \\\"a b\\\",\\n  \\\"description\\\": \\\"\\\",\\n  \\\"status\\\": \\\"todo\\\",\\n  \\\"tags\\\": [],\\n  \\\"links\\\": [],\\n  \\\"timeline\\\": [],\\n  \\\"due\\\": null,\\n  \\\"source\\\": null,\\n  \\\"parent\\\": null,\\n  \\\"createdAt\\\": \\\"<T1>\\\",\\n  \\\"updatedAt\\\": \\\"<T1>\\\"\\n}\"}],\"structuredContent\":{\"id\":\"TB-2\",\"title\":\"a b\",\"description\":\"\",\"status\":\"todo\",\"tags\":[],\"links\":[],\"timeline\":[],\"due\":null,\"source\":null,\"parent\":null,\"createdAt\":\"<T1>\",\"updatedAt\":\"<T1>\"}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\n  \\\"id\\\": \\\"TB-3\\\",\\n  \\\"title\\\": \\\"a b\\\",\\n  \\\"description\\\": \\\"\\\",\\n  \\\"status\\\": \\\"todo\\\",\\n  \\\"tags\\\": [],\\n  \\\"links\\\": [],\\n  \\\"timeline\\\": [],\\n  \\\"due\\\": null,\\n  \\\"source\\\": null,\\n  \\\"parent\\\": null,\\n  \\\"createdAt\\\": \\\"<T2>\\\",\\n  \\\"updatedAt\\\": \\\"<T2>\\\"\\n}\"}],\"structuredContent\":{\"id\":\"TB-3\",\"title\":\"a b\",\"description\":\"\",\"status\":\"todo\",\"tags\":[],\"links\":[],\"timeline\":[],\"due\":null,\"source\":null,\"parent\":null,\"createdAt\":\"<T2>\",\"updatedAt\":\"<T2>\"}}}"
+      ],
+      "files": [
+        {
+          "expected": "{\n  \"version\": 1,\n  \"nextNumber\": 4,\n  \"tasks\": [\n    {\n      \"id\": \"TB-1\",\n      \"title\": \"a b\",\n      \"description\": \"\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"timeline\": [],\n      \"due\": null,\n      \"source\": null,\n      \"parent\": null,\n      \"createdAt\": \"<T0>\",\n      \"updatedAt\": \"<T0>\"\n    },\n    {\n      \"id\": \"TB-2\",\n      \"title\": \"a b\",\n      \"description\": \"\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"timeline\": [],\n      \"due\": null,\n      \"source\": null,\n      \"parent\": null,\n      \"createdAt\": \"<T1>\",\n      \"updatedAt\": \"<T1>\"\n    },\n    {\n      \"id\": \"TB-3\",\n      \"title\": \"a b\",\n      \"description\": \"\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"timeline\": [],\n      \"due\": null,\n      \"source\": null,\n      \"parent\": null,\n      \"createdAt\": \"<T2>\",\n      \"updatedAt\": \"<T2>\"\n    }\n  ]\n}\\n(EOF)",
+          "name": "board.json"
+        }
+      ]
+    },
+    {
+      "id": "D1",
+      "scenario": "32-framing-and-id-echo",
+      "summary": "Stdin lines split on \"\\n\" only (a trailing \"\\r\" is stripped). The reference (Node readline) also splits on a lone CR and on U+2028/U+2029; JSON.stringify emits raw U+2028/U+2029, so a request containing one was cut into two parse errors and never answered.",
+      "replies": [
+        "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}",
+        0,
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ]
+    },
+    {
+      "id": "D2",
+      "scenario": "01-initialize-and-protocol",
+      "summary": "Method names that are Object.prototype members (constructor, toString, hasOwnProperty, __proto__) answer -32601 Method not found. The reference resolved them through a plain object and answered {} / \"[object Undefined]\" / -32603 with an internal message (and two of those replies overtook the rest of their chunk).",
+      "replies": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        "{\"jsonrpc\":\"2.0\",\"id\":16,\"error\":{\"code\":-32601,\"message\":\"Method not found: constructor\"}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":17,\"error\":{\"code\":-32601,\"message\":\"Method not found: toString\"}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":18,\"error\":{\"code\":-32601,\"message\":\"Method not found: hasOwnProperty\"}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":19,\"error\":{\"code\":-32601,\"message\":\"Method not found: __proto__\"}}",
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        24
+      ]
+    },
+    {
+      "id": "D3",
+      "scenario": "",
+      "summary": "Concurrent add_task calls in one process get ids in arrival order. The reference order depends on lock polling and is not deterministic either; golden 27 records only invariants, which hold.",
+      "pinnedBy": "golden 27-in-process-concurrency (canonical form), TaskboardStoreTests concurrent applies"
+    },
+    {
+      "id": "D4",
+      "scenario": "",
+      "summary": "list_tasks sorts by updatedAt in UTF-16 code-unit order, not ICU localeCompare. Identical for ISO-8601 timestamps.",
+      "pinnedBy": "TaskboardCoreTests sort test, fuzz class mixed-legacy-date-sort"
+    },
+    {
+      "id": "D5",
+      "scenario": "",
+      "summary": "Residual legacy Date.parse mismatches found by the differential fuzzer (target: zero entries).",
+      "pinnedBy": "fuzzer + JSCompat date vectors"
+    },
+    {
+      "id": "D6",
+      "scenario": "",
+      "summary": "The tmp file of a failed write is unlinked (the reference leaves board.json.tmp-xxxxxxxx behind).",
+      "pinnedBy": "TaskboardStoreTests failed-write cleanup"
+    },
+    {
+      "id": "D7",
+      "scenario": "",
+      "summary": "The notice-delivery race of the reference app is fixed: the change fingerprint is not refreshed from a post-write stat.",
+      "pinnedBy": "TaskboardStoreTests notice handshake"
+    },
+    {
+      "id": "D8",
+      "scenario": "",
+      "summary": "Settings > MCP shows the native command (display only).",
+      "pinnedBy": "ADR 0002"
+    },
+    {
+      "id": "D10",
+      "scenario": "",
+      "summary": "IDNA/Unicode table drift: WebURL implements Unicode 13, Node 26.8.1 Unicode 17, so some newer-Unicode hostnames are rejected by gnome-mcp. Pinned as expected-divergent vectors.",
+      "pinnedBy": "JSCompatTests url vectors (expected-divergent)"
+    },
+    {
+      "id": "D11",
+      "scenario": "",
+      "summary": "JSON.parse rejects nesting deeper than 128 (V8 accepts deeper input that would overflow a Swift worker stack). The server answers -32700 Parse error.",
+      "pinnedBy": "JSCompatTests JSON depth test, TaskboardMCPTests framing"
+    },
+    {
+      "id": "D12",
+      "scenario": "",
+      "summary": "add_task on a board whose next id number cannot advance (nextNumber >= 2^53, hand-edited) is refused: the reference appends a duplicate id (dropped on the next read), the Swift core refuses instead of overwriting the existing task.",
+      "pinnedBy": "TaskboardCoreTests aStalledNextNumberNeverOverwritesAnExistingTask; fuzz knob FUZZ_HUGE"
+    },
+    {
+      "id": "D13",
+      "scenario": "",
+      "summary": "App only: a cached favicon is accepted only when the decoded body is a PNG (the reference stored any body matching its data:image/png;base64 pattern). favicons.json format unchanged.",
+      "pinnedBy": "GnomeIntegrationsTests favicon tests"
+    },
+    {
+      "id": "D14",
+      "scenario": "",
+      "summary": "App only: web link titles honour the page's declared charset (Content-Type / meta charset); the reference decoded every page as UTF-8.",
+      "pinnedBy": "GnomeIntegrationsTests web-title tests"
+    }
+  ]
+}

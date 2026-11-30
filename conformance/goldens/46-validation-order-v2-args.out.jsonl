@@ -1,0 +1,28 @@
+{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"Invalid status \"bogus\". Use one of: backlog, todo, in_progress, done"}],"isError":true}}
+{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"status must be a string"}],"isError":true}}
+{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"due_by must be a string"}],"isError":true}}
+{"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"tag must be a string"}],"isError":true}}
+{"jsonrpc":"2.0","id":5,"result":{"content":[{"type":"text","text":"query must be a string"}],"isError":true}}
+{"jsonrpc":"2.0","id":6,"result":{"content":[{"type":"text","text":"source must be a string"}],"isError":true}}
+{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"source_prefix must be a string"}],"isError":true}}
+{"jsonrpc":"2.0","id":8,"result":{"content":[{"type":"text","text":"overdue must be a boolean"}],"isError":true}}
+{"jsonrpc":"2.0","id":9,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): bad"}],"isError":true}}
+{"jsonrpc":"2.0","id":10,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-01-01T09:00:00+09:00"}],"isError":true}}
+{"jsonrpc":"2.0","id":11,"result":{"content":[{"type":"text","text":"title must be a string"}],"isError":true}}
+{"jsonrpc":"2.0","id":12,"result":{"content":[{"type":"text","text":"links must be an array of strings"}],"isError":true}}
+{"jsonrpc":"2.0","id":13,"result":{"content":[{"type":"text","text":"due must be a string"}],"isError":true}}
+{"jsonrpc":"2.0","id":14,"result":{"content":[{"type":"text","text":"source must be a string"}],"isError":true}}
+{"jsonrpc":"2.0","id":15,"result":{"content":[{"type":"text","text":"source must be a string"}],"isError":true}}
+{"jsonrpc":"2.0","id":16,"result":{"content":[{"type":"text","text":"id must be a string"}],"isError":true}}
+{"jsonrpc":"2.0","id":17,"result":{"content":[{"type":"text","text":"title must be a string"}],"isError":true}}
+{"jsonrpc":"2.0","id":18,"result":{"content":[{"type":"text","text":"description must be a string"}],"isError":true}}
+{"jsonrpc":"2.0","id":19,"result":{"content":[{"type":"text","text":"status must be a string"}],"isError":true}}
+{"jsonrpc":"2.0","id":20,"result":{"content":[{"type":"text","text":"due must be a string or null"}],"isError":true}}
+{"jsonrpc":"2.0","id":21,"result":{"content":[{"type":"text","text":"source must be a string or null"}],"isError":true}}
+{"jsonrpc":"2.0","id":22,"result":{"content":[{"type":"text","text":"due must be a string or null"}],"isError":true}}
+{"jsonrpc":"2.0","id":23,"result":{"content":[{"type":"text","text":"title must not be empty"}],"isError":true}}
+{"jsonrpc":"2.0","id":24,"result":{"content":[{"type":"text","text":"Invalid status \"bogus\". Use one of: backlog, todo, in_progress, done"}],"isError":true}}
+{"jsonrpc":"2.0","id":25,"result":{"content":[{"type":"text","text":"Task TB-99 not found"}],"isError":true}}
+{"jsonrpc":"2.0","id":26,"result":{"content":[{"type":"text","text":"id must be a string"}],"isError":true}}
+{"jsonrpc":"2.0","id":27,"result":{"content":[{"type":"text","text":"report must be a string"}],"isError":true}}
+{"jsonrpc":"2.0","id":28,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"TB-1\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"TB-1","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}

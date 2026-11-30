@@ -1,0 +1,11 @@
+# scenario: 18-config-variant-08-enabled-false-extra-keys
+# note: config.json content: "{\"other\":1,\"mcp\":{\"enabled\":false,\"x\":2}}"
+# env: {} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+# seed (scratch dir before the run): files ["config.json"] in 18-config-variant-08-enabled-false-extra-keys.seed/
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"Gnome の設定で MCP がオフになっています"}],"isError":true}}
+# ---- scratch dir state after run ----
+=== config.json
+{"other":1,"mcp":{"enabled":false,"x":2}}

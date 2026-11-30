@@ -1,0 +1,466 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		3FAF5B20B3F88A8488BEA2D1 /* GnomeDesign in Frameworks */ = {isa = PBXBuildFile; productRef = 2C3D72C759DF06B969EEE2D7 /* GnomeDesign */; };
+		A898B83C7BEF85D2DF524BC8 /* GnomeModel in Frameworks */ = {isa = PBXBuildFile; productRef = DC125BD9EEE7418D7380CEAD /* GnomeModel */; };
+		A6DF388A92D59E27DD794925 /* GnomeUI in Frameworks */ = {isa = PBXBuildFile; productRef = B1A741115CC13DD48CB40D1C /* GnomeUI */; };
+		4C89A3C3DB101AEED26EAC56 /* MCPCommand in Frameworks */ = {isa = PBXBuildFile; productRef = 78276C9AC8F2023EFD2727A5 /* MCPCommand */; };
+		9A6E51F27D0836AE67A0AA1F /* gnome-mcp in Embed Helper */ = {isa = PBXBuildFile; fileRef = A107B9404074D4B9C5E3AC95 /* gnome-mcp */; settings = { ATTRIBUTES = ( CodeSignOnCopy, ); }; };
+		D71F2C8107FAE1AB7B146547 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 473EA3D6353E4A243BC149D3 /* main.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		3F80791C56ABDF78FD62F2C0 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A2FC8DE50FDDE56BB6BDE27F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C19EE7E787058FC9E88A0733 /* gnome-mcp */;
+			remoteInfo = "gnome-mcp";
+		};
+		944635B38E039B44C8293E0E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A2FC8DE50FDDE56BB6BDE27F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = BC051FE3B313FB3CB14F4681 /* Gnome */;
+			remoteInfo = Gnome;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		17CEFFB25B23385A8B687B11 /* Embed Helper (gnome-mcp) */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Helpers;
+			dstSubfolderSpec = 1;
+			files = (
+				9A6E51F27D0836AE67A0AA1F /* gnome-mcp in Embed Helper */,
+			);
+			name = "Embed Helper (gnome-mcp)";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		700046BF9A5DA63858FF6CB8 /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
+		E2374439A50FB33FA99059B0 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		187B0C616FD191941050E897 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
+		8B826DB725B7EEBD5C92B29B /* Gnome.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Gnome.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F3D864815ABB75AFAD083F6E /* GnomeAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GnomeAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A7863C23C14184F1CCF8D53C /* Helper.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Helper.xcconfig; sourceTree = "<group>"; };
+		C522FE8151962A740BE2B133 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
+		760982450635DE12B757AB1B /* Tests.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Tests.xcconfig; sourceTree = "<group>"; };
+		A107B9404074D4B9C5E3AC95 /* gnome-mcp */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = "gnome-mcp"; sourceTree = BUILT_PRODUCTS_DIR; };
+		473EA3D6353E4A243BC149D3 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		C157DD3CE3046E291B703A4E /* Exceptions for "Gnome" folder in "Gnome" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Gnome.entitlements,
+				Info.plist,
+			);
+			target = BC051FE3B313FB3CB14F4681 /* Gnome */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		62F5B81744451E7E8D198E65 /* Gnome */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				C157DD3CE3046E291B703A4E /* Exceptions for "Gnome" folder in "Gnome" target */,
+			);
+			path = Gnome;
+			sourceTree = "<group>";
+		};
+		0DD7322EF9A90167ACE93A87 /* GnomeAppTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = GnomeAppTests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		99DCFC76C4266E9C479D4168 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9EF0EE327C8CC9BCF5AEAB0F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A6DF388A92D59E27DD794925 /* GnomeUI in Frameworks */,
+				A898B83C7BEF85D2DF524BC8 /* GnomeModel in Frameworks */,
+				3FAF5B20B3F88A8488BEA2D1 /* GnomeDesign in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ABEC67A2AF2A5D6DC01B9828 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4C89A3C3DB101AEED26EAC56 /* MCPCommand in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		23C185F55D4DE6C3C6B62BE2 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				E2374439A50FB33FA99059B0 /* Base.xcconfig */,
+				187B0C616FD191941050E897 /* Debug.xcconfig */,
+				C522FE8151962A740BE2B133 /* Release.xcconfig */,
+				700046BF9A5DA63858FF6CB8 /* App.xcconfig */,
+				A7863C23C14184F1CCF8D53C /* Helper.xcconfig */,
+				760982450635DE12B757AB1B /* Tests.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		FEBD1D0775BD5E04541CDF1E /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				8B826DB725B7EEBD5C92B29B /* Gnome.app */,
+				A107B9404074D4B9C5E3AC95 /* gnome-mcp */,
+				F3D864815ABB75AFAD083F6E /* GnomeAppTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		E42FB25F3682330ECA4D0A3D /* gnome-mcp */ = {
+			isa = PBXGroup;
+			children = (
+				473EA3D6353E4A243BC149D3 /* main.swift */,
+			);
+			name = "gnome-mcp";
+			path = "../mcp/Sources/gnome-mcp";
+			sourceTree = "<group>";
+		};
+		51506772F39AF50967CABB84 /* main */ = {
+			isa = PBXGroup;
+			children = (
+				62F5B81744451E7E8D198E65 /* Gnome */,
+				0DD7322EF9A90167ACE93A87 /* GnomeAppTests */,
+				E42FB25F3682330ECA4D0A3D /* gnome-mcp */,
+				23C185F55D4DE6C3C6B62BE2 /* Config */,
+				FEBD1D0775BD5E04541CDF1E /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		D51ABB17E68D32804B472962 /* GnomeAppTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 54B98A977480EFDF4E0D385F /* Build configuration list for PBXNativeTarget "GnomeAppTests" */;
+			buildPhases = (
+				3A8977EBAAD96F246E20EBBF /* Sources */,
+				99DCFC76C4266E9C479D4168 /* Frameworks */,
+				B1F060FD8B90F0B552DB9740 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				3205A02926A5A75682DD91E0 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				0DD7322EF9A90167ACE93A87 /* GnomeAppTests */,
+			);
+			name = GnomeAppTests;
+			packageProductDependencies = (
+			);
+			productName = GnomeAppTests;
+			productReference = F3D864815ABB75AFAD083F6E /* GnomeAppTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		BC051FE3B313FB3CB14F4681 /* Gnome */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E760645F4C42D56D57DA0528 /* Build configuration list for PBXNativeTarget "Gnome" */;
+			buildPhases = (
+				D41FC5B0FC467A9A86AB399A /* Sources */,
+				9EF0EE327C8CC9BCF5AEAB0F /* Frameworks */,
+				9209D8DF5ABE8823E317ACF3 /* Resources */,
+				17CEFFB25B23385A8B687B11 /* Embed Helper (gnome-mcp) */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				13D4AC3E8D130E5A3C2F57B3 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				62F5B81744451E7E8D198E65 /* Gnome */,
+			);
+			name = Gnome;
+			packageProductDependencies = (
+				B1A741115CC13DD48CB40D1C /* GnomeUI */,
+				DC125BD9EEE7418D7380CEAD /* GnomeModel */,
+				2C3D72C759DF06B969EEE2D7 /* GnomeDesign */,
+			);
+			productName = Gnome;
+			productReference = 8B826DB725B7EEBD5C92B29B /* Gnome.app */;
+			productType = "com.apple.product-type.application";
+		};
+		C19EE7E787058FC9E88A0733 /* gnome-mcp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D28A9B03B77E22AC14EAC1AC /* Build configuration list for PBXNativeTarget "gnome-mcp" */;
+			buildPhases = (
+				7BF95345082B6550C281CD4F /* Sources */,
+				ABEC67A2AF2A5D6DC01B9828 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "gnome-mcp";
+			packageProductDependencies = (
+				78276C9AC8F2023EFD2727A5 /* MCPCommand */,
+			);
+			productName = "gnome-mcp";
+			productReference = A107B9404074D4B9C5E3AC95 /* gnome-mcp */;
+			productType = "com.apple.product-type.tool";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A2FC8DE50FDDE56BB6BDE27F /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2600;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					BC051FE3B313FB3CB14F4681 /* Gnome */ = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					C19EE7E787058FC9E88A0733 /* gnome-mcp */ = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					D51ABB17E68D32804B472962 /* GnomeAppTests */ = {
+						CreatedOnToolsVersion = 26.0;
+						TestTargetID = BC051FE3B313FB3CB14F4681 /* Gnome */;
+					};
+				};
+			};
+			buildConfigurationList = 2E3CF95826AA5213238FBF59 /* Build configuration list for PBXProject "Gnome" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = ja;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				ja,
+				en,
+				Base,
+			);
+			mainGroup = 51506772F39AF50967CABB84 /* main */;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				F96758DC73153180DB6AAB72 /* XCLocalSwiftPackageReference "../.." */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = FEBD1D0775BD5E04541CDF1E /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				BC051FE3B313FB3CB14F4681 /* Gnome */,
+				C19EE7E787058FC9E88A0733 /* gnome-mcp */,
+				D51ABB17E68D32804B472962 /* GnomeAppTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		9209D8DF5ABE8823E317ACF3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1F060FD8B90F0B552DB9740 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		3A8977EBAAD96F246E20EBBF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7BF95345082B6550C281CD4F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D71F2C8107FAE1AB7B146547 /* main.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D41FC5B0FC467A9A86AB399A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		13D4AC3E8D130E5A3C2F57B3 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C19EE7E787058FC9E88A0733 /* gnome-mcp */;
+			targetProxy = 3F80791C56ABDF78FD62F2C0 /* PBXContainerItemProxy */;
+		};
+		3205A02926A5A75682DD91E0 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = BC051FE3B313FB3CB14F4681 /* Gnome */;
+			targetProxy = 944635B38E039B44C8293E0E /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		0EA3C6D8DA2D028C644A87F0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A7863C23C14184F1CCF8D53C /* Helper.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		271979CE3201B89D052C789B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 760982450635DE12B757AB1B /* Tests.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		29E7D49E0CBC8ECA39DB1E20 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 700046BF9A5DA63858FF6CB8 /* App.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		B987D670D60DBC6E2BCBBFD8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 187B0C616FD191941050E897 /* Debug.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		89610EE3765BCEC8C40AAE64 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 760982450635DE12B757AB1B /* Tests.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		92EB3E190A60FE90CC838254 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 700046BF9A5DA63858FF6CB8 /* App.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		9CD60FEEE28398943F9AE9CE /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = C522FE8151962A740BE2B133 /* Release.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		D9CCE7A7DD28F10D924E8465 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A7863C23C14184F1CCF8D53C /* Helper.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		E760645F4C42D56D57DA0528 /* Build configuration list for PBXNativeTarget "Gnome" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				29E7D49E0CBC8ECA39DB1E20 /* Debug */,
+				92EB3E190A60FE90CC838254 /* Release */,
+			);
+			defaultConfigurationIsDebug = 0;
+			defaultConfigurationName = Release;
+		};
+		54B98A977480EFDF4E0D385F /* Build configuration list for PBXNativeTarget "GnomeAppTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				271979CE3201B89D052C789B /* Debug */,
+				89610EE3765BCEC8C40AAE64 /* Release */,
+			);
+			defaultConfigurationIsDebug = 0;
+			defaultConfigurationName = Release;
+		};
+		D28A9B03B77E22AC14EAC1AC /* Build configuration list for PBXNativeTarget "gnome-mcp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0EA3C6D8DA2D028C644A87F0 /* Debug */,
+				D9CCE7A7DD28F10D924E8465 /* Release */,
+			);
+			defaultConfigurationIsDebug = 0;
+			defaultConfigurationName = Release;
+		};
+		2E3CF95826AA5213238FBF59 /* Build configuration list for PBXProject "Gnome" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B987D670D60DBC6E2BCBBFD8 /* Debug */,
+				9CD60FEEE28398943F9AE9CE /* Release */,
+			);
+			defaultConfigurationIsDebug = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		F96758DC73153180DB6AAB72 /* XCLocalSwiftPackageReference "../.." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../..;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		2C3D72C759DF06B969EEE2D7 /* GnomeDesign */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F96758DC73153180DB6AAB72 /* XCLocalSwiftPackageReference "../.." */;
+			productName = GnomeDesign;
+		};
+		DC125BD9EEE7418D7380CEAD /* GnomeModel */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F96758DC73153180DB6AAB72 /* XCLocalSwiftPackageReference "../.." */;
+			productName = GnomeModel;
+		};
+		B1A741115CC13DD48CB40D1C /* GnomeUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F96758DC73153180DB6AAB72 /* XCLocalSwiftPackageReference "../.." */;
+			productName = GnomeUI;
+		};
+		78276C9AC8F2023EFD2727A5 /* MCPCommand */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F96758DC73153180DB6AAB72 /* XCLocalSwiftPackageReference "../.." */;
+			productName = MCPCommand;
+		};
+/* End XCSwiftPackageProductDependency section */
+
+	};
+	rootObject = A2FC8DE50FDDE56BB6BDE27F /* Project object */;
+}

@@ -1,0 +1,43 @@
+{"marker":"case: plain"}
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source plain","source":"gcal:abc123"}}}
+{"marker":"case: trimmed"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source trimmed","source":"  gcal:abc123  "}}}
+{"marker":"case: inner whitespace kept"}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source inner whitespace kept","source":"a  b\nc"}}}
+{"marker":"case: case kept"}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source case kept","source":"GCal:ABC"}}}
+{"marker":"case: empty => none"}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source empty => none","source":""}}}
+{"marker":"case: blank => none"}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source blank => none","source":"   \n\t "}}}
+{"marker":"case: 200 ASCII chars"}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source 200 ASCII chars","source":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}
+{"marker":"case: 201 ASCII chars => error"}
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source 201 ASCII chars => error","source":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}
+{"marker":"case: trim first: \" \"+200+\" \""}
+{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source trim first: \" \"+200+\" \"","source":" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "}}}
+{"marker":"case: trim first: \" \"+201+\" \" => error"}
+{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source trim first: \" \"+201+\" \" => error","source":" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "}}}
+{"marker":"case: 100 emoji = 200 UTF-16 units"}
+{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source 100 emoji = 200 UTF-16 units","source":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"}}}
+{"marker":"case: 101 emoji = 202 units => error"}
+{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source 101 emoji = 202 units => error","source":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"}}}
+{"marker":"case: 200 precomposed é"}
+{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source 200 precomposed é","source":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}}}
+{"marker":"case: 100 x (e + U+0301) = 200 units"}
+{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source 100 x (e + U+0301) = 200 units","source":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}}}
+{"marker":"case: 101 x (e + U+0301) = 202 units, 101 grapheme clusters => error"}
+{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source 101 x (e + U+0301) = 202 units, 101 grapheme clusters => error","source":"ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}}}
+{"marker":"case: BOM wrapped is trimmed"}
+{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source BOM wrapped is trimmed","source":"﻿gcal:x﻿"}}}
+{"marker":"case: ZWSP is not trimmed"}
+{"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source ZWSP is not trimmed","source":"​gcal:x"}}}
+{"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"same source again 1","source":"gcal:dup"}}}
+{"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"same source again 2","source":"gcal:dup"}}}
+{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source null","source":null}}}
+{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source number","source":5}}}
+{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source array","source":["a"]}}}
+{"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source object","source":{}}}}
+{"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"no source given"}}}
+{"jsonrpc":"2.0","id":25,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"parent is not an MCP argument (ignored)","parent":"TB-1"}}}
+{"jsonrpc":"2.0","id":26,"method":"tools/call","params":{"name":"list_tasks","arguments":{"source_prefix":"gcal:dup"}}}

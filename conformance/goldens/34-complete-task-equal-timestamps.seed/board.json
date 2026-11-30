@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "nextNumber": 5,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "tie",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [
+        {
+          "kind": "comment",
+          "at": "2026-01-01T00:00:00.000Z",
+          "body": "existing, same instant"
+        },
+        {
+          "kind": "comment",
+          "at": "2026-01-01T09:00:00+09:00",
+          "body": "existing, same instant different spelling"
+        }
+      ],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    }
+  ]
+}

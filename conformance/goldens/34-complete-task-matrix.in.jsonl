@@ -1,0 +1,43 @@
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-1","report":"  Did X.\n\n- [x] a\n- [x] b  \n"}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-1","report":"Did X.\n\n- [x] a\n- [x] b"}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-1","report":"\n Did X.\n\n- [x] a\n- [x] b "}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-1","report":"Something else"}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-1"}}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-1","report":""}}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-1","report":"   \n\t "}}}
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-1"}}}
+{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-2"}}}
+{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-2"}}}
+{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-2","report":"Late report"}}}
+{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-2","report":"Late report"}}}
+{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-2","report":"Another report"}}}
+{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-2"}}}
+{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-3","status":"done"}}}
+{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-3","report":"first report"}}}
+{"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-3","status":"todo"}}}
+{"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-3","report":"second report"}}}
+{"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-3","report":"first report"}}}
+{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-3","status":"in_progress"}}}
+{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-3","status":"done"}}}
+{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-3","report":"third report"}}}
+{"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-3"}}}
+{"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-3"}}}
+{"jsonrpc":"2.0","id":25,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-6"}}}
+{"jsonrpc":"2.0","id":26,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-6","report":"R6"}}}
+{"jsonrpc":"2.0","id":27,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-7"}}}
+{"jsonrpc":"2.0","id":28,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-7","report":"R7"}}}
+{"jsonrpc":"2.0","id":29,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-8","report":"R8"}}}
+{"jsonrpc":"2.0","id":30,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-9","report":"R9"}}}
+{"jsonrpc":"2.0","id":31,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-10","report":"A"}}}
+{"jsonrpc":"2.0","id":32,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-10","report":"B"}}}
+{"jsonrpc":"2.0","id":33,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-6"}}}
+{"jsonrpc":"2.0","id":34,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-7"}}}
+{"jsonrpc":"2.0","id":35,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-8"}}}
+{"jsonrpc":"2.0","id":36,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-9"}}}
+{"jsonrpc":"2.0","id":37,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-10"}}}
+{"jsonrpc":"2.0","id":38,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"created already done","status":"done"}}}
+{"jsonrpc":"2.0","id":39,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-20"}}}
+{"jsonrpc":"2.0","id":40,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-20","report":"R20"}}}
+{"jsonrpc":"2.0","id":41,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-20"}}}
+{"jsonrpc":"2.0","id":42,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-99","report":"x"}}}
+{"jsonrpc":"2.0","id":43,"method":"tools/call","params":{"name":"list_tasks","arguments":{"status":"done"}}}

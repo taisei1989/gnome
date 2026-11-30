@@ -1,0 +1,2 @@
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"waits for release"}}}
+{"marker":"add_task (lock released after ~400ms) elapsed_ms in [400, 1500]: yes"}

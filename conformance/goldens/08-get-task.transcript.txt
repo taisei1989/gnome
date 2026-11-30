@@ -1,0 +1,117 @@
+# scenario: 08-get-task
+# note: get_task returns the full task (links with kind/state/error, runs)
+# env: {} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+# seed (scratch dir before the run): files ["board.json"] in 08-get-task.seed/
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-2"}}}
+>>> {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-1"}}}
+>>> {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"tb-1"}}}
+>>> {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_task","arguments":{"id":" TB-1"}}}
+>>> {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-999"}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-2\",\n  \"title\": \"Beta feature\",\n  \"description\": \"\",\n  \"status\": \"in_progress\",\n  \"tags\": [\n    \"feature\"\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://www.notion.so/x\",\n      \"title\": null,\n      \"kind\": \"notion\",\n      \"state\": \"error\",\n      \"error\": \"needs_reauth\"\n    }\n  ],\n  \"timeline\": [\n    {\n      \"kind\": \"run\",\n      \"at\": \"2026-01-03T00:00:00.000Z\",\n      \"threadId\": \"mcp:abc\",\n      \"projectId\": \"p1\",\n      \"providerId\": \"claudeAgent\",\n      \"modelId\": \"claude-opus-5-5\",\n      \"options\": {\n        \"effort\": \"high\",\n        \"fastMode\": false\n      },\n      \"url\": \"t3code://threads/env/mcp%3Aabc\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T11:00:00.000Z\",\n  \"updatedAt\": \"2026-01-03T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-2","title":"Beta feature","description":"","status":"in_progress","tags":["feature"],"links":[{"url":"https://www.notion.so/x","title":null,"kind":"notion","state":"error","error":"needs_reauth"}],"timeline":[{"kind":"run","at":"2026-01-03T00:00:00.000Z","threadId":"mcp:abc","projectId":"p1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","fastMode":false},"url":"t3code://threads/env/mcp%3Aabc"}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T11:00:00.000Z","updatedAt":"2026-01-03T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"Alpha bug\",\n  \"description\": \"Fix the CRASH on save\",\n  \"status\": \"todo\",\n  \"tags\": [\n    \"Bug\",\n    \"ui\"\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://github.com/acme/repo/issues/1\",\n      \"title\": \"#1 Crash\",\n      \"kind\": \"github\",\n      \"state\": \"ok\"\n    }\n  ],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"Alpha bug","description":"Fix the CRASH on save","status":"todo","tags":["Bug","ui"],"links":[{"url":"https://github.com/acme/repo/issues/1","title":"#1 Crash","kind":"github","state":"ok"}],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T10:00:00.000Z","updatedAt":"2026-01-02T10:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"Task tb-1 not found"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"Task  TB-1 not found"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":5,"result":{"content":[{"type":"text","text":"Task TB-999 not found"}],"isError":true}}
+# ---- scratch dir state after run ----
+=== board.json
+{
+  "version": 1,
+  "nextNumber": 20,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "Alpha bug",
+      "description": "Fix the CRASH on save",
+      "status": "todo",
+      "tags": [
+        "Bug",
+        "ui"
+      ],
+      "links": [
+        {
+          "url": "https://github.com/acme/repo/issues/1",
+          "title": "#1 Crash",
+          "kind": "github",
+          "state": "ok"
+        }
+      ],
+      "runs": [],
+      "createdAt": "2026-01-01T10:00:00.000Z",
+      "updatedAt": "2026-01-02T10:00:00.000Z"
+    },
+    {
+      "id": "TB-2",
+      "title": "Beta feature",
+      "description": "",
+      "status": "in_progress",
+      "tags": [
+        "feature"
+      ],
+      "links": [
+        {
+          "url": "https://www.notion.so/x",
+          "title": null,
+          "kind": "notion",
+          "state": "error",
+          "error": "needs_reauth"
+        }
+      ],
+      "runs": [
+        {
+          "threadId": "mcp:abc",
+          "projectId": "p1",
+          "providerId": "claudeAgent",
+          "modelId": "claude-opus-5-5",
+          "options": {
+            "effort": "high",
+            "fastMode": false
+          },
+          "url": "t3code://threads/env/mcp%3Aabc",
+          "startedAt": "2026-01-03T00:00:00.000Z"
+        }
+      ],
+      "createdAt": "2026-01-01T11:00:00.000Z",
+      "updatedAt": "2026-01-03T00:00:00.000Z"
+    },
+    {
+      "id": "TB-3",
+      "title": "Gamma",
+      "description": "line1\nline2 with Needle",
+      "status": "done",
+      "tags": [],
+      "links": [],
+      "runs": [],
+      "createdAt": "2026-01-01T12:00:00.000Z",
+      "updatedAt": "2026-01-02T10:00:00.000Z"
+    },
+    {
+      "id": "TB-10",
+      "title": "Delta",
+      "description": "",
+      "status": "backlog",
+      "tags": [
+        "BUG"
+      ],
+      "links": [],
+      "runs": [],
+      "createdAt": "2026-01-01T13:00:00.000Z",
+      "updatedAt": "2025-12-31T23:59:59.999Z"
+    },
+    {
+      "id": "TB-4",
+      "title": "Epsilon tie",
+      "description": "",
+      "status": "todo",
+      "tags": [
+        "ui"
+      ],
+      "links": [],
+      "runs": [],
+      "createdAt": "2026-01-01T13:00:00.000Z",
+      "updatedAt": "2026-01-02T10:00:00.000Z"
+    }
+  ]
+}\n(EOF)
+

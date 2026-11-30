@@ -1,0 +1,35 @@
+# scenario: 02-malformed-input
+# note: parse errors / invalid requests / blank lines / CRLF
+# env: {} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+>>> {not json
+>>> 
+>>>    
+>>> null
+>>> 5
+>>> "str"
+>>> []
+>>> [{"jsonrpc":"2.0","id":1,"method":"ping"}]
+>>> {"jsonrpc":"2.0","id":1}
+>>> {"jsonrpc":"2.0","id":null}
+>>> {"jsonrpc":"2.0","id":2,"method":5}
+>>> {"jsonrpc":"2.0","method":5}
+>>> {}
+>>> {"id":"x"}
+>>> {"id":3,"method":"ping"}
+>>> {"jsonrpc":"1.0","id":4,"method":"ping"}
+>>>   {"jsonrpc":"2.0","id":5,"method":"ping"}  
+>>> {"jsonrpc":"2.0","id":6,"method":"ping"}{"jsonrpc":"2.0","id":7,"method":"ping"}
+>>> ﻿{"jsonrpc":"2.0","id":8,"method":"ping"}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}
+<<< {"jsonrpc":"2.0","id":1,"error":{"code":-32600,"message":"Invalid Request"}}
+<<< {"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid Request"}}
+<<< {"jsonrpc":"2.0","id":2,"error":{"code":-32600,"message":"Invalid Request"}}
+<<< {"jsonrpc":"2.0","id":"x","error":{"code":-32600,"message":"Invalid Request"}}
+<<< {"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}
+<<< {"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}
+<<< {"jsonrpc":"2.0","id":3,"result":{}}
+<<< {"jsonrpc":"2.0","id":4,"result":{}}
+<<< {"jsonrpc":"2.0","id":5,"result":{}}
+# ---- scratch dir state after run ----

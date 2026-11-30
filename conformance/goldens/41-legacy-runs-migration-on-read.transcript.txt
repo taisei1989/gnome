@@ -1,0 +1,197 @@
+# scenario: 41-legacy-runs-migration-on-read
+# note: boards written by v0.1.0 keep runs in task.runs with startedAt. On READ they are merged into the timeline (timeline items first, then legacy runs; run items deduped by threadId, first wins; legacy `at` is ignored, startedAt becomes `at`, kind forced to "run"), sorted by Date.parse with a stable sort. Nothing is written by reads; list_tasks no longer shows runs
+# env: {} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+# seed (scratch dir before the run): files ["board.json"] in 41-legacy-runs-migration-on-read.seed/
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}}
+>>> {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-1"}}}
+>>> {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-2"}}}
+>>> {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-3"}}}
+>>> {"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-4"}}}
+>>> {"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-5"}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\n  \"total\": 5,\n  \"counts\": {\n    \"backlog\": 0,\n    \"todo\": 4,\n    \"in_progress\": 1,\n    \"done\": 0\n  },\n  \"tasks\": [\n    {\n      \"id\": \"TB-2\",\n      \"title\": \"timeline and legacy runs together\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-06T00:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-1\",\n      \"title\": \"legacy runs only\",\n      \"status\": \"in_progress\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-03T00:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-3\",\n      \"title\": \"runs is not an array, timeline is a string\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-4\",\n      \"title\": \"legacy run with both at and startedAt (startedAt wins) and a bogus kind\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-5\",\n      \"title\": \"untouched legacy task\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"x\",\n      \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n    }\n  ]\n}"}],"structuredContent":{"total":5,"counts":{"backlog":0,"todo":4,"in_progress":1,"done":0},"tasks":[{"id":"TB-2","title":"timeline and legacy runs together","status":"todo","tags":[],"links":[],"due":null,"source":null,"description":"","updatedAt":"2026-01-06T00:00:00.000Z"},{"id":"TB-1","title":"legacy runs only","status":"in_progress","tags":[],"links":[],"due":null,"source":null,"description":"","updatedAt":"2026-01-03T00:00:00.000Z"},{"id":"TB-3","title":"runs is not an array, timeline is a string","status":"todo","tags":[],"links":[],"due":null,"source":null,"description":"","updatedAt":"2026-01-01T00:00:00.000Z"},{"id":"TB-4","title":"legacy run with both at and startedAt (startedAt wins) and a bogus kind","status":"todo","tags":[],"links":[],"due":null,"source":null,"description":"","updatedAt":"2026-01-01T00:00:00.000Z"},{"id":"TB-5","title":"untouched legacy task","status":"todo","tags":[],"links":[],"due":null,"source":null,"description":"x","updatedAt":"2026-01-01T00:00:00.000Z"}]}}}
+<<< {"jsonrpc":"2.0","id":10,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"legacy runs only\",\n  \"description\": \"\",\n  \"status\": \"in_progress\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [\n    {\n      \"kind\": \"run\",\n      \"at\": \"2026-01-02T00:00:00.000Z\",\n      \"threadId\": \"th-a\",\n      \"projectId\": \"p1\",\n      \"providerId\": \"claudeAgent\",\n      \"modelId\": \"claude-opus-5-5\",\n      \"options\": {},\n      \"url\": \"\"\n    },\n    {\n      \"kind\": \"run\",\n      \"at\": \"2026-01-02T00:00:00.000Z\",\n      \"threadId\": \"th-e\",\n      \"projectId\": \"p1\",\n      \"providerId\": \"x\",\n      \"modelId\": \"m\",\n      \"options\": {},\n      \"url\": \"t3code://tie\"\n    },\n    {\n      \"kind\": \"run\",\n      \"at\": \"2026-01-03T00:00:00.000Z\",\n      \"threadId\": \"th-b\",\n      \"projectId\": \"p1\",\n      \"providerId\": \"claudeAgent\",\n      \"modelId\": \"claude-opus-5-5\",\n      \"options\": {\n        \"effort\": \"high\",\n        \"fastMode\": false\n      },\n      \"url\": \"t3code://threads/env/th-b\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-03T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"legacy runs only","description":"","status":"in_progress","tags":[],"links":[],"timeline":[{"kind":"run","at":"2026-01-02T00:00:00.000Z","threadId":"th-a","projectId":"p1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{},"url":""},{"kind":"run","at":"2026-01-02T00:00:00.000Z","threadId":"th-e","projectId":"p1","providerId":"x","modelId":"m","options":{},"url":"t3code://tie"},{"kind":"run","at":"2026-01-03T00:00:00.000Z","threadId":"th-b","projectId":"p1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","fastMode":false},"url":"t3code://threads/env/th-b"}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-03T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":11,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-2\",\n  \"title\": \"timeline and legacy runs together\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [\n    {\n      \"kind\": \"comment\",\n      \"at\": \"2026-01-01T00:00:00.000Z\",\n      \"body\": \"earliest\"\n    },\n    {\n      \"kind\": \"run\",\n      \"at\": \"2026-01-04T00:00:00.000Z\",\n      \"threadId\": \"th-a\",\n      \"projectId\": \"p1\",\n      \"providerId\": \"claudeAgent\",\n      \"modelId\": \"claude-opus-5-5\",\n      \"options\": {\n        \"effort\": \"high\",\n        \"fastMode\": false\n      },\n      \"url\": \"t3code://threads/env/th-a\"\n    },\n    {\n      \"kind\": \"run\",\n      \"at\": \"2026-01-06T00:00:00.000Z\",\n      \"threadId\": \"th-z\",\n      \"projectId\": \"p1\",\n      \"providerId\": \"x\",\n      \"modelId\": \"m\",\n      \"options\": {},\n      \"url\": \"\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-06T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-2","title":"timeline and legacy runs together","description":"","status":"todo","tags":[],"links":[],"timeline":[{"kind":"comment","at":"2026-01-01T00:00:00.000Z","body":"earliest"},{"kind":"run","at":"2026-01-04T00:00:00.000Z","threadId":"th-a","projectId":"p1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","fastMode":false},"url":"t3code://threads/env/th-a"},{"kind":"run","at":"2026-01-06T00:00:00.000Z","threadId":"th-z","projectId":"p1","providerId":"x","modelId":"m","options":{},"url":""}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-06T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":12,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-3\",\n  \"title\": \"runs is not an array, timeline is a string\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-3","title":"runs is not an array, timeline is a string","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":13,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-4\",\n  \"title\": \"legacy run with both at and startedAt (startedAt wins) and a bogus kind\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [\n    {\n      \"kind\": \"run\",\n      \"at\": \"2026-01-01T00:00:00.000Z\",\n      \"threadId\": \"th-q\",\n      \"projectId\": \"p1\",\n      \"providerId\": \"x\",\n      \"modelId\": \"m\",\n      \"options\": {},\n      \"url\": \"\"\n    },\n    {\n      \"kind\": \"run\",\n      \"at\": \"2026-01-02T00:00:00.000Z\",\n      \"threadId\": \"th-r\",\n      \"projectId\": \"p1\",\n      \"providerId\": \"x\",\n      \"modelId\": \"m\",\n      \"options\": {},\n      \"url\": \"\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-4","title":"legacy run with both at and startedAt (startedAt wins) and a bogus kind","description":"","status":"todo","tags":[],"links":[],"timeline":[{"kind":"run","at":"2026-01-01T00:00:00.000Z","threadId":"th-q","projectId":"p1","providerId":"x","modelId":"m","options":{},"url":""},{"kind":"run","at":"2026-01-02T00:00:00.000Z","threadId":"th-r","projectId":"p1","providerId":"x","modelId":"m","options":{},"url":""}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":14,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-5\",\n  \"title\": \"untouched legacy task\",\n  \"description\": \"x\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-5","title":"untouched legacy task","description":"x","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+# ---- scratch dir state after run ----
+=== board.json
+{
+  "version": 1,
+  "nextNumber": 10,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "legacy runs only",
+      "description": "",
+      "status": "in_progress",
+      "tags": [],
+      "links": [],
+      "runs": [
+        {
+          "threadId": "th-b",
+          "projectId": "p1",
+          "providerId": "claudeAgent",
+          "modelId": "claude-opus-5-5",
+          "options": {
+            "effort": "high",
+            "fastMode": false,
+            "junk": 1
+          },
+          "url": "t3code://threads/env/th-b",
+          "startedAt": "2026-01-03T00:00:00.000Z",
+          "extra": "dropped"
+        },
+        {
+          "threadId": "th-a",
+          "projectId": "p1",
+          "providerId": "claudeAgent",
+          "modelId": "claude-opus-5-5",
+          "options": {},
+          "url": "https://not-t3code",
+          "startedAt": "2026-01-02T00:00:00.000Z"
+        },
+        {
+          "threadId": "th-a",
+          "projectId": "p1",
+          "providerId": "x",
+          "modelId": "m",
+          "startedAt": "2026-01-09T00:00:00.000Z",
+          "url": "t3code://dup-dropped"
+        },
+        {
+          "threadId": "th-c",
+          "projectId": "p1",
+          "providerId": "x",
+          "modelId": "m",
+          "startedAt": "not a date"
+        },
+        {
+          "threadId": "th-d",
+          "projectId": "p1",
+          "providerId": "x",
+          "modelId": "m",
+          "at": "2026-01-05T00:00:00.000Z"
+        },
+        {
+          "threadId": "th-e",
+          "projectId": "p1",
+          "providerId": "x",
+          "modelId": "m",
+          "startedAt": "2026-01-02T00:00:00.000Z",
+          "url": "t3code://tie"
+        },
+        "str",
+        null,
+        5,
+        [],
+        {}
+      ],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-03T00:00:00.000Z"
+    },
+    {
+      "id": "TB-2",
+      "title": "timeline and legacy runs together",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [
+        {
+          "kind": "run",
+          "at": "2026-01-04T00:00:00.000Z",
+          "threadId": "th-a",
+          "projectId": "p1",
+          "providerId": "claudeAgent",
+          "modelId": "claude-opus-5-5",
+          "options": {
+            "effort": "high",
+            "fastMode": false
+          },
+          "url": "t3code://threads/env/th-a"
+        },
+        {
+          "kind": "comment",
+          "at": "2026-01-01T00:00:00.000Z",
+          "body": "earliest"
+        }
+      ],
+      "runs": [
+        {
+          "threadId": "th-a",
+          "projectId": "p1",
+          "providerId": "x",
+          "modelId": "m",
+          "startedAt": "2026-01-02T00:00:00.000Z"
+        },
+        {
+          "threadId": "th-z",
+          "projectId": "p1",
+          "providerId": "x",
+          "modelId": "m",
+          "startedAt": "2026-01-06T00:00:00.000Z"
+        }
+      ],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-06T00:00:00.000Z"
+    },
+    {
+      "id": "TB-3",
+      "title": "runs is not an array, timeline is a string",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "runs": {
+        "a": 1
+      },
+      "timeline": "nope",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-4",
+      "title": "legacy run with both at and startedAt (startedAt wins) and a bogus kind",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "runs": [
+        {
+          "threadId": "th-q",
+          "projectId": "p1",
+          "providerId": "x",
+          "modelId": "m",
+          "at": "2026-05-05T00:00:00.000Z",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "kind": "comment",
+          "body": "forced to run",
+          "threadId": "th-r",
+          "projectId": "p1",
+          "providerId": "x",
+          "modelId": "m",
+          "startedAt": "2026-01-02T00:00:00.000Z"
+        }
+      ],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-5",
+      "title": "untouched legacy task",
+      "description": "x",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "runs": [],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    }
+  ]
+}\n(EOF)
+

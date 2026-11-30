@@ -1,0 +1,195 @@
+# scenario: 09-update-task
+# note: update_task: field application order, tag ops, link ops, updatedAt bump, errors, atomicity
+# env: {} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+# seed (scratch dir before the run): files ["board.json"] in 09-update-task.seed/
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1"}}}
+>>> {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"done"}}}
+>>> {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","title":"  New title  ","description":"  desc keeps ws  "}}}
+>>> {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","title":""}}}
+>>> {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","title":"   "}}}
+>>> {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","description":""}}}
+>>> {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","tags":["x","X"," y "]}}}
+>>> {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","tags":["q"],"add_tags":["Q","z"],"remove_tags":["  Z "]}}}
+>>> {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","tags":[]}}}
+>>> {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","add_tags":["a","A","b"],"remove_tags":["B","nonexistent"]}}}
+>>> {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","add_links":["https://example.com/a","https://github.com/acme/repo/issues/1","HTTPS://EXAMPLE.com/a"]}}}
+>>> {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","remove_links":["https://example.com/a","not a url","https://never-there.example/"]}}}
+>>> {"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","remove_links":["HTTPS://GitHub.com/acme/repo/issues/1"],"add_links":["https://github.com/acme/repo/issues/1"]}}}
+>>> {"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","add_links":["https://ok.example/","ftp://bad"]}}}
+>>> {"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"bogus","title":"will not apply"}}}
+>>> {"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-99","status":"done"}}}
+>>> {"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-99","status":"bogus"}}}
+>>> {"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"update_task","arguments":{"status":"done"}}}
+>>> {"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"update_task","arguments":{"id":5}}}
+>>> {"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","title":5}}}
+>>> {"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":5}}}
+>>> {"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","tags":"a"}}}
+>>> {"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","add_tags":["a",1]}}}
+>>> {"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","remove_tags":null}}}
+>>> {"jsonrpc":"2.0","id":25,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","add_links":"https://a.com"}}}
+>>> {"jsonrpc":"2.0","id":26,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","remove_links":[1]}}}
+>>> {"jsonrpc":"2.0","id":27,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":""}}}
+>>> {"jsonrpc":"2.0","id":28,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-2","add_run":{"threadId":"t","projectId":"p","providerId":"x","modelId":"m","startedAt":"2026-01-01T00:00:00.000Z"},"runs":[]}}}
+>>> {"jsonrpc":"2.0","id":29,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-3","status":"in_progress","add_tags":["moved"]}}}
+>>> {"jsonrpc":"2.0","id":30,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"Alpha bug\",\n  \"description\": \"Fix the CRASH on save\",\n  \"status\": \"todo\",\n  \"tags\": [\n    \"Bug\",\n    \"ui\"\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://github.com/acme/repo/issues/1\",\n      \"title\": \"#1 Crash\",\n      \"kind\": \"github\",\n      \"state\": \"ok\"\n    }\n  ],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:05.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"Alpha bug","description":"Fix the CRASH on save","status":"todo","tags":["Bug","ui"],"links":[{"url":"https://github.com/acme/repo/issues/1","title":"#1 Crash","kind":"github","state":"ok"}],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T10:00:00.000Z","updatedAt":"2026-01-01T00:00:05.000Z"}}}
+<<< {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"Alpha bug\",\n  \"description\": \"Fix the CRASH on save\",\n  \"status\": \"done\",\n  \"tags\": [\n    \"Bug\",\n    \"ui\"\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://github.com/acme/repo/issues/1\",\n      \"title\": \"#1 Crash\",\n      \"kind\": \"github\",\n      \"state\": \"ok\"\n    }\n  ],\n  \"timeline\": [\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:11.000Z\",\n      \"report\": \"\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:11.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"Alpha bug","description":"Fix the CRASH on save","status":"done","tags":["Bug","ui"],"links":[{"url":"https://github.com/acme/repo/issues/1","title":"#1 Crash","kind":"github","state":"ok"}],"timeline":[{"kind":"completed","at":"2026-01-01T00:00:11.000Z","report":""}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T10:00:00.000Z","updatedAt":"2026-01-01T00:00:11.000Z"}}}
+<<< {"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"New title\",\n  \"description\": \"  desc keeps ws  \",\n  \"status\": \"done\",\n  \"tags\": [\n    \"Bug\",\n    \"ui\"\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://github.com/acme/repo/issues/1\",\n      \"title\": \"#1 Crash\",\n      \"kind\": \"github\",\n      \"state\": \"ok\"\n    }\n  ],\n  \"timeline\": [\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:11.000Z\",\n      \"report\": \"\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:17.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"New title","description":"  desc keeps ws  ","status":"done","tags":["Bug","ui"],"links":[{"url":"https://github.com/acme/repo/issues/1","title":"#1 Crash","kind":"github","state":"ok"}],"timeline":[{"kind":"completed","at":"2026-01-01T00:00:11.000Z","report":""}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T10:00:00.000Z","updatedAt":"2026-01-01T00:00:17.000Z"}}}
+<<< {"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"title must not be empty"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":5,"result":{"content":[{"type":"text","text":"title must not be empty"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":6,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"New title\",\n  \"description\": \"\",\n  \"status\": \"done\",\n  \"tags\": [\n    \"Bug\",\n    \"ui\"\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://github.com/acme/repo/issues/1\",\n      \"title\": \"#1 Crash\",\n      \"kind\": \"github\",\n      \"state\": \"ok\"\n    }\n  ],\n  \"timeline\": [\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:11.000Z\",\n      \"report\": \"\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:35.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"New title","description":"","status":"done","tags":["Bug","ui"],"links":[{"url":"https://github.com/acme/repo/issues/1","title":"#1 Crash","kind":"github","state":"ok"}],"timeline":[{"kind":"completed","at":"2026-01-01T00:00:11.000Z","report":""}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T10:00:00.000Z","updatedAt":"2026-01-01T00:00:35.000Z"}}}
+<<< {"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"New title\",\n  \"description\": \"\",\n  \"status\": \"done\",\n  \"tags\": [\n    \"x\",\n    \"y\"\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://github.com/acme/repo/issues/1\",\n      \"title\": \"#1 Crash\",\n      \"kind\": \"github\",\n      \"state\": \"ok\"\n    }\n  ],\n  \"timeline\": [\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:11.000Z\",\n      \"report\": \"\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:41.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"New title","description":"","status":"done","tags":["x","y"],"links":[{"url":"https://github.com/acme/repo/issues/1","title":"#1 Crash","kind":"github","state":"ok"}],"timeline":[{"kind":"completed","at":"2026-01-01T00:00:11.000Z","report":""}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T10:00:00.000Z","updatedAt":"2026-01-01T00:00:41.000Z"}}}
+<<< {"jsonrpc":"2.0","id":8,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"New title\",\n  \"description\": \"\",\n  \"status\": \"done\",\n  \"tags\": [\n    \"q\"\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://github.com/acme/repo/issues/1\",\n      \"title\": \"#1 Crash\",\n      \"kind\": \"github\",\n      \"state\": \"ok\"\n    }\n  ],\n  \"timeline\": [\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:11.000Z\",\n      \"report\": \"\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:47.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"New title","description":"","status":"done","tags":["q"],"links":[{"url":"https://github.com/acme/repo/issues/1","title":"#1 Crash","kind":"github","state":"ok"}],"timeline":[{"kind":"completed","at":"2026-01-01T00:00:11.000Z","report":""}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T10:00:00.000Z","updatedAt":"2026-01-01T00:00:47.000Z"}}}
+<<< {"jsonrpc":"2.0","id":9,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"New title\",\n  \"description\": \"\",\n  \"status\": \"done\",\n  \"tags\": [],\n  \"links\": [\n    {\n      \"url\": \"https://github.com/acme/repo/issues/1\",\n      \"title\": \"#1 Crash\",\n      \"kind\": \"github\",\n      \"state\": \"ok\"\n    }\n  ],\n  \"timeline\": [\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:11.000Z\",\n      \"report\": \"\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:53.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"New title","description":"","status":"done","tags":[],"links":[{"url":"https://github.com/acme/repo/issues/1","title":"#1 Crash","kind":"github","state":"ok"}],"timeline":[{"kind":"completed","at":"2026-01-01T00:00:11.000Z","report":""}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T10:00:00.000Z","updatedAt":"2026-01-01T00:00:53.000Z"}}}
+<<< {"jsonrpc":"2.0","id":10,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"New title\",\n  \"description\": \"\",\n  \"status\": \"done\",\n  \"tags\": [\n    \"a\"\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://github.com/acme/repo/issues/1\",\n      \"title\": \"#1 Crash\",\n      \"kind\": \"github\",\n      \"state\": \"ok\"\n    }\n  ],\n  \"timeline\": [\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:11.000Z\",\n      \"report\": \"\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:59.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"New title","description":"","status":"done","tags":["a"],"links":[{"url":"https://github.com/acme/repo/issues/1","title":"#1 Crash","kind":"github","state":"ok"}],"timeline":[{"kind":"completed","at":"2026-01-01T00:00:11.000Z","report":""}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T10:00:00.000Z","updatedAt":"2026-01-01T00:00:59.000Z"}}}
+<<< {"jsonrpc":"2.0","id":11,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"New title\",\n  \"description\": \"\",\n  \"status\": \"done\",\n  \"tags\": [\n    \"a\"\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://github.com/acme/repo/issues/1\",\n      \"title\": \"#1 Crash\",\n      \"kind\": \"github\",\n      \"state\": \"ok\"\n    },\n    {\n      \"url\": \"https://example.com/a\",\n      \"title\": null,\n      \"kind\": \"web\",\n      \"state\": \"pending\"\n    }\n  ],\n  \"timeline\": [\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:11.000Z\",\n      \"report\": \"\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:01:05.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"New title","description":"","status":"done","tags":["a"],"links":[{"url":"https://github.com/acme/repo/issues/1","title":"#1 Crash","kind":"github","state":"ok"},{"url":"https://example.com/a","title":null,"kind":"web","state":"pending"}],"timeline":[{"kind":"completed","at":"2026-01-01T00:00:11.000Z","report":""}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T10:00:00.000Z","updatedAt":"2026-01-01T00:01:05.000Z"}}}
+<<< {"jsonrpc":"2.0","id":12,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"New title\",\n  \"description\": \"\",\n  \"status\": \"done\",\n  \"tags\": [\n    \"a\"\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://github.com/acme/repo/issues/1\",\n      \"title\": \"#1 Crash\",\n      \"kind\": \"github\",\n      \"state\": \"ok\"\n    }\n  ],\n  \"timeline\": [\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:11.000Z\",\n      \"report\": \"\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:01:11.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"New title","description":"","status":"done","tags":["a"],"links":[{"url":"https://github.com/acme/repo/issues/1","title":"#1 Crash","kind":"github","state":"ok"}],"timeline":[{"kind":"completed","at":"2026-01-01T00:00:11.000Z","report":""}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T10:00:00.000Z","updatedAt":"2026-01-01T00:01:11.000Z"}}}
+<<< {"jsonrpc":"2.0","id":13,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"New title\",\n  \"description\": \"\",\n  \"status\": \"done\",\n  \"tags\": [\n    \"a\"\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://github.com/acme/repo/issues/1\",\n      \"title\": null,\n      \"kind\": \"github\",\n      \"state\": \"pending\"\n    }\n  ],\n  \"timeline\": [\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:11.000Z\",\n      \"report\": \"\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:01:17.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"New title","description":"","status":"done","tags":["a"],"links":[{"url":"https://github.com/acme/repo/issues/1","title":null,"kind":"github","state":"pending"}],"timeline":[{"kind":"completed","at":"2026-01-01T00:00:11.000Z","report":""}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T10:00:00.000Z","updatedAt":"2026-01-01T00:01:17.000Z"}}}
+<<< {"jsonrpc":"2.0","id":14,"result":{"content":[{"type":"text","text":"Invalid link (only http/https URLs): ftp://bad"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":15,"result":{"content":[{"type":"text","text":"Invalid status \"bogus\". Use one of: backlog, todo, in_progress, done"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":16,"result":{"content":[{"type":"text","text":"Task TB-99 not found"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":17,"result":{"content":[{"type":"text","text":"Task TB-99 not found"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":18,"result":{"content":[{"type":"text","text":"id is required"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":19,"result":{"content":[{"type":"text","text":"id must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":20,"result":{"content":[{"type":"text","text":"title must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":21,"result":{"content":[{"type":"text","text":"status must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":22,"result":{"content":[{"type":"text","text":"tags must be an array of strings"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":23,"result":{"content":[{"type":"text","text":"add_tags must be an array of strings"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":24,"result":{"content":[{"type":"text","text":"remove_tags must be an array of strings"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":25,"result":{"content":[{"type":"text","text":"add_links must be an array of strings"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":26,"result":{"content":[{"type":"text","text":"remove_links must be an array of strings"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":27,"result":{"content":[{"type":"text","text":"Invalid status \"\". Use one of: backlog, todo, in_progress, done"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":28,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-2\",\n  \"title\": \"Beta feature\",\n  \"description\": \"\",\n  \"status\": \"in_progress\",\n  \"tags\": [\n    \"feature\"\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://www.notion.so/x\",\n      \"title\": null,\n      \"kind\": \"notion\",\n      \"state\": \"error\",\n      \"error\": \"needs_reauth\"\n    }\n  ],\n  \"timeline\": [\n    {\n      \"kind\": \"run\",\n      \"at\": \"2026-01-03T00:00:00.000Z\",\n      \"threadId\": \"mcp:abc\",\n      \"projectId\": \"p1\",\n      \"providerId\": \"claudeAgent\",\n      \"modelId\": \"claude-opus-5-5\",\n      \"options\": {\n        \"effort\": \"high\",\n        \"fastMode\": false\n      },\n      \"url\": \"t3code://threads/env/mcp%3Aabc\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T11:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:01:53.000Z\"\n}"}],"structuredContent":{"id":"TB-2","title":"Beta feature","description":"","status":"in_progress","tags":["feature"],"links":[{"url":"https://www.notion.so/x","title":null,"kind":"notion","state":"error","error":"needs_reauth"}],"timeline":[{"kind":"run","at":"2026-01-03T00:00:00.000Z","threadId":"mcp:abc","projectId":"p1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","fastMode":false},"url":"t3code://threads/env/mcp%3Aabc"}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T11:00:00.000Z","updatedAt":"2026-01-01T00:01:53.000Z"}}}
+<<< {"jsonrpc":"2.0","id":29,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-3\",\n  \"title\": \"Gamma\",\n  \"description\": \"line1\\nline2 with Needle\",\n  \"status\": \"in_progress\",\n  \"tags\": [\n    \"moved\"\n  ],\n  \"links\": [],\n  \"timeline\": [\n    {\n      \"kind\": \"reopened\",\n      \"at\": \"2026-01-01T00:01:59.000Z\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T12:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:01:59.000Z\"\n}"}],"structuredContent":{"id":"TB-3","title":"Gamma","description":"line1\nline2 with Needle","status":"in_progress","tags":["moved"],"links":[],"timeline":[{"kind":"reopened","at":"2026-01-01T00:01:59.000Z"}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T12:00:00.000Z","updatedAt":"2026-01-01T00:01:59.000Z"}}}
+<<< {"jsonrpc":"2.0","id":30,"result":{"content":[{"type":"text","text":"{\n  \"total\": 5,\n  \"counts\": {\n    \"backlog\": 1,\n    \"todo\": 1,\n    \"in_progress\": 2,\n    \"done\": 1\n  },\n  \"tasks\": [\n    {\n      \"id\": \"TB-4\",\n      \"title\": \"Epsilon tie\",\n      \"status\": \"todo\",\n      \"tags\": [\n        \"ui\"\n      ],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-3\",\n      \"title\": \"Gamma\",\n      \"status\": \"in_progress\",\n      \"tags\": [\n        \"moved\"\n      ],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"line1\\nline2 with Needle\",\n      \"updatedAt\": \"2026-01-01T00:01:59.000Z\"\n    },\n    {\n      \"id\": \"TB-2\",\n      \"title\": \"Beta feature\",\n      \"status\": \"in_progress\",\n      \"tags\": [\n        \"feature\"\n      ],\n      \"links\": [\n        {\n          \"url\": \"https://www.notion.so/x\",\n          \"title\": null\n        }\n      ],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:01:53.000Z\"\n    },\n    {\n      \"id\": \"TB-1\",\n      \"title\": \"New title\",\n      \"status\": \"done\",\n      \"tags\": [\n        \"a\"\n      ],\n      \"links\": [\n        {\n          \"url\": \"https://github.com/acme/repo/issues/1\",\n          \"title\": null\n        }\n      ],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:01:17.000Z\"\n    },\n    {\n      \"id\": \"TB-10\",\n      \"title\": \"Delta\",\n      \"status\": \"backlog\",\n      \"tags\": [\n        \"BUG\"\n      ],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2025-12-31T23:59:59.999Z\"\n    }\n  ]\n}"}],"structuredContent":{"total":5,"counts":{"backlog":1,"todo":1,"in_progress":2,"done":1},"tasks":[{"id":"TB-4","title":"Epsilon tie","status":"todo","tags":["ui"],"links":[],"due":null,"source":null,"description":"","updatedAt":"2026-01-02T10:00:00.000Z"},{"id":"TB-3","title":"Gamma","status":"in_progress","tags":["moved"],"links":[],"due":null,"source":null,"description":"line1\nline2 with Needle","updatedAt":"2026-01-01T00:01:59.000Z"},{"id":"TB-2","title":"Beta feature","status":"in_progress","tags":["feature"],"links":[{"url":"https://www.notion.so/x","title":null}],"due":null,"source":null,"description":"","updatedAt":"2026-01-01T00:01:53.000Z"},{"id":"TB-1","title":"New title","status":"done","tags":["a"],"links":[{"url":"https://github.com/acme/repo/issues/1","title":null}],"due":null,"source":null,"description":"","updatedAt":"2026-01-01T00:01:17.000Z"},{"id":"TB-10","title":"Delta","status":"backlog","tags":["BUG"],"links":[],"due":null,"source":null,"description":"","updatedAt":"2025-12-31T23:59:59.999Z"}]}}}
+# ---- scratch dir state after run ----
+=== board.json
+{
+  "version": 1,
+  "nextNumber": 20,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "New title",
+      "description": "",
+      "status": "done",
+      "tags": [
+        "a"
+      ],
+      "links": [
+        {
+          "url": "https://github.com/acme/repo/issues/1",
+          "title": null,
+          "kind": "github",
+          "state": "pending"
+        }
+      ],
+      "timeline": [
+        {
+          "kind": "completed",
+          "at": "2026-01-01T00:00:11.000Z",
+          "report": ""
+        }
+      ],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T10:00:00.000Z",
+      "updatedAt": "2026-01-01T00:01:17.000Z"
+    },
+    {
+      "id": "TB-2",
+      "title": "Beta feature",
+      "description": "",
+      "status": "in_progress",
+      "tags": [
+        "feature"
+      ],
+      "links": [
+        {
+          "url": "https://www.notion.so/x",
+          "title": null,
+          "kind": "notion",
+          "state": "error",
+          "error": "needs_reauth"
+        }
+      ],
+      "timeline": [
+        {
+          "kind": "run",
+          "at": "2026-01-03T00:00:00.000Z",
+          "threadId": "mcp:abc",
+          "projectId": "p1",
+          "providerId": "claudeAgent",
+          "modelId": "claude-opus-5-5",
+          "options": {
+            "effort": "high",
+            "fastMode": false
+          },
+          "url": "t3code://threads/env/mcp%3Aabc"
+        }
+      ],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T11:00:00.000Z",
+      "updatedAt": "2026-01-01T00:01:53.000Z"
+    },
+    {
+      "id": "TB-3",
+      "title": "Gamma",
+      "description": "line1\nline2 with Needle",
+      "status": "in_progress",
+      "tags": [
+        "moved"
+      ],
+      "links": [],
+      "timeline": [
+        {
+          "kind": "reopened",
+          "at": "2026-01-01T00:01:59.000Z"
+        }
+      ],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T12:00:00.000Z",
+      "updatedAt": "2026-01-01T00:01:59.000Z"
+    },
+    {
+      "id": "TB-10",
+      "title": "Delta",
+      "description": "",
+      "status": "backlog",
+      "tags": [
+        "BUG"
+      ],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T13:00:00.000Z",
+      "updatedAt": "2025-12-31T23:59:59.999Z"
+    },
+    {
+      "id": "TB-4",
+      "title": "Epsilon tie",
+      "description": "",
+      "status": "todo",
+      "tags": [
+        "ui"
+      ],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T13:00:00.000Z",
+      "updatedAt": "2026-01-02T10:00:00.000Z"
+    }
+  ]
+}\n(EOF)
+

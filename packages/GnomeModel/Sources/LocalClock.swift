@@ -1,0 +1,114 @@
+// LocalClock: the local minute that due labels and overdue colours depend on. Replaces the reference's 1.5 s
+// `refreshDueMarks` polling with a minute-aligned tick plus the events that can change "now" discontinuously (wake
+// from sleep, time-zone change, clock change). Only views that read `now` (cards and rows WITH a due) re-render on a
+// tick: Observation tracks per property, and `now` is assigned only when the minute actually differs.
+//
+// MARK: Usage
+//
+//   Presentation.dueMark(due, status: card.status, now: gnome.clock.now)
+//   gnome.clock.date(due)                          // native DatePicker value (local zone)
+//   gnome.clock.due(day: pickedDay, time: nil)     // back to a DueValue
+//   shell: NSWorkspace.didWakeNotification -> gnome.clock.refresh()   (AppKit stays out of this module)
+//   model: `Gnome.start()` runs `tick()` on a model-owned task and `observeSystemChanges()` once
+//   tests: LocalClock(calendar: tokyo, source: { box.date }) then `box.date = ...; clock.refresh()`
+
+public import Foundation
+public import Observation
+
+@MainActor @Observable
+public final class LocalClock {
+  public private(set) var now: LocalMinute
+  @ObservationIgnored private let calendar: Calendar
+  /// "Now" as an instant. The system clock in the app; a settable box in tests.
+  @ObservationIgnored private let source: @Sendable () -> Date
+  @ObservationIgnored private var observers: [any NSObjectProtocol] = []
+
+  /// Live clock on `calendar`, or on the process zone when none is given: `TZ` when it names a zone (what the store's
+  /// `SystemTimeZone` honours, so a `TZ=Asia/Tokyo` run agrees with itself), else the system setting.
+  public init(calendar: Calendar = LocalClock.processCalendar(), source: @escaping @Sendable () -> Date = { Date() }) {
+    self.calendar = calendar
+    self.source = source
+    now = LocalClock.minute(of: source(), in: calendar)
+  }
+
+  /// Frozen clock for snapshot tests and previews.
+  public init(fixed: LocalMinute) {
+    calendar = .current
+    source = { Date() }
+    now = fixed
+  }
+
+  isolated deinit {
+    for observer in observers { NotificationCenter.default.removeObserver(observer) }
+  }
+
+  /// The Gregorian calendar of the process zone: `TZ` (an IANA name, optionally ":"-prefixed) when it names a zone, else
+  /// the system zone.
+  nonisolated public static func processCalendar(environment: [String: String] = ProcessInfo.processInfo.environment)
+    -> Calendar
+  {
+    var calendar = Calendar.current
+    if var name = environment["TZ"], !name.isEmpty {
+      if name.hasPrefix(":") { name.removeFirst() }
+      if let zone = TimeZone(identifier: name) { calendar.timeZone = zone }
+    }
+    return calendar
+  }
+
+  /// Recompute `now` (wake, zone change, clock change, minute boundary). Assigns only when the minute changed, so a
+  /// redundant refresh re-renders nothing.
+  public func refresh() {
+    let next = LocalClock.minute(of: source(), in: calendar)
+    if next != now { now = next }
+  }
+
+  /// How long until the next minute boundary, plus a margin so the next read is past it (never zero).
+  func untilNextMinute() -> Duration {
+    let seconds = calendar.component(.second, from: source())
+    let fraction = source().timeIntervalSince1970.truncatingRemainder(dividingBy: 1)
+    return .milliseconds(Int((60 - Double(seconds) - fraction) * 1000) + 50)
+  }
+
+  /// The minute-aligned tick: sleep to the next boundary, refresh, repeat. Runs on a model-owned task (`Gnome.start`).
+  func tick() async {
+    while !Task.isCancelled {
+      try? await Task.sleep(for: untilNextMinute())
+      refresh()
+    }
+  }
+
+  /// Time-zone and clock changes move "now" discontinuously: refresh on both (wake is forwarded by the shell).
+  func observeSystemChanges() {
+    guard observers.isEmpty else { return }
+    for name in [Notification.Name.NSSystemTimeZoneDidChange, Notification.Name.NSSystemClockDidChange] {
+      observers.append(
+        NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+          MainActor.assumeIsolated { self?.refresh() }  // SAFETY: delivered on the main queue (`queue: .main`)
+        })
+    }
+  }
+
+  // Conversions for the native DatePicker (local zone; the core never sees a Date).
+  public func date(_ due: DueValue) -> Date {
+    let parts = DateComponents(
+      year: due.year, month: due.month, day: due.day, hour: due.time?.hour ?? 0, minute: due.time?.minute ?? 0)
+    return calendar.date(from: parts) ?? Date()
+  }
+
+  /// A nil `time` is a whole-day due. A day that is not a valid core due (year out of range) falls back to today.
+  public func due(day: Date, time: Date?) -> DueValue {
+    let date = calendar.dateComponents([.year, .month, .day], from: day)
+    let clock = time.map { calendar.dateComponents([.hour, .minute], from: $0) }
+    return DueValue(
+      year: date.year ?? now.year, month: date.month ?? now.month, day: date.day ?? now.day, hour: clock?.hour,
+      minute: clock?.minute)
+      ?? DueValue(year: now.year, month: now.month, day: now.day)!  // SAFETY: today is a valid calendar date
+  }
+
+  private static func minute(of date: Date, in calendar: Calendar) -> LocalMinute {
+    let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+    return LocalMinute(
+      year: parts.year ?? 1970, month: parts.month ?? 1, day: parts.day ?? 1, hour: parts.hour ?? 0,
+      minute: parts.minute ?? 0)
+  }
+}

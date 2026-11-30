@@ -1,0 +1,6 @@
+# 3 concurrent server processes x 12 add_task each against ONE board.json (cross-process mkdir lock)
+elapsed_ms within [0, 15000]: yes
+tasks_in_file=36 (expected 36) nextNumber=37
+unique_ids=36 ids_sorted_ok=true
+isError responses=0 []
+files left in dir: ["board.json"]

@@ -1,0 +1,26 @@
+# TaskboardMCP
+
+The MCP wire contract of server `taskboard` (reference v0.2.0): framing, JSON-RPC classification, `initialize`, the
+six tools (`list_tasks`, `get_task`, `add_task`, `update_task`, `complete_task`, `notify`), argument checks, result
+envelopes. Hand-rolled JSON-RPC: an SDK would normalize away behaviour the contract includes.
+Root rules ([AGENTS.md](../../AGENTS.md)) apply; these add to them.
+
+- **M1** Read `docs/DIVERGENCES.md` before touching framing or classification. **[prose]**
+- **M2** This module may reference only the agent-facing `BoardCommand` cases: `addTask`, `updateTask`,
+  `completeTask`. No delete, comment, run or link-meta over MCP. **[tool]** (repo-checks `mcp-commands`)
+- **M3** Every verbatim string (names, descriptions, schema text, `serverInfo`, `instructions`) lives in
+  `ToolSpecs.swift`. Goldens verify them byte for byte against the oracle; never reword. **[tool]** (goldens,
+  `version-sync`)
+- **M4** Tool-argument type checks run in schema key order before the store is touched. `list_tasks` order: status
+  type, status membership, `due_by` type, tag, query, source, `source_prefix`, overdue type, `due_by` parse, THEN the
+  board read. `update_task`: `due` and `source` are nullable (`Args.nullableString`). **[tool]** (fixtures 46, 47)
+- **M5** Tool errors are `result.isError` text. The only JSON-RPC errors are -32700, -32600, -32601, -32602 (unknown
+  tool; `arguments` not an object) and -32603. **[tool]** (goldens 02, 03)
+- **M6** Never serialize request handling: replies may arrive out of order, like the reference. Writes are serialized by
+  the store. **[tool]** (golden 16)
+- **M7** The in-process golden replay (`Tests/GoldenReplay`) is the default conformance layer. A replay failure is a bug
+  in Swift or a missing registered divergence, never in the golden. **[tool]**
+- **M8** Reply order inside one stdin chunk is the reference's: replies that needed no `await` there (parse error,
+  invalid request, method not found) first, then `initialize` / `ping` / `tools/list` / argument-check failures in line
+  order, then tool results as they finish. That is why `MCPServer.run` takes chunks (one `read(2)` each,
+  `StdioTransport`), not bytes. **[tool]** (goldens 01, 32; `ServerTests`)

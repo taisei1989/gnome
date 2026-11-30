@@ -1,0 +1,27 @@
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add_task","arguments":{}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add_task","arguments":{"title":5}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"add_task","arguments":{"title":null}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"add_task","arguments":{"title":""}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"   \n\t "}}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"ok","description":5}}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"ok","description":null}}}
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"ok","status":5}}}
+{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"ok","status":"bogus"}}}
+{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"ok","status":""}}}
+{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"ok","status":"Todo"}}}
+{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"ok","tags":"a"}}}
+{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"ok","tags":["a",5]}}}
+{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"ok","tags":null}}}
+{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"ok","links":"https://a.com"}}}
+{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"ok","links":["https://a.com",5]}}}
+{"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"ok","links":["ftp://a.com"]}}}
+{"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"ok","links":["example.com"]}}}
+{"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"ok","links":["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]}}}
+{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"ok","links":["https://good.example/","javascript:alert(1)"]}}}
+{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"add_task","arguments":{"title":5,"description":5,"status":"bogus","tags":5,"links":5}}}
+{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"","description":5}}}
+{"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"","status":"bogus"}}}
+{"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"x","status":"bogus","tags":5}}}
+{"jsonrpc":"2.0","id":25,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"x","status":"bogus","links":["ftp://x"]}}}
+{"jsonrpc":"2.0","id":26,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"x","links":["ftp://x"],"tags":[]}}}
+{"jsonrpc":"2.0","id":27,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}}

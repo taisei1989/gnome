@@ -1,0 +1,34 @@
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_tasks","arguments":{"overdue":true}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_tasks","arguments":{"overdue":false}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"list_tasks","arguments":{"overdue":true,"status":"todo"}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"list_tasks","arguments":{"overdue":true,"source_prefix":"gcal:"}}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"list_tasks","arguments":{"due_by":"2026-01-15"}}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"list_tasks","arguments":{"due_by":"2026-01-15T16:30"}}}
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"list_tasks","arguments":{"due_by":"2026-01-15T16:29"}}}
+{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"list_tasks","arguments":{"due_by":"2026-01-15 16:30:59"}}}
+{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"list_tasks","arguments":{"due_by":"  2026-01-16  "}}}
+{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"list_tasks","arguments":{"due_by":"2026-01-16T01:30"}}}
+{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"list_tasks","arguments":{"due_by":"2099-12-31"}}}
+{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"list_tasks","arguments":{"due_by":"2000-01-01"}}}
+{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"list_tasks","arguments":{"due_by":""}}}
+{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"list_tasks","arguments":{"due_by":"   "}}}
+{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"list_tasks","arguments":{"due_by":"tomorrow"}}}
+{"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"list_tasks","arguments":{"due_by":"2026-02-30"}}}
+{"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"list_tasks","arguments":{"due_by":"2026-01-15T24:00"}}}
+{"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"list_tasks","arguments":{"due_by":5}}}
+{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"list_tasks","arguments":{"due_by":null}}}
+{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"list_tasks","arguments":{"overdue":true,"due_by":"2026-01-16"}}}
+{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"list_tasks","arguments":{"overdue":false,"due_by":"2026-01-16"}}}
+{"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"list_tasks","arguments":{"overdue":false,"due_by":"2026-01-15","status":"done"}}}
+{"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"list_tasks","arguments":{"overdue":"true"}}}
+{"jsonrpc":"2.0","id":25,"method":"tools/call","params":{"name":"list_tasks","arguments":{"overdue":null}}}
+{"jsonrpc":"2.0","id":26,"method":"tools/call","params":{"name":"list_tasks","arguments":{"overdue":1}}}
+{"jsonrpc":"2.0","id":27,"method":"tools/call","params":{"name":"list_tasks","arguments":{"overdue":"false","due_by":"bad"}}}
+{"jsonrpc":"2.0","id":28,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-1","report":"finished late"}}}
+{"jsonrpc":"2.0","id":29,"method":"tools/call","params":{"name":"list_tasks","arguments":{"overdue":true}}}
+{"jsonrpc":"2.0","id":30,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-2","due":"2026-01-17"}}}
+{"jsonrpc":"2.0","id":31,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-3","due":null}}}
+{"jsonrpc":"2.0","id":32,"method":"tools/call","params":{"name":"list_tasks","arguments":{"overdue":true}}}
+{"jsonrpc":"2.0","id":33,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"new task due 23:00 on the 15th","due":"2026-01-15T23:00"}}}
+{"jsonrpc":"2.0","id":34,"method":"tools/call","params":{"name":"list_tasks","arguments":{"overdue":true,"query":"new task due"}}}

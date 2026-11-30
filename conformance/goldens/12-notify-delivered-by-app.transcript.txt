@@ -1,0 +1,21 @@
+# scenario: 12-notify-delivered-by-app
+# note: the app marks the entry delivered ~500ms later => "通知しました" (poll granularity 200ms)
+# env: {"TASKBOARD_NOTIFY_WAIT_MS":"3000"} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"notify","arguments":{"message":"delivered case"}}}
+>>> {"marker":"notify returns at the first 200ms poll tick after the app marked it delivered (~500ms) elapsed_ms in [500, 1100]: yes"}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"通知しました"}]}}
+# ---- scratch dir state after run ----
+=== notifications.json
+{
+  "notifications": [
+    {
+      "id": "n-<NOW36>-0qfwod",
+      "message": "delivered case",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "deliveredAt": "2026-01-01T00:00:09.000Z"
+    }
+  ]
+}\n(EOF)
+

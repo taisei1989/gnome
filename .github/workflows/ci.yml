@@ -1,0 +1,110 @@
+name: ci
+
+on:
+  pull_request:
+    # labeled/unlabeled too: repo-checks `pbxproj` reads the PR's labels from the event payload (the `xcodeproj` label),
+    # and a re-run replays the old payload.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan reachable history for secrets
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o gitleaks.tgz
+          echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tgz' | sha256sum --check
+          tar -xzf gitleaks.tgz gitleaks
+          ./gitleaks git --redact=100 --log-opts=--all "$GITHUB_WORKSPACE"
+
+  swift:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # repo-checks `pbxproj` diffs against the PR base
+      # The newest Xcode 26.x on the image (Swift 6.3 toolchain).
+      - name: Select Xcode 26.x
+        run: |
+          xcode=$(printf '%s\n' /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "using $xcode"
+          sudo xcode-select -s "$xcode"
+          swift --version
+      - uses: actions/cache@v4
+        with:
+          path: .build
+          key: spm-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-
+      - name: Format lint
+        run: make fmt-lint
+      - name: repo-checks (self-test first, then the tree)
+        env:
+          REPO_CHECKS_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+          REPO_CHECKS_PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          swift run repo-checks --self-test
+          make lint
+      - name: Build (zero warnings, explicit import check)
+        run: make build
+      - name: Test (unit, vectors, in-process golden replay)
+        # Serial on CI: the runner's three cores starve real-time tests when CPU-heavy suites run beside them.
+        run: make test TEST_PARALLEL=--no-parallel
+
+  conformance:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Select Xcode 26.x
+        run: sudo xcode-select -s "$(printf '%s\n' /Applications/Xcode_26*.app | sort -V | tail -1)"
+      - uses: actions/cache@v4
+        with:
+          path: .build
+          key: spm-conformance-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
+      - run: make conformance
+
+  # The Xcode shell (apps/macos, ADR 0002): builds Gnome.app + the embedded gnome-mcp helper (Release, ad-hoc signed),
+  # runs GnomeAppTests (bundle structure, Info.plist keys), then runs the embedded helper itself.
+  app:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Select Xcode 26.x
+        run: |
+          xcode=$(printf '%s\n' /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "using $xcode"
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+      - uses: actions/cache@v4
+        with:
+          path: .build/xcode/SourcePackages
+          key: xcode-spm-${{ runner.os }}-${{ hashFiles('Package.resolved', 'apps/macos/Gnome.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          restore-keys: xcode-spm-${{ runner.os }}-
+      - name: Build Gnome.app (Release) with the embedded helper
+        run: make app
+      - name: Test (GnomeAppTests)
+        run: make app-test
+      - name: The embedded helper starts
+        run: |
+          helper=.build/xcode/Build/Products/Release/Gnome.app/Contents/Helpers/gnome-mcp
+          test -x "$helper"
+          "$helper" --version

@@ -1,0 +1,560 @@
+// GnomeModel: `Gnome`, the app's ONE state owner. No SwiftUI, no AppKit (the layer table does not allow either), so
+// every rule here is testable headless and the shell can change without touching it.
+//
+// Ownership (one writer per piece of state):
+//   index           <- receive(StoreEvent) only (rule A3). Local writes, agent writes and link-meta writes all arrive
+//                      through the same stream; an intent NEVER assigns it.
+//   selection, tagFilter, query, sheet, deleteRequest, draggedIDs, searchFocusRequest  <- navigation intents
+//                      (+ `receive` reconciles tagFilter and deleteRequest)
+//   favicons        <- the enricher's favicon stream only
+//   mcpEnabled      <- refreshConfig() only (config.json is not on the event stream)
+//   attention / clock / preferences / integrations  <- their own objects, owned here for the app's lifetime
+//   update, pendingOffer, checkInFlight  <- the update intents (Update.swift) only
+//
+// Derived, never stored (derive, do not sync):
+//   inspector = the selection resolved in `index`: the inspector is presented iff it is non-nil. Ids are never
+//     reused (nextNumber is monotonic), so a deleted issue's id can never resurrect; that is why selection needs no
+//     "vanished" rule and why create-then-select is race-free in either event order.
+//   filter = (tagFilter, query); columns = index.column(status, matching: filter)
+//
+// The command table: `AppCommand` (AppCommand.swift) is the verb list; `isEnabled(_:on:)` / `perform(_:on:)` are its
+// one implementation; the intent methods below (and in Gnome+Intents.swift) are what `perform` calls.
+//
+// Lifetime: owned by the app delegate, NOT the window. Closing the window leaves polling, the Dock badge, notices
+// and link resolution running (the reference behaviour of a long-running host app).
+//
+// MARK: Usage (README-level)
+//
+//   // shell
+//   final class AppLifecycle: NSObject, NSApplicationDelegate {
+//     let gnome = Gnome.live()
+//     func applicationDidFinishLaunching(_ n: Notification) { gnome.start() }
+//   }
+//   // views read presentation values and call intents; they never await and never create a Task (rule A2)
+//   ForEach(gnome.index.column(.todo, matching: gnome.filter).cards) { CardView(card: $0) }
+//   Button(L10n.cancel) { gnome.perform(.deleteIssue, on: card.id) }
+//   GrowingTextView(.committed(value: title) { gnome.rename(id, to: $0) }, placeholder: L10n.issueTitle, returnKey: .commit)
+//   // drafts whose fate depends on the write get a completion, still no Task in the view
+//   TextField(L10n.addURL, text: $link).onSubmit { gnome.addLink(id, typed: link) { ok in if ok { link = "" } } }
+
+public import Foundation
+internal import GnomeInstall
+internal import GnomeIntegrations
+internal import JSCompat
+public import Observation
+internal import TaskboardCore
+internal import TaskboardStore
+internal import os
+
+@MainActor @Observable
+public final class Gnome {
+  // MARK: Mirror (assigned only in `receive`)
+
+  public private(set) var index: BoardIndex = .empty
+  /// Written by `receive` (`.ready`) and by the boot probe (`.failed`, `.connecting`).
+  public private(set) var connection: Connection = .connecting
+  /// host -> PNG. Written only by the favicon stream.
+  public private(set) var favicons: [String: Data] = [:]
+  /// nil = config.json unreadable: the Settings MCP switch is hidden (reference rule).
+  public private(set) var mcpEnabled: Bool?
+
+  public enum Connection: Equatable, Sendable {
+    case connecting
+    case ready
+    /// "ファイルにアクセスできません: <reason>" + 再試行 (the only surviving gate state, docs/spec/03 Non-Obvious 12).
+    case failed(reason: String)
+  }
+
+  // MARK: Navigation (IA state of the single window)
+
+  public private(set) var selection: IssueID?
+  public private(set) var tagFilter: TagKey?
+  /// Bound by `.searchable`. Live filter, no debounce (precomputed haystacks make it cheap).
+  public var query = ""
+  public private(set) var sheet: Sheet?
+  /// Pending delete confirmation: ONE dialog at the window root serves the inspector footer, the context menu and the
+  /// Issue menu (one way to do one task).
+  public private(set) var deleteRequest: IssueID?
+  /// Cards currently being dragged (source dimming). Non-empty means board snapshots are held (reference freeze).
+  public private(set) var draggedIDs: Set<IssueID> = []
+  /// Bumped by `AppCommand.focusSearch`; the board view focuses the search field when it changes (the view owns the
+  /// `@FocusState`, the model owns the verb).
+  public private(set) var searchFocusRequest = 0
+  /// The update flow (ADR 0003). Written only by the intents in Update.swift, and by the fixture initializer.
+  public internal(set) var update: UpdateState = .idle
+
+  /// The open issue as the inspector renders it; nil when nothing is selected or the id does not (yet) resolve.
+  public var inspector: InspectorFacts? {
+    guard let selection else { return nil }
+    if let preview { return preview.inspector(for: selection) }  // fixture model (Fixtures.swift): no core involved
+    guard let task = index.task(selection) else { return nil }
+    return InspectorFacts(task: task, index: index, catalog: catalogNames, zone: zone)
+  }
+  public var filter: BoardFilter { BoardFilter(tag: tagFilter, query: query) }
+  public var sidebarSelection: SidebarItem { tagFilter.map(SidebarItem.tag) ?? .issues }
+
+  // MARK: Owned sub-models (app lifetime)
+
+  public let attention: Attention
+  public let clock: LocalClock
+  public let preferences: Preferences
+  public let integrations: IntegrationsModel
+
+  // MARK: Private
+
+  /// nil only for a fixture model (`Gnome.preview(_:)`) and the empty placeholder: no store, no integrations.
+  let services: AppServices?
+  /// The process zone: formats the timeline's `M/d HH:mm`. Injected in tests.
+  let zone: any JSTimeZone
+  /// Non-nil only in a fixture model (`Gnome.preview(_:)`, Fixtures.swift): the presentation values the views run on.
+  /// Written by `movePreview` (the one intent a fixture model honours) and the preview initializer.
+  private(set) var preview: PreviewBoard?
+  /// Latest snapshot that arrived during a drag, with the UNION of every held event's `added` (a newer held board must
+  /// not swallow an older one's external additions); applied by `dragEnded()`.
+  @ObservationIgnored private var heldWhileDragging: (board: Board, added: [BoardTask])?
+  @ObservationIgnored private var dragWatchdog: Task<Void, Never>?
+  @ObservationIgnored private var loops: [Task<Void, Never>] = []
+  /// How long a drag may freeze the board before `dragEnded()` is forced (docs/spec/05 pitfall 7).
+  @ObservationIgnored var dragWatchdogDuration: Duration = .seconds(10)
+  @ObservationIgnored let sleep: Sleep
+  /// The release `.available` came from (the facts in `update` are its presentation). Written only by Update.swift.
+  @ObservationIgnored var pendingOffer: UpdateOffer?
+  /// A check is out (so a second one does not start). Written only by Update.swift.
+  @ObservationIgnored var checkInFlight = false
+  /// When the update check first runs after launch, and how often after that (`Attention.Timing`, injectable).
+  @ObservationIgnored let updateTiming: (first: Duration, every: Duration)
+  /// T3 catalog cache (in memory, refreshed on every run-sheet open). Private: views get display rows. Written only by
+  /// `RunSession.refreshCatalog`.
+  var catalog: T3Catalog?
+  /// The provider and model display names of the cached catalog (run labels of the Activity feed).
+  var catalogNames: T3CatalogNames? { catalog.map(T3CatalogNames.init) }
+
+  private static let log = Logger(subsystem: "dev.gnome.Gnome", category: "model")
+
+  init(
+    services: AppServices?, clock: LocalClock, preferences: Preferences, notifier: (any SystemNotifier)? = nil,
+    timing: Attention.Timing = .reference, zone: (any JSTimeZone)? = nil
+  ) {
+    self.services = services
+    self.clock = clock
+    self.preferences = preferences
+    sleep = timing.sleep
+    updateTiming = (timing.updateFirstCheck, timing.updateInterval)
+    self.zone = zone ?? services?.zone ?? SystemTimeZone()
+    attention = Attention(
+      notifier: notifier ?? services?.notifier ?? UnavailableNotifier(), timing: timing, spawn: { Gnome.spawn($0) })
+    integrations = IntegrationsModel(services: services, spawn: { Gnome.spawn($0) })
+  }
+
+  isolated deinit {
+    for loop in loops { loop.cancel() }
+    dragWatchdog?.cancel()
+  }
+
+  /// A fixture model: no services, `index` built from hand-made presentation values (Fixtures.swift). For snapshot
+  /// tests and the shell's inspect-only `GNOME_FIXTURE=1` mode; never for the product.
+  public static func preview(_ board: PreviewBoard = .seed, preferences: Preferences = Preferences()) -> Gnome {
+    let gnome = Gnome(
+      services: nil, clock: LocalClock(fixed: board.now), preferences: preferences, notifier: UnavailableNotifier())
+    gnome.preview = board
+    gnome.index = BoardIndex(preview: board)
+    gnome.connection = .ready
+    gnome.favicons = board.favicons
+    gnome.mcpEnabled = board.mcpEnabled
+    gnome.integrations.applyPreview(board)
+    gnome.update = board.update
+    return gnome
+  }
+
+  /// The one intent a fixture model honours: a card moves to the top of its new column (what `setStatus` does to the
+  /// real board), so drag and drop and the status picker can be exercised before the store is wired.
+  func movePreview(_ id: IssueID, to status: StatusID) {
+    guard let board = preview else { return }
+    let moved = board.moving(id, to: status)
+    preview = moved
+    index = BoardIndex(preview: moved)
+  }
+
+  /// The real app model: the real store, integrations and Keychain, `UserDefaults` preferences, the system clock.
+  public static func live() -> Gnome {
+    Gnome(services: .live(), clock: LocalClock(), preferences: Preferences())
+  }
+
+  /// An empty board, no services, never crashes: what the empty-window tests and previews of an unconnected model use.
+  static func placeholder() -> Gnome {
+    Gnome(services: nil, clock: LocalClock(), preferences: Preferences(), notifier: UnavailableNotifier())
+  }
+
+  var requiredServices: AppServices {
+    guard let services else {
+      fatalError("this model has no services (fixture or placeholder): guard `services != nil`")
+    }
+    return services
+  }
+
+  // MARK: Lifecycle
+
+  /// Idempotent. Consumes `store.events()` (its first event is the current board, so the first snapshot takes the same
+  /// path as every other), the favicon stream and the minute clock; probes the board file so an unreadable one shows the
+  /// gate; delivers the notices queued while the app was closed; reads the MCP switch and the notification permission;
+  /// and (Release, real data directory only) installs the embedded gnome-mcp when its version is strictly newer than the
+  /// installed one, never over a `gnome-mcp rollback` (the installer decides; see `Installer.install`).
+  public func start() {
+    guard let services, loops.isEmpty else { return }
+    loops = [
+      spawn {
+        for await event in services.store.events() { self.receive(event) }
+      },
+      spawn {
+        for await map in services.enricher.favicons {
+          self.favicons = Dictionary(map.map { ($0.key.string, $0.value) }, uniquingKeysWith: { _, last in last })
+        }
+      },
+      spawn { await self.clock.tick() },
+      spawn { await self.updateLoop() },
+    ]
+    clock.observeSystemChanges()
+    spawn { await self.probeBoard() }
+    spawn { await self.deliverNotices() }
+    refreshConfig()
+    integrations.launch()
+    installHelper()
+  }
+
+  /// Cancels every loop and timer (tests, and the app's termination). A stopped model can be started again.
+  func stop() {
+    for loop in loops { loop.cancel() }
+    loops = []
+    dragWatchdog?.cancel()
+    dragWatchdog = nil
+    attention.stop()
+  }
+
+  /// `.failed` to `.connecting`, then `readBoard` again.
+  public func retryConnection() {
+    guard services != nil, case .failed = connection else { return }
+    connection = .connecting
+    spawn { await self.probeBoard() }
+  }
+
+  /// The first `readBoard`: its one job is to tell an unreadable board file apart from an empty one (the event stream
+  /// stays silent on a file it cannot read). A readable board is only fed through `receive` when no snapshot has
+  /// arrived yet, so this older read can never replace a newer snapshot.
+  private func probeBoard() async {
+    guard let services else { return }
+    do throws(TaskboardError) {
+      let board = try await services.store.readBoard()
+      if connection != .ready { receive(.board(board, origin: .external, added: [])) }
+    } catch {
+      if connection != .ready { connection = .failed(reason: error.message.string) }
+    }
+  }
+
+  /// `deliverPendingNotices`: ONE combined body per call, presented as a system notification (window inactive and
+  /// authorized) or the toast, then marked delivered under the lock. Concurrent calls return 0 (the store guards it).
+  private func deliverNotices() async {
+    guard let services else { return }
+    _ = try? await services.store.deliverPendingNotices { await self.attention.present(notice: $0.string) }
+  }
+
+  private func installHelper() {
+    guard let installer = services?.installer, let helper = services?.helperPath else { return }
+    spawn {
+      if let failure = await Gnome.install(installer, helper: helper) {
+        self.attention.show(L10n.helperInstallFailed(failure))
+      }
+    }
+  }
+
+  /// Off the main actor AND off the cooperative pool: the install copies the binary, takes the install lock and runs the
+  /// copy to verify it, all with blocking calls (semaphores, sleeps, waitpid). On a cooperative thread those calls
+  /// starve every other task (with three cores, CI saw the notify handshake miss its window), so they run on a
+  /// dispatch thread and the caller only awaits the result. `.onlyIfNewer` leaves a verified binary that is as new, or
+  /// that a rollback pinned, alone: the outcome is not an error and is not shown.
+  private nonisolated static func install(_ installer: Installer, helper: String) async -> String? {
+    await withCheckedContinuation { continuation in
+      DispatchQueue.global(qos: .utility).async {
+        do {
+          _ = try installer.install(binaryPath: helper, version: .current, policy: .onlyIfNewer)
+          continuation.resume(returning: nil)
+        } catch {
+          continuation.resume(returning: "\(error)")
+        }
+      }
+    }
+  }
+
+  /// The ONLY writer of `index` (rule A3). Idempotent: re-delivering a snapshot changes nothing visible.
+  func receive(_ event: StoreEvent) {
+    switch event {
+    case .board(let board, let origin, let added):
+      guard draggedIDs.isEmpty else {  // the reference freezes the board during a drag
+        heldWhileDragging = (board, (heldWhileDragging?.added ?? []) + added)
+        return
+      }
+      let originText = origin == .local ? "local" : "external"
+      Gnome.log.info(
+        "snapshot origin=\(originText, privacy: .public) tasks=\(board.tasks.count) added=\(added.count) windowActive=\(self.attention.isWindowActive)"
+      )
+      if index.board != board || connection != .ready { index = BoardIndex(board: board) }
+      if connection != .ready { connection = .ready }
+      // Tag names CAN come back (ids cannot), so a vanished tag filter is cleared on the transition, not derived at
+      // read time: otherwise an agent re-adding the tag would silently re-filter the board.
+      if let tag = tagFilter, !index.hasTag(tag) { tagFilter = nil }
+      if let id = deleteRequest, !index.hasIssue(id) { deleteRequest = nil }
+      // `added` = tasks other writers created since the last snapshot, INCLUDING ones absorbed by our own locked
+      // re-read (fixes reference Gotcha 8); the store excludes the task our own command created.
+      attention.noteAdded(added.map { IssueID($0.id) })
+      if let services { spawn { await services.enricher.consider(board) } }
+    case .noticesMayHaveChanged:
+      if services != nil { spawn { await self.deliverNotices() } }
+    }
+  }
+
+  // MARK: Navigation intents
+
+  public func open(_ id: IssueID) {
+    selection = id
+    attention.opened(id)
+  }
+
+  public func closeInspector() { selection = nil }
+
+  /// Esc, layered like the reference's `closeTop` for the layers the model owns: the sheet, then the delete
+  /// confirmation, then the inspector. (The description editor, the composer and the sub-issue row, which the reference
+  /// puts between them, consume Esc in the view before it reaches here.)
+  func dismissTopLayer() {
+    if sheet != nil {
+      dismissSheet()
+    } else if deleteRequest != nil {
+      cancelDelete()
+    } else {
+      closeInspector()
+    }
+  }
+
+  /// "Issues" clears tag AND query (reference `clear-filters`); a tag row sets the single-select filter.
+  public func selectSidebar(_ item: SidebarItem) {
+    switch item {
+    case .issues:
+      tagFilter = nil
+      query = ""
+    case .tag(let tag): tagFilter = tag
+    }
+  }
+
+  public func clearTagFilter() { tagFilter = nil }
+
+  func requestSearchFocus() { searchFocusRequest += 1 }
+
+  public func presentNewIssue(_ status: StatusID = .default) {
+    guard sheet == nil else { return }
+    sheet = .newIssue(NewIssueSheet(status: status))
+  }
+
+  public func presentRun(_ id: IssueID) {
+    guard services != nil, sheet == nil, let task = index.task(id) else { return }  // a fixture has no T3 bridge
+    let session = RunSession(task: task, owner: self)
+    sheet = .run(session)
+    session.refreshCatalog()
+  }
+
+  /// The sidebar row: the release notes and 「アップデートして再起動」 in a sheet (ADR 0003). Only for an offer, and never over
+  /// another sheet; the sheet's content is derived from `update`, so it closes itself when the offer goes away.
+  public func presentUpdatePrompt() {
+    guard case .available = update, sheet == nil else { return }
+    sheet = .update(UpdatePrompt())
+  }
+
+  /// Dismissal only. A run that is `.starting` keeps going and reports by toast (reference rule).
+  public func dismissSheet() { sheet = nil }
+
+  /// `closeIfOpen`: closes the sheet only when it is still the one that asked (a newer sheet is left alone).
+  func dismissSheet(ifCurrent id: ObjectIdentifier) {
+    if sheet?.id == id { sheet = nil }
+  }
+
+  /// Whether `session` is the run sheet that is currently open ("close only if still open" is an identity comparison).
+  func isPresenting(_ session: RunSession) -> Bool { sheet?.id == ObjectIdentifier(session) }
+
+  public func requestDelete(_ id: IssueID) { deleteRequest = id }
+  public func cancelDelete() { deleteRequest = nil }
+
+  public func confirmDelete() {
+    guard let id = deleteRequest else { return }
+    deleteRequest = nil
+    if selection == id { selection = nil }
+    write(.deleteTask(id.raw))
+  }
+
+  // MARK: Drag (idempotent; fed by the board container's onDragSessionUpdated)
+
+  /// Called on EVERY `.active` session update (many per second): mutate only on a real change, or every card
+  /// observing `draggedIDs` would re-render per mouse move.
+  public func dragBegan(_ ids: [IssueID]) {
+    guard !draggedIDs.isSuperset(of: ids) else { return }
+    draggedIDs.formUnion(ids)
+    // The drop or cancel normally ends the drag; if the container never reports it, the board must not stay frozen.
+    dragWatchdog?.cancel()
+    let duration = dragWatchdogDuration
+    let sleep = sleep
+    dragWatchdog = spawn { [weak self] in
+      try? await sleep(duration)
+      guard !Task.isCancelled, let self else { return }
+      dragEnded()
+    }
+  }
+
+  public func dragEnded() {
+    guard !draggedIDs.isEmpty else { return }
+    draggedIDs = []
+    dragWatchdog?.cancel()
+    dragWatchdog = nil
+    if let held = heldWhileDragging {
+      heldWhileDragging = nil
+      receive(.board(held.board, origin: .external, added: held.added))
+    }
+  }
+
+  /// Whole column (header and empty area included) is the target; the same column = no-op (in `setStatus`).
+  public func drop(_ ids: [IssueID], on status: StatusID) -> Bool {
+    for id in ids { setStatus(id, status) }
+    return !ids.isEmpty
+  }
+
+  // MARK: Window
+
+  public func windowActivityChanged(_ active: Bool) { attention.windowActivityChanged(active) }
+
+  // MARK: Settings > MCP
+
+  /// `mcpEnabled = try? store.config().mcpEnabled` (nil when config.json cannot be read).
+  public func refreshConfig() {
+    guard services != nil else { return }  // a fixture model keeps the fixture's switch
+    spawn { await self.readConfig() }
+  }
+
+  private func readConfig() async {
+    guard let services else { return }
+    mcpEnabled = (try? await services.store.config())?.mcpEnabled
+  }
+
+  /// Writes config.json (compact, atomic, no lock: the reference's rule), then re-reads it, so `mcpEnabled` always shows
+  /// what is on disk.
+  public func setMCPEnabled(_ on: Bool) {
+    guard let services else {
+      mcpEnabled = on  // a fixture model has no config.json: the switch just moves
+      return
+    }
+    spawn {
+      do throws(TaskboardError) {
+        try await services.store.setMCPEnabled(on)
+      } catch {
+        self.attention.show(error.message.string)
+      }
+      await self.readConfig()
+    }
+  }
+
+  /// What the copy boxes show: the board file and the native `gnome-mcp` at its stable path (round-1 divergence D8), with
+  /// the commands that register it. The server's command line is the path alone: it needs no Node and no arguments.
+  public var mcpSetup: MCPSetup {
+    if let preview { return preview.mcpSetup }
+    guard let services else { return MCPSetup(boardPath: "", serverPath: "", commands: []) }
+    let server = InstallLayout.standard(home: services.home).stableBinary
+    let quoted = Gnome.shellQuoted(server)
+    return MCPSetup(
+      boardPath: services.store.location.boardFile, serverPath: server,
+      commands: [
+        CopyCommand(
+          id: "claude", label: L10n.copyLabelClaude, text: "claude mcp add -s user taskboard -- " + quoted),
+        CopyCommand(id: "codex", label: L10n.copyLabelCodex, text: "codex mcp add taskboard -- " + quoted),
+        CopyCommand(id: "json", label: L10n.copyLabelJSON, text: Gnome.mcpJSON(server)),
+      ])
+  }
+
+  /// A word as a shell would need it: bare when it is all safe characters, else single-quoted.
+  static func shellQuoted(_ word: String) -> String {
+    let safe = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-./:=@%+,")
+    if !word.isEmpty && word.allSatisfy({ safe.contains($0) }) { return word }
+    return "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
+  }
+
+  /// `{"mcpServers": {"taskboard": {"command": <server>}}}`, pretty-printed with two spaces (the reference's snippet, with
+  /// the native command).
+  static func mcpJSON(_ server: String) -> String {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.withoutEscapingSlashes]
+    let command = (try? encoder.encode(server)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
+    return "{\n  \"mcpServers\": {\n    \"taskboard\": {\n      \"command\": \(command)\n    }\n  }\n}"
+  }
+
+  // MARK: Work ownership: the ONLY place the app creates unstructured tasks (rule A2)
+
+  @discardableResult
+  func spawn(_ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> { Gnome.spawn(work) }
+
+  /// Also the seam the sub-models (`Attention`, `IntegrationsModel`) receive, so they never create a task themselves.
+  @discardableResult
+  static func spawn(_ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+    Task { await work() }
+  }
+
+  /// One board command; failures are shown verbatim as a toast (`TaskboardError.message`). The new board is NOT taken
+  /// from the result: it arrives through `receive` like every other change.
+  func write(_ command: BoardCommand, then: Completion? = nil, success: (@MainActor (CommandResult) -> Void)? = nil) {
+    guard services != nil else {  // a fixture model has no store: nothing is written, the draft keeps its text
+      then?(false)
+      return
+    }
+    spawn {
+      do throws(TaskboardError) {
+        let result = try await self.requiredServices.store.apply(command)
+        success?(result)
+        then?(true)
+      } catch {
+        self.attention.show(error.message.string)
+        then?(false)
+      }
+    }
+  }
+}
+
+/// Completion for intents whose draft depends on the outcome (`true` = written).
+public typealias Completion = @MainActor @Sendable (Bool) -> Void
+
+/// What the window presents as a sheet. Identity is stable for the presentation's lifetime.
+public enum Sheet: Identifiable {
+  case newIssue(NewIssueSheet)
+  case run(RunSession)
+  /// The release notes of an available update with 「アップデートして再起動」 (`Gnome.presentUpdatePrompt`).
+  case update(UpdatePrompt)
+
+  public var id: ObjectIdentifier {
+    switch self {
+    case .newIssue(let sheet): ObjectIdentifier(sheet)
+    case .run(let session): ObjectIdentifier(session)
+    case .update(let prompt): ObjectIdentifier(prompt)
+    }
+  }
+}
+
+/// New-issue sheet state that is not a draft (drafts are view state and die with the sheet).
+@MainActor @Observable
+public final class NewIssueSheet {
+  public var status: StatusID
+  init(status: StatusID) { self.status = status }
+}
+
+/// Settings > MCP: what the copy boxes show (the native binary, round-1 divergence D8).
+public struct MCPSetup: Sendable, Hashable {
+  public let boardPath: String
+  public let serverPath: String
+  public let commands: [CopyCommand]
+}
+
+public struct CopyCommand: Sendable, Hashable, Identifiable {
+  public let id: String
+  public let label: String
+  public let text: String
+}

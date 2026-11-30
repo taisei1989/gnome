@@ -1,0 +1,173 @@
+# scenario: 42-legacy-runs-migration-persisted-by-write
+# note: the next mutation (here only TB-3 is touched) rewrites the WHOLE board: every task gets timeline/due/source/parent, `runs` and other unknown fields disappear
+# env: {} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+# seed (scratch dir before the run): files ["board.json"] in 42-legacy-runs-migration-persisted-by-write.seed/
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-3","add_tags":["touched"]}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-3\",\n  \"title\": \"runs is not an array, timeline is a string\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [\n    \"touched\"\n  ],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:05.000Z\"\n}"}],"structuredContent":{"id":"TB-3","title":"runs is not an array, timeline is a string","description":"","status":"todo","tags":["touched"],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:05.000Z"}}}
+# ---- scratch dir state after run ----
+=== board.json
+{
+  "version": 1,
+  "nextNumber": 10,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "legacy runs only",
+      "description": "",
+      "status": "in_progress",
+      "tags": [],
+      "links": [],
+      "timeline": [
+        {
+          "kind": "run",
+          "at": "2026-01-02T00:00:00.000Z",
+          "threadId": "th-a",
+          "projectId": "p1",
+          "providerId": "claudeAgent",
+          "modelId": "claude-opus-5-5",
+          "options": {},
+          "url": ""
+        },
+        {
+          "kind": "run",
+          "at": "2026-01-02T00:00:00.000Z",
+          "threadId": "th-e",
+          "projectId": "p1",
+          "providerId": "x",
+          "modelId": "m",
+          "options": {},
+          "url": "t3code://tie"
+        },
+        {
+          "kind": "run",
+          "at": "2026-01-03T00:00:00.000Z",
+          "threadId": "th-b",
+          "projectId": "p1",
+          "providerId": "claudeAgent",
+          "modelId": "claude-opus-5-5",
+          "options": {
+            "effort": "high",
+            "fastMode": false
+          },
+          "url": "t3code://threads/env/th-b"
+        }
+      ],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-03T00:00:00.000Z"
+    },
+    {
+      "id": "TB-2",
+      "title": "timeline and legacy runs together",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [
+        {
+          "kind": "comment",
+          "at": "2026-01-01T00:00:00.000Z",
+          "body": "earliest"
+        },
+        {
+          "kind": "run",
+          "at": "2026-01-04T00:00:00.000Z",
+          "threadId": "th-a",
+          "projectId": "p1",
+          "providerId": "claudeAgent",
+          "modelId": "claude-opus-5-5",
+          "options": {
+            "effort": "high",
+            "fastMode": false
+          },
+          "url": "t3code://threads/env/th-a"
+        },
+        {
+          "kind": "run",
+          "at": "2026-01-06T00:00:00.000Z",
+          "threadId": "th-z",
+          "projectId": "p1",
+          "providerId": "x",
+          "modelId": "m",
+          "options": {},
+          "url": ""
+        }
+      ],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-06T00:00:00.000Z"
+    },
+    {
+      "id": "TB-3",
+      "title": "runs is not an array, timeline is a string",
+      "description": "",
+      "status": "todo",
+      "tags": [
+        "touched"
+      ],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:05.000Z"
+    },
+    {
+      "id": "TB-4",
+      "title": "legacy run with both at and startedAt (startedAt wins) and a bogus kind",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [
+        {
+          "kind": "run",
+          "at": "2026-01-01T00:00:00.000Z",
+          "threadId": "th-q",
+          "projectId": "p1",
+          "providerId": "x",
+          "modelId": "m",
+          "options": {},
+          "url": ""
+        },
+        {
+          "kind": "run",
+          "at": "2026-01-02T00:00:00.000Z",
+          "threadId": "th-r",
+          "projectId": "p1",
+          "providerId": "x",
+          "modelId": "m",
+          "options": {},
+          "url": ""
+        }
+      ],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-5",
+      "title": "untouched legacy task",
+      "description": "x",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    }
+  ]
+}\n(EOF)
+

@@ -1,0 +1,321 @@
+# scenario: 37-source-add-task
+# note: add_task source: trimmed, "" / blank => null, at most 200 UTF-16 units AFTER trim, not unique, non-strings rejected (null too) before the lock
+# env: {} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+>>> {"marker":"case: plain"}
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source plain","source":"gcal:abc123"}}}
+>>> {"marker":"case: trimmed"}
+>>> {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source trimmed","source":"  gcal:abc123  "}}}
+>>> {"marker":"case: inner whitespace kept"}
+>>> {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source inner whitespace kept","source":"a  b\nc"}}}
+>>> {"marker":"case: case kept"}
+>>> {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source case kept","source":"GCal:ABC"}}}
+>>> {"marker":"case: empty => none"}
+>>> {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source empty => none","source":""}}}
+>>> {"marker":"case: blank => none"}
+>>> {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source blank => none","source":"   \n\t "}}}
+>>> {"marker":"case: 200 ASCII chars"}
+>>> {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source 200 ASCII chars","source":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}
+>>> {"marker":"case: 201 ASCII chars => error"}
+>>> {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source 201 ASCII chars => error","source":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}
+>>> {"marker":"case: trim first: \" \"+200+\" \""}
+>>> {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source trim first: \" \"+200+\" \"","source":" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "}}}
+>>> {"marker":"case: trim first: \" \"+201+\" \" => error"}
+>>> {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source trim first: \" \"+201+\" \" => error","source":" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "}}}
+>>> {"marker":"case: 100 emoji = 200 UTF-16 units"}
+>>> {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source 100 emoji = 200 UTF-16 units","source":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"}}}
+>>> {"marker":"case: 101 emoji = 202 units => error"}
+>>> {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source 101 emoji = 202 units => error","source":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"}}}
+>>> {"marker":"case: 200 precomposed é"}
+>>> {"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source 200 precomposed é","source":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}}}
+>>> {"marker":"case: 100 x (e + U+0301) = 200 units"}
+>>> {"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source 100 x (e + U+0301) = 200 units","source":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}}}
+>>> {"marker":"case: 101 x (e + U+0301) = 202 units, 101 grapheme clusters => error"}
+>>> {"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source 101 x (e + U+0301) = 202 units, 101 grapheme clusters => error","source":"ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}}}
+>>> {"marker":"case: BOM wrapped is trimmed"}
+>>> {"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source BOM wrapped is trimmed","source":"﻿gcal:x﻿"}}}
+>>> {"marker":"case: ZWSP is not trimmed"}
+>>> {"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source ZWSP is not trimmed","source":"​gcal:x"}}}
+>>> {"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"same source again 1","source":"gcal:dup"}}}
+>>> {"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"same source again 2","source":"gcal:dup"}}}
+>>> {"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source null","source":null}}}
+>>> {"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source number","source":5}}}
+>>> {"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source array","source":["a"]}}}
+>>> {"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"source object","source":{}}}}
+>>> {"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"no source given"}}}
+>>> {"jsonrpc":"2.0","id":25,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"parent is not an MCP argument (ignored)","parent":"TB-1"}}}
+>>> {"jsonrpc":"2.0","id":26,"method":"tools/call","params":{"name":"list_tasks","arguments":{"source_prefix":"gcal:dup"}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"source plain\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": \"gcal:abc123\",\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"source plain","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":"gcal:abc123","parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-2\",\n  \"title\": \"source trimmed\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": \"gcal:abc123\",\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:02.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:02.000Z\"\n}"}],"structuredContent":{"id":"TB-2","title":"source trimmed","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":"gcal:abc123","parent":null,"createdAt":"2026-01-01T00:00:02.000Z","updatedAt":"2026-01-01T00:00:02.000Z"}}}
+<<< {"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-3\",\n  \"title\": \"source inner whitespace kept\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": \"a  b\\nc\",\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:05.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:05.000Z\"\n}"}],"structuredContent":{"id":"TB-3","title":"source inner whitespace kept","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":"a  b\nc","parent":null,"createdAt":"2026-01-01T00:00:05.000Z","updatedAt":"2026-01-01T00:00:05.000Z"}}}
+<<< {"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-4\",\n  \"title\": \"source case kept\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": \"GCal:ABC\",\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:09.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:09.000Z\"\n}"}],"structuredContent":{"id":"TB-4","title":"source case kept","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":"GCal:ABC","parent":null,"createdAt":"2026-01-01T00:00:09.000Z","updatedAt":"2026-01-01T00:00:09.000Z"}}}
+<<< {"jsonrpc":"2.0","id":5,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-5\",\n  \"title\": \"source empty => none\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:14.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:14.000Z\"\n}"}],"structuredContent":{"id":"TB-5","title":"source empty => none","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:14.000Z","updatedAt":"2026-01-01T00:00:14.000Z"}}}
+<<< {"jsonrpc":"2.0","id":6,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-6\",\n  \"title\": \"source blank => none\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:20.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:20.000Z\"\n}"}],"structuredContent":{"id":"TB-6","title":"source blank => none","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:20.000Z","updatedAt":"2026-01-01T00:00:20.000Z"}}}
+<<< {"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-7\",\n  \"title\": \"source 200 ASCII chars\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:27.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:27.000Z\"\n}"}],"structuredContent":{"id":"TB-7","title":"source 200 ASCII chars","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","parent":null,"createdAt":"2026-01-01T00:00:27.000Z","updatedAt":"2026-01-01T00:00:27.000Z"}}}
+<<< {"jsonrpc":"2.0","id":8,"result":{"content":[{"type":"text","text":"source must be at most 200 characters"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":9,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-8\",\n  \"title\": \"source trim first: \\\" \\\"+200+\\\" \\\"\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:43.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:43.000Z\"\n}"}],"structuredContent":{"id":"TB-8","title":"source trim first: \" \"+200+\" \"","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","parent":null,"createdAt":"2026-01-01T00:00:43.000Z","updatedAt":"2026-01-01T00:00:43.000Z"}}}
+<<< {"jsonrpc":"2.0","id":10,"result":{"content":[{"type":"text","text":"source must be at most 200 characters"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":11,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-9\",\n  \"title\": \"source 100 emoji = 200 UTF-16 units\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:01:01.000Z\",\n  \"updatedAt\": \"2026-01-01T00:01:01.000Z\"\n}"}],"structuredContent":{"id":"TB-9","title":"source 100 emoji = 200 UTF-16 units","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀","parent":null,"createdAt":"2026-01-01T00:01:01.000Z","updatedAt":"2026-01-01T00:01:01.000Z"}}}
+<<< {"jsonrpc":"2.0","id":12,"result":{"content":[{"type":"text","text":"source must be at most 200 characters"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":13,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-10\",\n  \"title\": \"source 200 precomposed é\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": \"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\",\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:01:21.000Z\",\n  \"updatedAt\": \"2026-01-01T00:01:21.000Z\"\n}"}],"structuredContent":{"id":"TB-10","title":"source 200 precomposed é","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé","parent":null,"createdAt":"2026-01-01T00:01:21.000Z","updatedAt":"2026-01-01T00:01:21.000Z"}}}
+<<< {"jsonrpc":"2.0","id":14,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-11\",\n  \"title\": \"source 100 x (e + U+0301) = 200 units\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": \"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\",\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:01:32.000Z\",\n  \"updatedAt\": \"2026-01-01T00:01:32.000Z\"\n}"}],"structuredContent":{"id":"TB-11","title":"source 100 x (e + U+0301) = 200 units","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé","parent":null,"createdAt":"2026-01-01T00:01:32.000Z","updatedAt":"2026-01-01T00:01:32.000Z"}}}
+<<< {"jsonrpc":"2.0","id":15,"result":{"content":[{"type":"text","text":"source must be at most 200 characters"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":16,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-12\",\n  \"title\": \"source BOM wrapped is trimmed\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": \"gcal:x\",\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:01:56.000Z\",\n  \"updatedAt\": \"2026-01-01T00:01:56.000Z\"\n}"}],"structuredContent":{"id":"TB-12","title":"source BOM wrapped is trimmed","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":"gcal:x","parent":null,"createdAt":"2026-01-01T00:01:56.000Z","updatedAt":"2026-01-01T00:01:56.000Z"}}}
+<<< {"jsonrpc":"2.0","id":17,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-13\",\n  \"title\": \"source ZWSP is not trimmed\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": \"​gcal:x\",\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:02:09.000Z\",\n  \"updatedAt\": \"2026-01-01T00:02:09.000Z\"\n}"}],"structuredContent":{"id":"TB-13","title":"source ZWSP is not trimmed","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":"​gcal:x","parent":null,"createdAt":"2026-01-01T00:02:09.000Z","updatedAt":"2026-01-01T00:02:09.000Z"}}}
+<<< {"jsonrpc":"2.0","id":18,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-14\",\n  \"title\": \"same source again 1\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": \"gcal:dup\",\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:02:23.000Z\",\n  \"updatedAt\": \"2026-01-01T00:02:23.000Z\"\n}"}],"structuredContent":{"id":"TB-14","title":"same source again 1","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":"gcal:dup","parent":null,"createdAt":"2026-01-01T00:02:23.000Z","updatedAt":"2026-01-01T00:02:23.000Z"}}}
+<<< {"jsonrpc":"2.0","id":19,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-15\",\n  \"title\": \"same source again 2\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": \"gcal:dup\",\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:02:38.000Z\",\n  \"updatedAt\": \"2026-01-01T00:02:38.000Z\"\n}"}],"structuredContent":{"id":"TB-15","title":"same source again 2","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":"gcal:dup","parent":null,"createdAt":"2026-01-01T00:02:38.000Z","updatedAt":"2026-01-01T00:02:38.000Z"}}}
+<<< {"jsonrpc":"2.0","id":20,"result":{"content":[{"type":"text","text":"source must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":21,"result":{"content":[{"type":"text","text":"source must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":22,"result":{"content":[{"type":"text","text":"source must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":23,"result":{"content":[{"type":"text","text":"source must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":24,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-16\",\n  \"title\": \"no source given\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:02:54.000Z\",\n  \"updatedAt\": \"2026-01-01T00:02:54.000Z\"\n}"}],"structuredContent":{"id":"TB-16","title":"no source given","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:02:54.000Z","updatedAt":"2026-01-01T00:02:54.000Z"}}}
+<<< {"jsonrpc":"2.0","id":25,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-17\",\n  \"title\": \"parent is not an MCP argument (ignored)\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:03:11.000Z\",\n  \"updatedAt\": \"2026-01-01T00:03:11.000Z\"\n}"}],"structuredContent":{"id":"TB-17","title":"parent is not an MCP argument (ignored)","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:03:11.000Z","updatedAt":"2026-01-01T00:03:11.000Z"}}}
+<<< {"jsonrpc":"2.0","id":26,"result":{"content":[{"type":"text","text":"{\n  \"total\": 2,\n  \"counts\": {\n    \"backlog\": 0,\n    \"todo\": 2,\n    \"in_progress\": 0,\n    \"done\": 0\n  },\n  \"tasks\": [\n    {\n      \"id\": \"TB-15\",\n      \"title\": \"same source again 2\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": null,\n      \"source\": \"gcal:dup\",\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:02:38.000Z\"\n    },\n    {\n      \"id\": \"TB-14\",\n      \"title\": \"same source again 1\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": null,\n      \"source\": \"gcal:dup\",\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:02:23.000Z\"\n    }\n  ]\n}"}],"structuredContent":{"total":2,"counts":{"backlog":0,"todo":2,"in_progress":0,"done":0},"tasks":[{"id":"TB-15","title":"same source again 2","status":"todo","tags":[],"links":[],"due":null,"source":"gcal:dup","description":"","updatedAt":"2026-01-01T00:02:38.000Z"},{"id":"TB-14","title":"same source again 1","status":"todo","tags":[],"links":[],"due":null,"source":"gcal:dup","description":"","updatedAt":"2026-01-01T00:02:23.000Z"}]}}}
+# ---- scratch dir state after run ----
+=== board.json
+{
+  "version": 1,
+  "nextNumber": 18,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "source plain",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "gcal:abc123",
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-2",
+      "title": "source trimmed",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "gcal:abc123",
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:02.000Z",
+      "updatedAt": "2026-01-01T00:00:02.000Z"
+    },
+    {
+      "id": "TB-3",
+      "title": "source inner whitespace kept",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "a  b\nc",
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:05.000Z",
+      "updatedAt": "2026-01-01T00:00:05.000Z"
+    },
+    {
+      "id": "TB-4",
+      "title": "source case kept",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "GCal:ABC",
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:09.000Z",
+      "updatedAt": "2026-01-01T00:00:09.000Z"
+    },
+    {
+      "id": "TB-5",
+      "title": "source empty => none",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:14.000Z",
+      "updatedAt": "2026-01-01T00:00:14.000Z"
+    },
+    {
+      "id": "TB-6",
+      "title": "source blank => none",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:20.000Z",
+      "updatedAt": "2026-01-01T00:00:20.000Z"
+    },
+    {
+      "id": "TB-7",
+      "title": "source 200 ASCII chars",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:27.000Z",
+      "updatedAt": "2026-01-01T00:00:27.000Z"
+    },
+    {
+      "id": "TB-8",
+      "title": "source trim first: \" \"+200+\" \"",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:43.000Z",
+      "updatedAt": "2026-01-01T00:00:43.000Z"
+    },
+    {
+      "id": "TB-9",
+      "title": "source 100 emoji = 200 UTF-16 units",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+      "parent": null,
+      "createdAt": "2026-01-01T00:01:01.000Z",
+      "updatedAt": "2026-01-01T00:01:01.000Z"
+    },
+    {
+      "id": "TB-10",
+      "title": "source 200 precomposed é",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "parent": null,
+      "createdAt": "2026-01-01T00:01:21.000Z",
+      "updatedAt": "2026-01-01T00:01:21.000Z"
+    },
+    {
+      "id": "TB-11",
+      "title": "source 100 x (e + U+0301) = 200 units",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "parent": null,
+      "createdAt": "2026-01-01T00:01:32.000Z",
+      "updatedAt": "2026-01-01T00:01:32.000Z"
+    },
+    {
+      "id": "TB-12",
+      "title": "source BOM wrapped is trimmed",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "gcal:x",
+      "parent": null,
+      "createdAt": "2026-01-01T00:01:56.000Z",
+      "updatedAt": "2026-01-01T00:01:56.000Z"
+    },
+    {
+      "id": "TB-13",
+      "title": "source ZWSP is not trimmed",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "​gcal:x",
+      "parent": null,
+      "createdAt": "2026-01-01T00:02:09.000Z",
+      "updatedAt": "2026-01-01T00:02:09.000Z"
+    },
+    {
+      "id": "TB-14",
+      "title": "same source again 1",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "gcal:dup",
+      "parent": null,
+      "createdAt": "2026-01-01T00:02:23.000Z",
+      "updatedAt": "2026-01-01T00:02:23.000Z"
+    },
+    {
+      "id": "TB-15",
+      "title": "same source again 2",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": "gcal:dup",
+      "parent": null,
+      "createdAt": "2026-01-01T00:02:38.000Z",
+      "updatedAt": "2026-01-01T00:02:38.000Z"
+    },
+    {
+      "id": "TB-16",
+      "title": "no source given",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:02:54.000Z",
+      "updatedAt": "2026-01-01T00:02:54.000Z"
+    },
+    {
+      "id": "TB-17",
+      "title": "parent is not an MCP argument (ignored)",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:03:11.000Z",
+      "updatedAt": "2026-01-01T00:03:11.000Z"
+    }
+  ]
+}\n(EOF)
+

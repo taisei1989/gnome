@@ -1,0 +1,94 @@
+{
+  "$schema": "https://www.schemastore.org/claude-code-settings.json",
+  "extraKnownMarketplaces": {
+    "claude-plugins-official": {
+      "source": { "source": "github", "repo": "anthropics/claude-plugins-official" }
+    }
+  },
+  "enabledPlugins": {
+    "swift-lsp@claude-plugins-official": true,
+    "mcp-server-dev@claude-plugins-official": true,
+    "code-review@claude-plugins-official": true,
+    "pr-review-toolkit@claude-plugins-official": true,
+    "commit-commands@claude-plugins-official": true,
+    "feature-dev@claude-plugins-official": true
+  },
+  "permissions": {
+    "allow": [
+      "Bash(swift build:*)",
+      "Bash(swift test:*)",
+      "Bash(swift run repo-checks:*)",
+      "Bash(swift format:*)",
+      "Bash(swift package describe:*)",
+      "Bash(make bootstrap:*)",
+      "Bash(make build:*)",
+      "Bash(make test:*)",
+      "Bash(make check:*)",
+      "Bash(make fmt:*)",
+      "Bash(make fmt-lint:*)",
+      "Bash(make lint:*)",
+      "Bash(make conformance:*)",
+      "Bash(make doctor:*)",
+      "Bash(make install-app:*)",
+      "Bash(scripts/install-app.sh:*)"
+    ],
+    "deny": [
+      "Edit(~/.taskboard/**)",
+      "Write(~/.taskboard/**)",
+      "Edit(~/.claude.json)",
+      "Write(~/.claude.json)",
+      "Edit(~/.claude_personal/**)",
+      "Write(~/.claude_personal/**)",
+      "Edit(~/.codex/**)",
+      "Write(~/.codex/**)",
+      "Read(~/.taskboard/**)",
+      "Read(~/.claude.json)",
+      "Read(~/.claude_personal/**)",
+      "Read(~/.codex/**)",
+      "Edit(conformance/goldens/**)",
+      "Write(conformance/goldens/**)",
+      "Edit(conformance/reference/**)",
+      "Write(conformance/reference/**)",
+      "Edit(**/*.pbxproj)",
+      "Write(**/*.pbxproj)",
+      "Bash(gnome-mcp register*)",
+      "Bash(gnome-mcp unregister*)",
+      "Bash(gnome-mcp install*)",
+      "Bash(gnome-mcp rollback*)",
+      "Bash(*/gnome-mcp register*)",
+      "Bash(*/gnome-mcp unregister*)",
+      "Bash(*/gnome-mcp install*)",
+      "Bash(*/gnome-mcp rollback*)",
+      "Bash(make install)",
+      "Bash(make install *)",
+      "Bash(make migrate*)",
+      "Bash(*scripts/migrate.sh*)",
+      "Bash(make release*)",
+      "Bash(*scripts/release.sh*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Read|Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/hooks/guard-live-data.sh"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/hooks/format-changed.sh"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,321 @@
+// The detail column: toolbar + search (attached HERE, rule U2: never to the split view or the inspector) and the board
+// (status columns of cards).
+//
+// Drag and drop: end detection is the hard part (docs/spec/05 pitfall 7). The drag SOURCE is the board container
+// (`dragContainer` + `draggable(containerItemID:)`, macOS 26) and `onDragSessionUpdated` is attached to that container,
+// which outlives every card, so `.ended` / `.dataTransferCompleted` is delivered even when the source card's view is
+// gone (a snapshot moved it, the column re-filtered). Gnome holds snapshots while `draggedIDs` is non-empty and has a
+// 10 s watchdog as the last resort.
+
+import GnomeDesign
+import GnomeModel
+import SwiftUI
+import UniformTypeIdentifiers
+
+// MARK: - Screen (toolbar, search)
+
+/// The detail column: the board (or the file-access error state), with the window toolbar and search attached HERE.
+struct BoardScreen: View {
+  @Environment(Gnome.self) private var gnome
+  @FocusState private var searchFocused: Bool
+
+  var body: some View {
+    @Bindable var gnome = gnome
+    Group {
+      switch gnome.connection {
+      case .failed(let reason):
+        BoardUnavailable(reason: reason) { gnome.retryConnection() }
+      case .connecting, .ready:
+        BoardView()
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(GnomeColor.bg.color)
+    .searchable(text: $gnome.query, placement: .toolbar, prompt: Text(verbatim: L10n.searchPrompt))
+    .searchFocused($searchFocused)
+    // `AppCommand.focusSearch` bumps the token (menu, `/`); the view owns the @FocusState.
+    .onChange(of: gnome.searchFocusRequest) { searchFocused = true }
+    .toolbar(removing: .title)
+    .toolbar {
+      // Crumb chip: shown only while a tag filter is active; its own capsule, no shared glass (docs/adr/0002-ui-map.md row 9).
+      if let tag = gnome.tagFilter {
+        ToolbarItem(placement: .navigation) { TagFilterChip(gnome: gnome, tag: tag) }
+          .sharedBackgroundVisibility(.hidden)
+      }
+      ToolbarSpacer(.flexible)
+      DefaultToolbarItem(kind: .search, placement: .primaryAction)
+      ToolbarItem(placement: .primaryAction) {
+        // The one tinted control in the toolbar (docs/spec/05 section 1.1: tint only the primary action). Derived from
+        // the command table; the menu already binds Cmd N, so the toolbar button does not.
+        CommandButton(gnome: gnome, command: .newIssue, bindsShortcut: false)
+          .labelStyle(.titleAndIcon)
+          .buttonStyle(.glassProminent)
+      }
+    }
+  }
+}
+
+/// The one surviving gate state (docs/spec/03 Non-Obvious 12): `ファイルにアクセスできません: <reason>` and 再試行.
+struct BoardUnavailable: View {
+  let reason: String
+  let retry: () -> Void
+
+  var body: some View {
+    ContentUnavailableView {
+      Label {
+        Text(verbatim: L10n.cannotAccessFiles(reason))
+      } icon: {
+        Image(systemName: "exclamationmark.triangle")
+      }
+    } actions: {
+      Button(L10n.retry, action: retry)
+    }
+  }
+}
+
+/// Toolbar crumb: tag dot + label + x (VoiceOver "タグの絞り込みを解除"). Content-layer chip metrics.
+struct TagFilterChip: View {
+  let gnome: Gnome
+  let tag: TagKey
+
+  var body: some View {
+    Chip(removeLabel: AppCommand.clearTagFilter.spec.title) {
+      TagDot(index: gnome.index.sidebarTags.first { $0.item == .tag(tag) }?.paletteIndex ?? 0)
+      Text(verbatim: tag.display).textRole(.bodyMedium)
+    } remove: {
+      gnome.perform(.clearTagFilter)
+    }
+  }
+}
+
+// MARK: - Board
+
+/// Drag payload: the issue id only, an exported type so the drag stays inside the app (docs/spec/05 pitfall 9).
+nonisolated struct CardDragItem: Transferable, Identifiable, Sendable {
+  let id: IssueID
+
+  static var transferRepresentation: some TransferRepresentation {
+    DataRepresentation(contentType: .gnomeTaskReference) { item in
+      Data(item.id.text.utf8)
+    } importing: { data in
+      CardDragItem(id: IssueID(text: String(decoding: data, as: UTF8.self)))
+    }
+  }
+}
+
+nonisolated extension UTType {
+  /// Declared in Info.plist UTExportedTypeDeclarations (dev.gnome.task-reference, conforms to public.data).
+  static let gnomeTaskReference = UTType(exportedAs: "dev.gnome.task-reference")
+}
+
+struct BoardView: View {
+  @Environment(Gnome.self) private var gnome
+
+  var body: some View {
+    ScrollView(.horizontal) {
+      HStack(alignment: .top, spacing: Metric.columnGap) {
+        ForEach(StatusID.allCases) { status in
+          ColumnView(status: status)
+            // Equal widths filling the viewport, never below 232: below about 990 pt the board scrolls (reference).
+            .containerRelativeFrame(.horizontal) { width, _ in
+              max(Metric.columnMinWidth, (width - 3 * Metric.columnGap) / 4)
+            }
+        }
+      }
+      .padding(.top, Metric.boardPadding.top).padding(.bottom, Metric.boardPadding.bottom)
+      .frame(maxHeight: .infinity, alignment: .top)
+    }
+    .contentMargins(.horizontal, Metric.boardPadding.leading, for: .scrollContent)
+    .scrollBounceBehavior(.basedOnSize)
+    // Blank-board click closes the inspector (reference); cards are Buttons, so their clicks never get here.
+    .background { Color.clear.contentShape(.rect).onTapGesture { gnome.perform(.closeInspector) } }
+    .dragContainer(for: CardDragItem.self, itemID: \.id) { id in [CardDragItem(id: id)] }
+    .dragConfiguration(
+      DragConfiguration(operationsWithinApp: .init(allowMove: true), operationsOutsideApp: .init(allowCopy: false))
+    )
+    .onDragSessionUpdated { session in
+      BoardDragRouting.route(session.phase, gnome: gnome) { session.draggedItemIDs(for: IssueID.self) }
+    }
+  }
+}
+
+/// The two drag hooks of the board, as plain functions so the wiring is testable without a live drag session.
+@MainActor
+enum BoardDragRouting {
+  /// `.initial` / `.active` begin (the model mutates only on a real change); `.ended` / `.dataTransferCompleted` end.
+  /// `ids` is read lazily: only the phases that need it ask the session.
+  static func route(_ phase: DragSession.Phase, gnome: Gnome, ids: () -> [IssueID]) {
+    switch phase {
+    case .initial, .active: gnome.dragBegan(ids())
+    case .ended, .dataTransferCompleted: gnome.dragEnded()
+    default: break
+    }
+  }
+
+  /// A drop on a column (the whole column, header and empty area included) moves every dropped issue to `status`.
+  static func drop(_ items: [CardDragItem], on status: StatusID, gnome: Gnome) -> Bool {
+    gnome.drop(items.map(\.id), on: status)
+  }
+}
+
+struct ColumnView: View {
+  @Environment(Gnome.self) private var gnome
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  let status: StatusID
+  @State private var isDropTarget = false
+
+  var body: some View {
+    let column = gnome.index.column(status, matching: gnome.filter)
+    VStack(spacing: 0) {
+      ColumnHeader(status: status, count: column.count)
+      ScrollView(.vertical) {
+        LazyVStack(spacing: Metric.cardSpacing) {
+          ForEach(column.cards) { CardView(card: $0) }
+        }
+        .padding(Metric.columnBodyPadding)
+        .animation(Motion.cardMove(reduceMotion: reduceMotion), value: column.cards.map(\.id))
+      }
+      // Blank space inside a column also closes the inspector (cards are Buttons, so their clicks stay on the card).
+      .background { Color.clear.contentShape(.rect).onTapGesture { gnome.perform(.closeInspector) } }
+    }
+    .columnSurface(isDropTarget: isDropTarget)
+    .contentShape(.rect)  // header + empty area receive drops (docs/spec/05 pitfall 8)
+    .dropDestination(for: CardDragItem.self) { items, _ in
+      BoardDragRouting.drop(items, on: status, gnome: gnome)
+    } isTargeted: {
+      isDropTarget = $0
+    }
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(Text(verbatim: status.label))
+  }
+}
+
+struct ColumnHeader: View {
+  @Environment(Gnome.self) private var gnome
+  let status: StatusID
+  let count: Int
+
+  var body: some View {
+    HStack(spacing: 8) {
+      status.glyphView.accessibilityHidden(true)
+      Text(verbatim: status.label).textRole(.bodyMedium)
+      Text(count, format: .number).textRole(.meta).foregroundStyle(GnomeColor.secondary.color)
+      Spacer(minLength: 0)
+      CommandButton(gnome: gnome, command: .addIssue(in: status))
+        .labelStyle(.iconOnly).buttonStyle(.icon).help(AppCommand.addIssue(in: status).spec.title)
+    }
+    .padding(.leading, 8).padding(.trailing, 4)
+    .frame(height: Metric.columnHeaderHeight)
+  }
+}
+
+struct CardView: View {
+  @Environment(Gnome.self) private var gnome
+  let card: CardFacts
+
+  var body: some View {
+    let isFresh = gnome.attention.fresh.contains(card.id)
+    Button {
+      gnome.open(card.id)
+    } label: {
+      CardContent(card: card)
+    }
+    .buttonStyle(
+      .card(selected: gnome.selection == card.id, fresh: isFresh, lifted: gnome.draggedIDs.contains(card.id))
+    )
+    // The halo is held for 6 s by the model; `.card` fades its removal over 0.4 s (`Motion.freshFade`, Reduce Motion:
+    // instant).
+    .draggable(containerItemID: card.id)
+    // Re-exposes existing actions only (docs/adr/0002-ui-map.md row 20); the rows come from the command table.
+    .contextMenu { IssueMenuItems(gnome: gnome, target: card.id, surface: .contextMenu) }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Text(verbatim: Presentation.cardAccessibilityLabel(card, now: gnome.clock.now)))
+    .accessibilityAddTraits(.isButton)
+    .accessibilityAction { gnome.open(card.id) }
+    // Drag is not VoiceOver-operable: every other status is an action (docs/spec/05 section 5.3).
+    .accessibilityActions {
+      ForEach(StatusID.allCases.filter { $0 != card.status }) { status in
+        Button(L10n.moveTo(status)) { gnome.perform(.setStatus(status), on: card.id) }
+      }
+    }
+  }
+}
+
+/// Card body (02 `.card`): id row (id, agent glyph, meta), title, chips. Equatable input: SwiftUI skips unchanged
+/// cards on a poll.
+struct CardContent: View {
+  let card: CardFacts
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Metric.cardInnerSpacing) {
+      HStack(spacing: 6) {
+        Text(verbatim: card.idText).textRole(.meta).foregroundStyle(GnomeColor.tertiary.color)
+        if card.runCount > 0 {
+          GnomeGlyph.agent.image(size: Metric.glyphAgent).foregroundStyle(GnomeColor.secondary.color)
+            .help(L10n.agentRuns(card.runCount))
+            .accessibilityHidden(true)
+        }
+        Spacer(minLength: 0)
+        CardMeta(card: card)
+      }
+      Text(verbatim: card.title).textRole(.cardTitle).foregroundStyle(GnomeColor.text.color)
+        .fixedSize(horizontal: false, vertical: true)  // wraps, no line clamp (reference)
+      if !card.tags.isEmpty || !card.links.isEmpty {
+        FlowLayout {
+          ForEach(card.tags, id: \.self) { tag in
+            Chip {
+              TagDot(index: tag.paletteIndex)
+              Text(verbatim: tag.label).textRole(.chip)
+            }
+          }
+          ForEach(card.links, id: \.self) { link in LinkChipView(link: link) }
+        }
+      }
+    }
+  }
+}
+
+/// Right-aligned meta: checklist progress (tertiary) and due (secondary, danger when overdue). Only this view reads
+/// `clock.now`, so a minute tick re-renders only the cards that HAVE a due.
+struct CardMeta: View {
+  @Environment(Gnome.self) private var gnome
+  let card: CardFacts
+
+  var body: some View {
+    HStack(spacing: 10) {
+      if let progress = card.checklist {
+        HStack(spacing: 4) {
+          (progress.isComplete ? GnomeGlyph.checklistDone : GnomeGlyph.checklist).image(size: Metric.glyphCardMeta)
+          Text(verbatim: L10n.fraction(progress.done, progress.total))
+        }
+        .foregroundStyle(GnomeColor.tertiary.color)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: L10n.checklistProgress(progress.done, progress.total)))
+      }
+      if let due = card.due {
+        let mark = Presentation.dueMark(due, status: card.status, now: gnome.clock.now)
+        HStack(spacing: 4) {
+          GnomeGlyph.calendar.image(size: Metric.glyphCardMeta)
+          Text(verbatim: mark.text)
+        }
+        .foregroundStyle((mark.isOverdue ? GnomeColor.danger : GnomeColor.secondary).color)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: mark.accessibilityLabel))
+      }
+    }
+    .textRole(.meta)
+  }
+}
+
+struct LinkChipView: View {
+  @Environment(Gnome.self) private var gnome
+  let link: LinkChip
+
+  var body: some View {
+    Chip {
+      FaviconTile(png: gnome.favicons[link.host], host: link.host, size: Metric.faviconChip)
+      Text(verbatim: link.label).textRole(.chip)
+    }
+    .help(link.label + "\n" + link.url)
+  }
+}

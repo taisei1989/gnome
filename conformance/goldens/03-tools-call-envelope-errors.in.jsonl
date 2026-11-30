@@ -1,0 +1,17 @@
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"nope","arguments":{}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call"}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":null}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":5}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"list_tasks","arguments":[]}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"list_tasks","arguments":"x"}}
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"list_tasks","arguments":5}}
+{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"list_tasks","arguments":null}}
+{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"list_tasks"}}
+{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"list_tasks","arguments":{"unknown_prop":1}}}
+{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"get_task","arguments":{}}}
+{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"get_task","arguments":{"id":12}}}
+{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"get_task","arguments":{"id":null}}}
+{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-1"}}}
+{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"get_task","arguments":{"id":""}}}
+{"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"LIST_TASKS","arguments":{}}}

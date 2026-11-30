@@ -1,0 +1,35 @@
+# GnomeIntegrations
+
+The product's contact with the outside world: the T3 Code bridge (ported from `t3-bridge.mjs`, CLI contract intact),
+`gh`, web titles, favicons, child processes. UI-free: no AppKit; opening a URL goes through `URLOpening`.
+Root rules ([AGENTS.md](../../AGENTS.md)) apply; these add to them.
+
+- **I1** Error strings shown to users are verbatim from the reference bridge and app, and the bridge CLI contract is
+  checked by `bridge-probe.mjs` against `taskboard-testhost t3-bridge`. **[tool]** (conformance)
+- **I2** Spawn processes with explicit argv and an explicit PATH through `ProcessRunner`. Never a shell string; the
+  reference's `shellQuote` existed only because it had no argv API. **[tool]** (repo-checks `banned` bans shell paths)
+- **I3** Results go back through the store as commands (`.setLinkMeta`, `.recordRun`); this module never writes a file.
+  **[tool]** (repo-checks `banned`)
+- **I4** Notion and Slack link titles resolve natively (ADR 0002; divergence D9 is withdrawn): `NotionConnector` (hosted
+  MCP, OAuth 2.1 public client) and `SlackConnector` (a pasted User OAuth Token), four verbs each (`status`, `connect`,
+  `disconnect`, `title`). OAuth always uses PKCE S256, `state` validation and `resource`; a refresh is single-flight per
+  connector, and a rejected refresh means `needsReauth`, never a silent disconnect. **[test]** (a fake authorization server)
+- **I5** The browser is injected (`WebAuthorizer`, `URLOpening`). Never import `AuthenticationServices`, `AppKit` or
+  `SwiftUI` here; `Security` and `CryptoKit` are allowed (Keychain, PKCE). **[tool]** (repo-checks `imports`, `layers`)
+- **I6** Wire types (OAuth metadata, token sets, MCP results, Slack envelopes) are `internal`. Connectors expose only
+  domain verbs and `LinkErrorCode`s, so the app cannot depend on a transport type. **[build]** (access control) +
+  **[test]** (an API-surface test fails on a public wire type)
+- **I7** A new `LinkErrorCode` needs a help text in `L10n.linkErrorHelp` (GnomeModel). That function parses the persisted
+  string with `LinkErrorCode(rawValue:)`, falls back to `failed`, then runs an exhaustive `switch`, so a missing text does
+  not compile. **[build]**
+- **I8** Secrets live only in the Keychain, through `SecretStore`. `SecItem*` is called only in `Keychain.swift`
+  (`KeychainSecretStore`); `UserDefaults` and `@AppStorage` never hold a key containing token, secret, credential or
+  password. **[tool]** (repo-checks `banned` `secitem-only-in-keychain`, `secrets-in-keychain-only`)
+- **I9** Tests never reach the real network, a real `gh` or `t3`, or the real Keychain service. HTTP is a `FakeServer`
+  (`Tests/FakeNetwork.swift`: a `URLProtocol` that claims every request of its session, so an unknown host fails instead of going
+  out), tools are scripts in a temp `HOME` with `ProcessRunner(searchPrefix:)` replacing `~/.local/bin:/opt/homebrew/bin:/usr/local/bin`
+  (a developer's own `gh` is otherwise found first), secrets are `InMemorySecretStore`, and the one Keychain test uses a service
+  name of its own. **[test]**
+- **I10** Where this module re-implements a JS regular expression (`LinkTitles.swift`) it is matched by hand on UTF-16 units and pinned
+  by `Tests/Vectors/link-titles.json`, generated from the oracle by `conformance/harness/link-vectors.mjs` (never edited by hand).
+  **[test]**

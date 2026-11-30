@@ -1,0 +1,30 @@
+# SwiftPM / Xcode
+.build/
+.swiftpm/
+*.xcuserstate
+xcuserdata/
+DerivedData/
+
+# conformance harness scratch (conformance/.gitignore also lists it)
+conformance/.runs/
+conformance/node_modules/
+
+# local development board and data (never the live ~/.taskboard)
+.gnome-dev/
+
+# an instrumented binary run from the repo root (clang coverage) leaves this behind
+*.profraw
+
+# macOS
+.DS_Store
+
+# Claude Code agent worktrees (isolation: worktree)
+.claude/worktrees/
+
+# Local credentials and signing material
+.env
+.env.*
+*.p12
+*.pfx
+*.pem
+*.mobileprovision

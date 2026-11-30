@@ -1,0 +1,8 @@
+// Release: what `make app` and CI build. Universal ($(ARCHS_STANDARD)) unless a reason to narrow it appears.
+#include "Base.xcconfig"
+
+ONLY_ACTIVE_ARCH = NO
+SWIFT_COMPILATION_MODE = wholemodule
+SWIFT_OPTIMIZATION_LEVEL = -O
+DEBUG_INFORMATION_FORMAT = dwarf-with-dsym
+ENABLE_TESTABILITY = NO

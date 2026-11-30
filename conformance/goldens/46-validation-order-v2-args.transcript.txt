@@ -1,0 +1,85 @@
+# scenario: 46-validation-order-v2-args
+# note: order of argument checks with the v0.2.0 arguments. list_tasks: status type, status membership, due_by type, tag, query, source, source_prefix, overdue (boolean), THEN due_by parse, then the board is read. update_task type checks: id, title, description, status, due, source, tags, add_tags, remove_tags, add_links, remove_links. complete_task: id, report. Then inside the lock: not found, then core order
+# env: {} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+# seed (scratch dir before the run): files ["board.json"] in 46-validation-order-v2-args.seed/
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_tasks","arguments":{"status":"bogus","due_by":5,"tag":5}}}
+>>> {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_tasks","arguments":{"status":5,"due_by":5}}}
+>>> {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_tasks","arguments":{"due_by":5,"tag":5}}}
+>>> {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"list_tasks","arguments":{"tag":5,"query":5}}}
+>>> {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"list_tasks","arguments":{"query":5,"source":5}}}
+>>> {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"list_tasks","arguments":{"source":5,"source_prefix":5}}}
+>>> {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"list_tasks","arguments":{"source_prefix":5,"overdue":1}}}
+>>> {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"list_tasks","arguments":{"overdue":1,"due_by":"bad"}}}
+>>> {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"list_tasks","arguments":{"due_by":"bad"}}}
+>>> {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"list_tasks","arguments":{"due_by":"2026-01-01T09:00:00+09:00"}}}
+>>> {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"add_task","arguments":{"title":5,"due":5}}}
+>>> {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"x","links":5,"due":5}}}
+>>> {"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"x","due":5,"source":5}}}
+>>> {"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"x","source":5,"due":"bad"}}}
+>>> {"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"","due":"bad","source":5}}}
+>>> {"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"update_task","arguments":{"id":5,"due":5}}}
+>>> {"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","title":5,"due":5}}}
+>>> {"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","description":5,"due":5}}}
+>>> {"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":5,"due":5}}}
+>>> {"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","due":5,"source":5}}}
+>>> {"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","source":5,"tags":5}}}
+>>> {"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","due":5,"tags":5,"add_tags":5}}}
+>>> {"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","due":"bad","source":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","title":""}}}
+>>> {"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"bogus","due":"bad"}}}
+>>> {"jsonrpc":"2.0","id":25,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-99","status":"bogus","due":"bad"}}}
+>>> {"jsonrpc":"2.0","id":26,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":5,"report":5}}}
+>>> {"jsonrpc":"2.0","id":27,"method":"tools/call","params":{"name":"complete_task","arguments":{"id":"TB-99","report":5}}}
+>>> {"jsonrpc":"2.0","id":28,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-1"}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"Invalid status \"bogus\". Use one of: backlog, todo, in_progress, done"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"status must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"due_by must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"tag must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":5,"result":{"content":[{"type":"text","text":"query must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":6,"result":{"content":[{"type":"text","text":"source must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"source_prefix must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":8,"result":{"content":[{"type":"text","text":"overdue must be a boolean"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":9,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): bad"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":10,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-01-01T09:00:00+09:00"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":11,"result":{"content":[{"type":"text","text":"title must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":12,"result":{"content":[{"type":"text","text":"links must be an array of strings"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":13,"result":{"content":[{"type":"text","text":"due must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":14,"result":{"content":[{"type":"text","text":"source must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":15,"result":{"content":[{"type":"text","text":"source must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":16,"result":{"content":[{"type":"text","text":"id must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":17,"result":{"content":[{"type":"text","text":"title must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":18,"result":{"content":[{"type":"text","text":"description must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":19,"result":{"content":[{"type":"text","text":"status must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":20,"result":{"content":[{"type":"text","text":"due must be a string or null"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":21,"result":{"content":[{"type":"text","text":"source must be a string or null"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":22,"result":{"content":[{"type":"text","text":"due must be a string or null"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":23,"result":{"content":[{"type":"text","text":"title must not be empty"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":24,"result":{"content":[{"type":"text","text":"Invalid status \"bogus\". Use one of: backlog, todo, in_progress, done"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":25,"result":{"content":[{"type":"text","text":"Task TB-99 not found"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":26,"result":{"content":[{"type":"text","text":"id must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":27,"result":{"content":[{"type":"text","text":"report must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":28,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"TB-1\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"TB-1","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+# ---- scratch dir state after run ----
+=== board.json
+{
+  "version": 1,
+  "nextNumber": 5,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "TB-1",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    }
+  ]
+}\n(EOF)
+

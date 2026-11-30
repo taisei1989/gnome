@@ -1,0 +1,442 @@
+# scenario: 36-due-add-task
+# note: add_task due: canonicalization to YYYY-MM-DD or YYYY-MM-DDTHH:MM (seconds dropped, space -> T), calendar validation, trimming; "" means no due; error text is verbatim with the RAW value cut at 80 UTF-16 units. Argument type errors (due must be a string) come before the lock
+# env: {} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+>>> {"marker":"case: date only"}
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due date only","due":"2026-03-15"}}}
+>>> {"marker":"case: date + time"}
+>>> {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due date + time","due":"2026-03-15T09:30"}}}
+>>> {"marker":"case: space separator"}
+>>> {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due space separator","due":"2026-03-15 09:30"}}}
+>>> {"marker":"case: seconds dropped (T)"}
+>>> {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due seconds dropped (T)","due":"2026-03-15T09:30:45"}}}
+>>> {"marker":"case: seconds dropped (space)"}
+>>> {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due seconds dropped (space)","due":"2026-03-15 09:30:59"}}}
+>>> {"marker":"case: midnight"}
+>>> {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due midnight","due":"2026-03-15T00:00"}}}
+>>> {"marker":"case: last minute"}
+>>> {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due last minute","due":"2026-03-15T23:59"}}}
+>>> {"marker":"case: last second dropped"}
+>>> {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due last second dropped","due":"2026-03-15T23:59:59"}}}
+>>> {"marker":"case: trimmed"}
+>>> {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due trimmed","due":"  2026-03-15  "}}}
+>>> {"marker":"case: trimmed tab/newline"}
+>>> {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due trimmed tab/newline","due":"\t2026-03-15T09:30\n"}}}
+>>> {"marker":"case: BOM trimmed (JS trim)"}
+>>> {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due BOM trimmed (JS trim)","due":"﻿2026-03-15"}}}
+>>> {"marker":"case: NBSP trimmed"}
+>>> {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due NBSP trimmed","due":" 2026-03-15 "}}}
+>>> {"marker":"case: leap day 2024"}
+>>> {"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due leap day 2024","due":"2024-02-29"}}}
+>>> {"marker":"case: leap day 2000"}
+>>> {"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due leap day 2000","due":"2000-02-29"}}}
+>>> {"marker":"case: leap day year 0"}
+>>> {"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due leap day year 0","due":"0000-02-29"}}}
+>>> {"marker":"case: max"}
+>>> {"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due max","due":"9999-12-31T23:59"}}}
+>>> {"marker":"case: 30-day month end"}
+>>> {"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due 30-day month end","due":"2026-04-30"}}}
+>>> {"marker":"case: invalid: not a leap year 2026"}
+>>> {"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: not a leap year 2026","due":"2026-02-29"}}}
+>>> {"marker":"case: invalid: 1900"}
+>>> {"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: 1900","due":"1900-02-29"}}}
+>>> {"marker":"case: invalid: 2100"}
+>>> {"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: 2100","due":"2100-02-29"}}}
+>>> {"marker":"case: invalid: April 31"}
+>>> {"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: April 31","due":"2026-04-31"}}}
+>>> {"marker":"case: invalid: Feb 30"}
+>>> {"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: Feb 30","due":"2026-02-30"}}}
+>>> {"marker":"case: invalid: month 13"}
+>>> {"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: month 13","due":"2026-13-01"}}}
+>>> {"marker":"case: invalid: month 00"}
+>>> {"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: month 00","due":"2026-00-10"}}}
+>>> {"marker":"case: invalid: day 00"}
+>>> {"jsonrpc":"2.0","id":25,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: day 00","due":"2026-01-00"}}}
+>>> {"marker":"case: invalid: day 32"}
+>>> {"jsonrpc":"2.0","id":26,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: day 32","due":"2026-01-32"}}}
+>>> {"marker":"case: invalid: hour 24"}
+>>> {"jsonrpc":"2.0","id":27,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: hour 24","due":"2026-03-15T24:00"}}}
+>>> {"marker":"case: invalid: minute 60"}
+>>> {"jsonrpc":"2.0","id":28,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: minute 60","due":"2026-03-15T23:60"}}}
+>>> {"marker":"case: invalid: second 60"}
+>>> {"jsonrpc":"2.0","id":29,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: second 60","due":"2026-03-15T23:59:60"}}}
+>>> {"marker":"case: invalid: 1-digit hour"}
+>>> {"jsonrpc":"2.0","id":30,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: 1-digit hour","due":"2026-03-15T9:30"}}}
+>>> {"marker":"case: invalid: no minutes"}
+>>> {"jsonrpc":"2.0","id":31,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: no minutes","due":"2026-03-15T09"}}}
+>>> {"marker":"case: invalid: 1-digit month"}
+>>> {"jsonrpc":"2.0","id":32,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: 1-digit month","due":"2026-3-15"}}}
+>>> {"marker":"case: invalid: Z suffix"}
+>>> {"jsonrpc":"2.0","id":33,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: Z suffix","due":"2026-03-15T09:30Z"}}}
+>>> {"marker":"case: invalid: offset"}
+>>> {"jsonrpc":"2.0","id":34,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: offset","due":"2026-03-15T09:30+09:00"}}}
+>>> {"marker":"case: invalid: lowercase t"}
+>>> {"jsonrpc":"2.0","id":35,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: lowercase t","due":"2026-03-15t09:30"}}}
+>>> {"marker":"case: invalid: two spaces"}
+>>> {"jsonrpc":"2.0","id":36,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: two spaces","due":"2026-03-15  09:30"}}}
+>>> {"marker":"case: invalid: fractional seconds"}
+>>> {"jsonrpc":"2.0","id":37,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: fractional seconds","due":"2026-03-15 09:30:45.123"}}}
+>>> {"marker":"case: invalid: slashes"}
+>>> {"jsonrpc":"2.0","id":38,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: slashes","due":"2026/03/15"}}}
+>>> {"marker":"case: invalid: compact"}
+>>> {"jsonrpc":"2.0","id":39,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: compact","due":"20260315"}}}
+>>> {"marker":"case: invalid: fullwidth digits"}
+>>> {"jsonrpc":"2.0","id":40,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: fullwidth digits","due":"２０２６-03-15"}}}
+>>> {"marker":"case: invalid: ZWSP not trimmed"}
+>>> {"jsonrpc":"2.0","id":41,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: ZWSP not trimmed","due":"2026-03-15​"}}}
+>>> {"marker":"case: invalid: plus sign year"}
+>>> {"jsonrpc":"2.0","id":42,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: plus sign year","due":"+2026-03-15"}}}
+>>> {"marker":"case: invalid: words"}
+>>> {"jsonrpc":"2.0","id":43,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: words","due":"tomorrow"}}}
+>>> {"marker":"case: invalid: long garbage (message shows the first 80 chars)"}
+>>> {"jsonrpc":"2.0","id":44,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: long garbage (message shows the first 80 chars)","due":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}}
+>>> {"marker":"case: invalid: blank (not a clear on add_task either)"}
+>>> {"jsonrpc":"2.0","id":45,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due invalid: blank (not a clear on add_task either)","due":"   "}}}
+>>> {"marker":"case: empty string => no due"}
+>>> {"jsonrpc":"2.0","id":46,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due empty string => no due","due":""}}}
+>>> {"jsonrpc":"2.0","id":47,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due null","due":null}}}
+>>> {"jsonrpc":"2.0","id":48,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due number","due":5}}}
+>>> {"jsonrpc":"2.0","id":49,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due array","due":["2026-03-15"]}}}
+>>> {"jsonrpc":"2.0","id":50,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"due object","due":{}}}}
+>>> {"jsonrpc":"2.0","id":51,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"no due given"}}}
+>>> {"jsonrpc":"2.0","id":52,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"x","due":5,"tags":5}}}
+>>> {"jsonrpc":"2.0","id":53,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"x","due":5,"source":5}}}
+>>> {"jsonrpc":"2.0","id":54,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"","due":"bad"}}}
+>>> {"jsonrpc":"2.0","id":55,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"x","status":"bogus","due":"bad"}}}
+>>> {"jsonrpc":"2.0","id":56,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"x","links":["ftp://x"],"due":"bad"}}}
+>>> {"jsonrpc":"2.0","id":57,"method":"tools/call","params":{"name":"add_task","arguments":{"title":"x","due":"bad","source":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}
+>>> {"jsonrpc":"2.0","id":58,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"due date only\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": \"2026-03-15\",\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"due date only","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":"2026-03-15","source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}}
+<<< {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-2\",\n  \"title\": \"due date + time\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": \"2026-03-15T09:30\",\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:02.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:02.000Z\"\n}"}],"structuredContent":{"id":"TB-2","title":"due date + time","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":"2026-03-15T09:30","source":null,"parent":null,"createdAt":"2026-01-01T00:00:02.000Z","updatedAt":"2026-01-01T00:00:02.000Z"}}}
+<<< {"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-3\",\n  \"title\": \"due space separator\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": \"2026-03-15T09:30\",\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:05.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:05.000Z\"\n}"}],"structuredContent":{"id":"TB-3","title":"due space separator","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":"2026-03-15T09:30","source":null,"parent":null,"createdAt":"2026-01-01T00:00:05.000Z","updatedAt":"2026-01-01T00:00:05.000Z"}}}
+<<< {"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-4\",\n  \"title\": \"due seconds dropped (T)\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": \"2026-03-15T09:30\",\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:09.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:09.000Z\"\n}"}],"structuredContent":{"id":"TB-4","title":"due seconds dropped (T)","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":"2026-03-15T09:30","source":null,"parent":null,"createdAt":"2026-01-01T00:00:09.000Z","updatedAt":"2026-01-01T00:00:09.000Z"}}}
+<<< {"jsonrpc":"2.0","id":5,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-5\",\n  \"title\": \"due seconds dropped (space)\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": \"2026-03-15T09:30\",\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:14.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:14.000Z\"\n}"}],"structuredContent":{"id":"TB-5","title":"due seconds dropped (space)","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":"2026-03-15T09:30","source":null,"parent":null,"createdAt":"2026-01-01T00:00:14.000Z","updatedAt":"2026-01-01T00:00:14.000Z"}}}
+<<< {"jsonrpc":"2.0","id":6,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-6\",\n  \"title\": \"due midnight\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": \"2026-03-15T00:00\",\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:20.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:20.000Z\"\n}"}],"structuredContent":{"id":"TB-6","title":"due midnight","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":"2026-03-15T00:00","source":null,"parent":null,"createdAt":"2026-01-01T00:00:20.000Z","updatedAt":"2026-01-01T00:00:20.000Z"}}}
+<<< {"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-7\",\n  \"title\": \"due last minute\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": \"2026-03-15T23:59\",\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:27.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:27.000Z\"\n}"}],"structuredContent":{"id":"TB-7","title":"due last minute","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":"2026-03-15T23:59","source":null,"parent":null,"createdAt":"2026-01-01T00:00:27.000Z","updatedAt":"2026-01-01T00:00:27.000Z"}}}
+<<< {"jsonrpc":"2.0","id":8,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-8\",\n  \"title\": \"due last second dropped\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": \"2026-03-15T23:59\",\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:35.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:35.000Z\"\n}"}],"structuredContent":{"id":"TB-8","title":"due last second dropped","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":"2026-03-15T23:59","source":null,"parent":null,"createdAt":"2026-01-01T00:00:35.000Z","updatedAt":"2026-01-01T00:00:35.000Z"}}}
+<<< {"jsonrpc":"2.0","id":9,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-9\",\n  \"title\": \"due trimmed\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": \"2026-03-15\",\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:44.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:44.000Z\"\n}"}],"structuredContent":{"id":"TB-9","title":"due trimmed","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":"2026-03-15","source":null,"parent":null,"createdAt":"2026-01-01T00:00:44.000Z","updatedAt":"2026-01-01T00:00:44.000Z"}}}
+<<< {"jsonrpc":"2.0","id":10,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-10\",\n  \"title\": \"due trimmed tab/newline\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": \"2026-03-15T09:30\",\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:54.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:54.000Z\"\n}"}],"structuredContent":{"id":"TB-10","title":"due trimmed tab/newline","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":"2026-03-15T09:30","source":null,"parent":null,"createdAt":"2026-01-01T00:00:54.000Z","updatedAt":"2026-01-01T00:00:54.000Z"}}}
+<<< {"jsonrpc":"2.0","id":11,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-11\",\n  \"title\": \"due BOM trimmed (JS trim)\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": \"2026-03-15\",\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:01:05.000Z\",\n  \"updatedAt\": \"2026-01-01T00:01:05.000Z\"\n}"}],"structuredContent":{"id":"TB-11","title":"due BOM trimmed (JS trim)","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":"2026-03-15","source":null,"parent":null,"createdAt":"2026-01-01T00:01:05.000Z","updatedAt":"2026-01-01T00:01:05.000Z"}}}
+<<< {"jsonrpc":"2.0","id":12,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-12\",\n  \"title\": \"due NBSP trimmed\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": \"2026-03-15\",\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:01:17.000Z\",\n  \"updatedAt\": \"2026-01-01T00:01:17.000Z\"\n}"}],"structuredContent":{"id":"TB-12","title":"due NBSP trimmed","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":"2026-03-15","source":null,"parent":null,"createdAt":"2026-01-01T00:01:17.000Z","updatedAt":"2026-01-01T00:01:17.000Z"}}}
+<<< {"jsonrpc":"2.0","id":13,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-13\",\n  \"title\": \"due leap day 2024\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": \"2024-02-29\",\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:01:30.000Z\",\n  \"updatedAt\": \"2026-01-01T00:01:30.000Z\"\n}"}],"structuredContent":{"id":"TB-13","title":"due leap day 2024","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":"2024-02-29","source":null,"parent":null,"createdAt":"2026-01-01T00:01:30.000Z","updatedAt":"2026-01-01T00:01:30.000Z"}}}
+<<< {"jsonrpc":"2.0","id":14,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-14\",\n  \"title\": \"due leap day 2000\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": \"2000-02-29\",\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:01:44.000Z\",\n  \"updatedAt\": \"2026-01-01T00:01:44.000Z\"\n}"}],"structuredContent":{"id":"TB-14","title":"due leap day 2000","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":"2000-02-29","source":null,"parent":null,"createdAt":"2026-01-01T00:01:44.000Z","updatedAt":"2026-01-01T00:01:44.000Z"}}}
+<<< {"jsonrpc":"2.0","id":15,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-15\",\n  \"title\": \"due leap day year 0\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": \"0000-02-29\",\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:01:59.000Z\",\n  \"updatedAt\": \"2026-01-01T00:01:59.000Z\"\n}"}],"structuredContent":{"id":"TB-15","title":"due leap day year 0","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":"0000-02-29","source":null,"parent":null,"createdAt":"2026-01-01T00:01:59.000Z","updatedAt":"2026-01-01T00:01:59.000Z"}}}
+<<< {"jsonrpc":"2.0","id":16,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-16\",\n  \"title\": \"due max\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": \"9999-12-31T23:59\",\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:02:15.000Z\",\n  \"updatedAt\": \"2026-01-01T00:02:15.000Z\"\n}"}],"structuredContent":{"id":"TB-16","title":"due max","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":"9999-12-31T23:59","source":null,"parent":null,"createdAt":"2026-01-01T00:02:15.000Z","updatedAt":"2026-01-01T00:02:15.000Z"}}}
+<<< {"jsonrpc":"2.0","id":17,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-17\",\n  \"title\": \"due 30-day month end\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": \"2026-04-30\",\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:02:32.000Z\",\n  \"updatedAt\": \"2026-01-01T00:02:32.000Z\"\n}"}],"structuredContent":{"id":"TB-17","title":"due 30-day month end","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":"2026-04-30","source":null,"parent":null,"createdAt":"2026-01-01T00:02:32.000Z","updatedAt":"2026-01-01T00:02:32.000Z"}}}
+<<< {"jsonrpc":"2.0","id":18,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-02-29"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":19,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 1900-02-29"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":20,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2100-02-29"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":21,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-04-31"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":22,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-02-30"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":23,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-13-01"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":24,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-00-10"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":25,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-01-00"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":26,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-01-32"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":27,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15T24:00"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":28,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15T23:60"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":29,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15T23:59:60"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":30,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15T9:30"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":31,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15T09"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":32,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-3-15"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":33,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15T09:30Z"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":34,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15T09:30+09:00"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":35,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15t09:30"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":36,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15  09:30"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":37,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15 09:30:45.123"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":38,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026/03/15"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":39,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 20260315"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":40,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): ２０２６-03-15"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":41,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15​"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":42,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): +2026-03-15"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":43,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): tomorrow"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":44,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":45,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time):    "}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":46,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-18\",\n  \"title\": \"due empty string => no due\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:11:14.000Z\",\n  \"updatedAt\": \"2026-01-01T00:11:14.000Z\"\n}"}],"structuredContent":{"id":"TB-18","title":"due empty string => no due","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:11:14.000Z","updatedAt":"2026-01-01T00:11:14.000Z"}}}
+<<< {"jsonrpc":"2.0","id":47,"result":{"content":[{"type":"text","text":"due must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":48,"result":{"content":[{"type":"text","text":"due must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":49,"result":{"content":[{"type":"text","text":"due must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":50,"result":{"content":[{"type":"text","text":"due must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":51,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-19\",\n  \"title\": \"no due given\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:11:33.000Z\",\n  \"updatedAt\": \"2026-01-01T00:11:33.000Z\"\n}"}],"structuredContent":{"id":"TB-19","title":"no due given","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:11:33.000Z","updatedAt":"2026-01-01T00:11:33.000Z"}}}
+<<< {"jsonrpc":"2.0","id":52,"result":{"content":[{"type":"text","text":"tags must be an array of strings"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":53,"result":{"content":[{"type":"text","text":"due must be a string"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":54,"result":{"content":[{"type":"text","text":"title must not be empty"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":55,"result":{"content":[{"type":"text","text":"Invalid status \"bogus\". Use one of: backlog, todo, in_progress, done"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":56,"result":{"content":[{"type":"text","text":"Invalid link (only http/https URLs): ftp://x"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":57,"result":{"content":[{"type":"text","text":"due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): bad"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":58,"result":{"content":[{"type":"text","text":"{\n  \"total\": 19,\n  \"counts\": {\n    \"backlog\": 0,\n    \"todo\": 19,\n    \"in_progress\": 0,\n    \"done\": 0\n  },\n  \"tasks\": [\n    {\n      \"id\": \"TB-19\",\n      \"title\": \"no due given\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:11:33.000Z\"\n    },\n    {\n      \"id\": \"TB-18\",\n      \"title\": \"due empty string => no due\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:11:14.000Z\"\n    },\n    {\n      \"id\": \"TB-17\",\n      \"title\": \"due 30-day month end\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": \"2026-04-30\",\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:02:32.000Z\"\n    },\n    {\n      \"id\": \"TB-16\",\n      \"title\": \"due max\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": \"9999-12-31T23:59\",\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:02:15.000Z\"\n    },\n    {\n      \"id\": \"TB-15\",\n      \"title\": \"due leap day year 0\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": \"0000-02-29\",\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:01:59.000Z\"\n    },\n    {\n      \"id\": \"TB-14\",\n      \"title\": \"due leap day 2000\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": \"2000-02-29\",\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:01:44.000Z\"\n    },\n    {\n      \"id\": \"TB-13\",\n      \"title\": \"due leap day 2024\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": \"2024-02-29\",\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:01:30.000Z\"\n    },\n    {\n      \"id\": \"TB-12\",\n      \"title\": \"due NBSP trimmed\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": \"2026-03-15\",\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:01:17.000Z\"\n    },\n    {\n      \"id\": \"TB-11\",\n      \"title\": \"due BOM trimmed (JS trim)\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": \"2026-03-15\",\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:01:05.000Z\"\n    },\n    {\n      \"id\": \"TB-10\",\n      \"title\": \"due trimmed tab/newline\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": \"2026-03-15T09:30\",\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:00:54.000Z\"\n    },\n    {\n      \"id\": \"TB-9\",\n      \"title\": \"due trimmed\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": \"2026-03-15\",\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:00:44.000Z\"\n    },\n    {\n      \"id\": \"TB-8\",\n      \"title\": \"due last second dropped\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": \"2026-03-15T23:59\",\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:00:35.000Z\"\n    },\n    {\n      \"id\": \"TB-7\",\n      \"title\": \"due last minute\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": \"2026-03-15T23:59\",\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:00:27.000Z\"\n    },\n    {\n      \"id\": \"TB-6\",\n      \"title\": \"due midnight\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": \"2026-03-15T00:00\",\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:00:20.000Z\"\n    },\n    {\n      \"id\": \"TB-5\",\n      \"title\": \"due seconds dropped (space)\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": \"2026-03-15T09:30\",\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:00:14.000Z\"\n    },\n    {\n      \"id\": \"TB-4\",\n      \"title\": \"due seconds dropped (T)\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": \"2026-03-15T09:30\",\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:00:09.000Z\"\n    },\n    {\n      \"id\": \"TB-3\",\n      \"title\": \"due space separator\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": \"2026-03-15T09:30\",\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:00:05.000Z\"\n    },\n    {\n      \"id\": \"TB-2\",\n      \"title\": \"due date + time\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": \"2026-03-15T09:30\",\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:00:02.000Z\"\n    },\n    {\n      \"id\": \"TB-1\",\n      \"title\": \"due date only\",\n      \"status\": \"todo\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": \"2026-03-15\",\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n    }\n  ]\n}"}],"structuredContent":{"total":19,"counts":{"backlog":0,"todo":19,"in_progress":0,"done":0},"tasks":[{"id":"TB-19","title":"no due given","status":"todo","tags":[],"links":[],"due":null,"source":null,"description":"","updatedAt":"2026-01-01T00:11:33.000Z"},{"id":"TB-18","title":"due empty string => no due","status":"todo","tags":[],"links":[],"due":null,"source":null,"description":"","updatedAt":"2026-01-01T00:11:14.000Z"},{"id":"TB-17","title":"due 30-day month end","status":"todo","tags":[],"links":[],"due":"2026-04-30","source":null,"description":"","updatedAt":"2026-01-01T00:02:32.000Z"},{"id":"TB-16","title":"due max","status":"todo","tags":[],"links":[],"due":"9999-12-31T23:59","source":null,"description":"","updatedAt":"2026-01-01T00:02:15.000Z"},{"id":"TB-15","title":"due leap day year 0","status":"todo","tags":[],"links":[],"due":"0000-02-29","source":null,"description":"","updatedAt":"2026-01-01T00:01:59.000Z"},{"id":"TB-14","title":"due leap day 2000","status":"todo","tags":[],"links":[],"due":"2000-02-29","source":null,"description":"","updatedAt":"2026-01-01T00:01:44.000Z"},{"id":"TB-13","title":"due leap day 2024","status":"todo","tags":[],"links":[],"due":"2024-02-29","source":null,"description":"","updatedAt":"2026-01-01T00:01:30.000Z"},{"id":"TB-12","title":"due NBSP trimmed","status":"todo","tags":[],"links":[],"due":"2026-03-15","source":null,"description":"","updatedAt":"2026-01-01T00:01:17.000Z"},{"id":"TB-11","title":"due BOM trimmed (JS trim)","status":"todo","tags":[],"links":[],"due":"2026-03-15","source":null,"description":"","updatedAt":"2026-01-01T00:01:05.000Z"},{"id":"TB-10","title":"due trimmed tab/newline","status":"todo","tags":[],"links":[],"due":"2026-03-15T09:30","source":null,"description":"","updatedAt":"2026-01-01T00:00:54.000Z"},{"id":"TB-9","title":"due trimmed","status":"todo","tags":[],"links":[],"due":"2026-03-15","source":null,"description":"","updatedAt":"2026-01-01T00:00:44.000Z"},{"id":"TB-8","title":"due last second dropped","status":"todo","tags":[],"links":[],"due":"2026-03-15T23:59","source":null,"description":"","updatedAt":"2026-01-01T00:00:35.000Z"},{"id":"TB-7","title":"due last minute","status":"todo","tags":[],"links":[],"due":"2026-03-15T23:59","source":null,"description":"","updatedAt":"2026-01-01T00:00:27.000Z"},{"id":"TB-6","title":"due midnight","status":"todo","tags":[],"links":[],"due":"2026-03-15T00:00","source":null,"description":"","updatedAt":"2026-01-01T00:00:20.000Z"},{"id":"TB-5","title":"due seconds dropped (space)","status":"todo","tags":[],"links":[],"due":"2026-03-15T09:30","source":null,"description":"","updatedAt":"2026-01-01T00:00:14.000Z"},{"id":"TB-4","title":"due seconds dropped (T)","status":"todo","tags":[],"links":[],"due":"2026-03-15T09:30","source":null,"description":"","updatedAt":"2026-01-01T00:00:09.000Z"},{"id":"TB-3","title":"due space separator","status":"todo","tags":[],"links":[],"due":"2026-03-15T09:30","source":null,"description":"","updatedAt":"2026-01-01T00:00:05.000Z"},{"id":"TB-2","title":"due date + time","status":"todo","tags":[],"links":[],"due":"2026-03-15T09:30","source":null,"description":"","updatedAt":"2026-01-01T00:00:02.000Z"},{"id":"TB-1","title":"due date only","status":"todo","tags":[],"links":[],"due":"2026-03-15","source":null,"description":"","updatedAt":"2026-01-01T00:00:00.000Z"}]}}}
+# ---- scratch dir state after run ----
+=== board.json
+{
+  "version": 1,
+  "nextNumber": 20,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "due date only",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": "2026-03-15",
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-2",
+      "title": "due date + time",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": "2026-03-15T09:30",
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:02.000Z",
+      "updatedAt": "2026-01-01T00:00:02.000Z"
+    },
+    {
+      "id": "TB-3",
+      "title": "due space separator",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": "2026-03-15T09:30",
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:05.000Z",
+      "updatedAt": "2026-01-01T00:00:05.000Z"
+    },
+    {
+      "id": "TB-4",
+      "title": "due seconds dropped (T)",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": "2026-03-15T09:30",
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:09.000Z",
+      "updatedAt": "2026-01-01T00:00:09.000Z"
+    },
+    {
+      "id": "TB-5",
+      "title": "due seconds dropped (space)",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": "2026-03-15T09:30",
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:14.000Z",
+      "updatedAt": "2026-01-01T00:00:14.000Z"
+    },
+    {
+      "id": "TB-6",
+      "title": "due midnight",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": "2026-03-15T00:00",
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:20.000Z",
+      "updatedAt": "2026-01-01T00:00:20.000Z"
+    },
+    {
+      "id": "TB-7",
+      "title": "due last minute",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": "2026-03-15T23:59",
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:27.000Z",
+      "updatedAt": "2026-01-01T00:00:27.000Z"
+    },
+    {
+      "id": "TB-8",
+      "title": "due last second dropped",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": "2026-03-15T23:59",
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:35.000Z",
+      "updatedAt": "2026-01-01T00:00:35.000Z"
+    },
+    {
+      "id": "TB-9",
+      "title": "due trimmed",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": "2026-03-15",
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:44.000Z",
+      "updatedAt": "2026-01-01T00:00:44.000Z"
+    },
+    {
+      "id": "TB-10",
+      "title": "due trimmed tab/newline",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": "2026-03-15T09:30",
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:54.000Z",
+      "updatedAt": "2026-01-01T00:00:54.000Z"
+    },
+    {
+      "id": "TB-11",
+      "title": "due BOM trimmed (JS trim)",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": "2026-03-15",
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:01:05.000Z",
+      "updatedAt": "2026-01-01T00:01:05.000Z"
+    },
+    {
+      "id": "TB-12",
+      "title": "due NBSP trimmed",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": "2026-03-15",
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:01:17.000Z",
+      "updatedAt": "2026-01-01T00:01:17.000Z"
+    },
+    {
+      "id": "TB-13",
+      "title": "due leap day 2024",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": "2024-02-29",
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:01:30.000Z",
+      "updatedAt": "2026-01-01T00:01:30.000Z"
+    },
+    {
+      "id": "TB-14",
+      "title": "due leap day 2000",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": "2000-02-29",
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:01:44.000Z",
+      "updatedAt": "2026-01-01T00:01:44.000Z"
+    },
+    {
+      "id": "TB-15",
+      "title": "due leap day year 0",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": "0000-02-29",
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:01:59.000Z",
+      "updatedAt": "2026-01-01T00:01:59.000Z"
+    },
+    {
+      "id": "TB-16",
+      "title": "due max",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": "9999-12-31T23:59",
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:02:15.000Z",
+      "updatedAt": "2026-01-01T00:02:15.000Z"
+    },
+    {
+      "id": "TB-17",
+      "title": "due 30-day month end",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": "2026-04-30",
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:02:32.000Z",
+      "updatedAt": "2026-01-01T00:02:32.000Z"
+    },
+    {
+      "id": "TB-18",
+      "title": "due empty string => no due",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:11:14.000Z",
+      "updatedAt": "2026-01-01T00:11:14.000Z"
+    },
+    {
+      "id": "TB-19",
+      "title": "no due given",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:11:33.000Z",
+      "updatedAt": "2026-01-01T00:11:33.000Z"
+    }
+  ]
+}\n(EOF)
+

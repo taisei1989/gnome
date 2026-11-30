@@ -1,0 +1,135 @@
+# scenario: 07-list-tasks-filters-sort
+# note: seeded board; filters (status/tag/query), ordering by updatedAt desc (ties keep file order), counts reflect the filtered set, summary projection
+# env: {} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+# seed (scratch dir before the run): files ["board.json"] in 07-list-tasks-filters-sort.seed/
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}}
+>>> {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_tasks","arguments":{"status":"todo"}}}
+>>> {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_tasks","arguments":{"tag":"bug"}}}
+>>> {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"list_tasks","arguments":{"tag":"BUG","status":"backlog"}}}
+>>> {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"list_tasks","arguments":{"tag":" bug"}}}
+>>> {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"list_tasks","arguments":{"tag":""}}}
+>>> {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"list_tasks","arguments":{"query":"needle"}}}
+>>> {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"list_tasks","arguments":{"query":"  CRASH  "}}}
+>>> {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"list_tasks","arguments":{"query":"tb-1"}}}
+>>> {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"list_tasks","arguments":{"query":"   "}}}
+>>> {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"list_tasks","arguments":{"query":"ui"}}}
+>>> {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"list_tasks","arguments":{"query":"Gamma\nline1"}}}
+>>> {"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"list_tasks","arguments":{"query":"nothing matches this"}}}
+>>> {"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"list_tasks","arguments":{"query":"2026"}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\n  \"total\": 5,\n  \"counts\": {\n    \"backlog\": 1,\n    \"todo\": 2,\n    \"in_progress\": 1,\n    \"done\": 1\n  },\n  \"tasks\": [\n    {\n      \"id\": \"TB-2\",\n      \"title\": \"Beta feature\",\n      \"status\": \"in_progress\",\n      \"tags\": [\n        \"feature\"\n      ],\n      \"links\": [\n        {\n          \"url\": \"https://www.notion.so/x\",\n          \"title\": null\n        }\n      ],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-03T00:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-1\",\n      \"title\": \"Alpha bug\",\n      \"status\": \"todo\",\n      \"tags\": [\n        \"Bug\",\n        \"ui\"\n      ],\n      \"links\": [\n        {\n          \"url\": \"https://github.com/acme/repo/issues/1\",\n          \"title\": \"#1 Crash\"\n        }\n      ],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"Fix the CRASH on save\",\n      \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-3\",\n      \"title\": \"Gamma\",\n      \"status\": \"done\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"line1\\nline2 with Needle\",\n      \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-4\",\n      \"title\": \"Epsilon tie\",\n      \"status\": \"todo\",\n      \"tags\": [\n        \"ui\"\n      ],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-10\",\n      \"title\": \"Delta\",\n      \"status\": \"backlog\",\n      \"tags\": [\n        \"BUG\"\n      ],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2025-12-31T23:59:59.999Z\"\n    }\n  ]\n}"}],"structuredContent":{"total":5,"counts":{"backlog":1,"todo":2,"in_progress":1,"done":1},"tasks":[{"id":"TB-2","title":"Beta feature","status":"in_progress","tags":["feature"],"links":[{"url":"https://www.notion.so/x","title":null}],"due":null,"source":null,"description":"","updatedAt":"2026-01-03T00:00:00.000Z"},{"id":"TB-1","title":"Alpha bug","status":"todo","tags":["Bug","ui"],"links":[{"url":"https://github.com/acme/repo/issues/1","title":"#1 Crash"}],"due":null,"source":null,"description":"Fix the CRASH on save","updatedAt":"2026-01-02T10:00:00.000Z"},{"id":"TB-3","title":"Gamma","status":"done","tags":[],"links":[],"due":null,"source":null,"description":"line1\nline2 with Needle","updatedAt":"2026-01-02T10:00:00.000Z"},{"id":"TB-4","title":"Epsilon tie","status":"todo","tags":["ui"],"links":[],"due":null,"source":null,"description":"","updatedAt":"2026-01-02T10:00:00.000Z"},{"id":"TB-10","title":"Delta","status":"backlog","tags":["BUG"],"links":[],"due":null,"source":null,"description":"","updatedAt":"2025-12-31T23:59:59.999Z"}]}}}
+<<< {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\n  \"total\": 2,\n  \"counts\": {\n    \"backlog\": 0,\n    \"todo\": 2,\n    \"in_progress\": 0,\n    \"done\": 0\n  },\n  \"tasks\": [\n    {\n      \"id\": \"TB-1\",\n      \"title\": \"Alpha bug\",\n      \"status\": \"todo\",\n      \"tags\": [\n        \"Bug\",\n        \"ui\"\n      ],\n      \"links\": [\n        {\n          \"url\": \"https://github.com/acme/repo/issues/1\",\n          \"title\": \"#1 Crash\"\n        }\n      ],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"Fix the CRASH on save\",\n      \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-4\",\n      \"title\": \"Epsilon tie\",\n      \"status\": \"todo\",\n      \"tags\": [\n        \"ui\"\n      ],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n    }\n  ]\n}"}],"structuredContent":{"total":2,"counts":{"backlog":0,"todo":2,"in_progress":0,"done":0},"tasks":[{"id":"TB-1","title":"Alpha bug","status":"todo","tags":["Bug","ui"],"links":[{"url":"https://github.com/acme/repo/issues/1","title":"#1 Crash"}],"due":null,"source":null,"description":"Fix the CRASH on save","updatedAt":"2026-01-02T10:00:00.000Z"},{"id":"TB-4","title":"Epsilon tie","status":"todo","tags":["ui"],"links":[],"due":null,"source":null,"description":"","updatedAt":"2026-01-02T10:00:00.000Z"}]}}}
+<<< {"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\n  \"total\": 2,\n  \"counts\": {\n    \"backlog\": 1,\n    \"todo\": 1,\n    \"in_progress\": 0,\n    \"done\": 0\n  },\n  \"tasks\": [\n    {\n      \"id\": \"TB-1\",\n      \"title\": \"Alpha bug\",\n      \"status\": \"todo\",\n      \"tags\": [\n        \"Bug\",\n        \"ui\"\n      ],\n      \"links\": [\n        {\n          \"url\": \"https://github.com/acme/repo/issues/1\",\n          \"title\": \"#1 Crash\"\n        }\n      ],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"Fix the CRASH on save\",\n      \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-10\",\n      \"title\": \"Delta\",\n      \"status\": \"backlog\",\n      \"tags\": [\n        \"BUG\"\n      ],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2025-12-31T23:59:59.999Z\"\n    }\n  ]\n}"}],"structuredContent":{"total":2,"counts":{"backlog":1,"todo":1,"in_progress":0,"done":0},"tasks":[{"id":"TB-1","title":"Alpha bug","status":"todo","tags":["Bug","ui"],"links":[{"url":"https://github.com/acme/repo/issues/1","title":"#1 Crash"}],"due":null,"source":null,"description":"Fix the CRASH on save","updatedAt":"2026-01-02T10:00:00.000Z"},{"id":"TB-10","title":"Delta","status":"backlog","tags":["BUG"],"links":[],"due":null,"source":null,"description":"","updatedAt":"2025-12-31T23:59:59.999Z"}]}}}
+<<< {"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"{\n  \"total\": 1,\n  \"counts\": {\n    \"backlog\": 1,\n    \"todo\": 0,\n    \"in_progress\": 0,\n    \"done\": 0\n  },\n  \"tasks\": [\n    {\n      \"id\": \"TB-10\",\n      \"title\": \"Delta\",\n      \"status\": \"backlog\",\n      \"tags\": [\n        \"BUG\"\n      ],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2025-12-31T23:59:59.999Z\"\n    }\n  ]\n}"}],"structuredContent":{"total":1,"counts":{"backlog":1,"todo":0,"in_progress":0,"done":0},"tasks":[{"id":"TB-10","title":"Delta","status":"backlog","tags":["BUG"],"links":[],"due":null,"source":null,"description":"","updatedAt":"2025-12-31T23:59:59.999Z"}]}}}
+<<< {"jsonrpc":"2.0","id":5,"result":{"content":[{"type":"text","text":"{\n  \"total\": 0,\n  \"counts\": {\n    \"backlog\": 0,\n    \"todo\": 0,\n    \"in_progress\": 0,\n    \"done\": 0\n  },\n  \"tasks\": []\n}"}],"structuredContent":{"total":0,"counts":{"backlog":0,"todo":0,"in_progress":0,"done":0},"tasks":[]}}}
+<<< {"jsonrpc":"2.0","id":6,"result":{"content":[{"type":"text","text":"{\n  \"total\": 5,\n  \"counts\": {\n    \"backlog\": 1,\n    \"todo\": 2,\n    \"in_progress\": 1,\n    \"done\": 1\n  },\n  \"tasks\": [\n    {\n      \"id\": \"TB-2\",\n      \"title\": \"Beta feature\",\n      \"status\": \"in_progress\",\n      \"tags\": [\n        \"feature\"\n      ],\n      \"links\": [\n        {\n          \"url\": \"https://www.notion.so/x\",\n          \"title\": null\n        }\n      ],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-03T00:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-1\",\n      \"title\": \"Alpha bug\",\n      \"status\": \"todo\",\n      \"tags\": [\n        \"Bug\",\n        \"ui\"\n      ],\n      \"links\": [\n        {\n          \"url\": \"https://github.com/acme/repo/issues/1\",\n          \"title\": \"#1 Crash\"\n        }\n      ],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"Fix the CRASH on save\",\n      \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-3\",\n      \"title\": \"Gamma\",\n      \"status\": \"done\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"line1\\nline2 with Needle\",\n      \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-4\",\n      \"title\": \"Epsilon tie\",\n      \"status\": \"todo\",\n      \"tags\": [\n        \"ui\"\n      ],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-10\",\n      \"title\": \"Delta\",\n      \"status\": \"backlog\",\n      \"tags\": [\n        \"BUG\"\n      ],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2025-12-31T23:59:59.999Z\"\n    }\n  ]\n}"}],"structuredContent":{"total":5,"counts":{"backlog":1,"todo":2,"in_progress":1,"done":1},"tasks":[{"id":"TB-2","title":"Beta feature","status":"in_progress","tags":["feature"],"links":[{"url":"https://www.notion.so/x","title":null}],"due":null,"source":null,"description":"","updatedAt":"2026-01-03T00:00:00.000Z"},{"id":"TB-1","title":"Alpha bug","status":"todo","tags":["Bug","ui"],"links":[{"url":"https://github.com/acme/repo/issues/1","title":"#1 Crash"}],"due":null,"source":null,"description":"Fix the CRASH on save","updatedAt":"2026-01-02T10:00:00.000Z"},{"id":"TB-3","title":"Gamma","status":"done","tags":[],"links":[],"due":null,"source":null,"description":"line1\nline2 with Needle","updatedAt":"2026-01-02T10:00:00.000Z"},{"id":"TB-4","title":"Epsilon tie","status":"todo","tags":["ui"],"links":[],"due":null,"source":null,"description":"","updatedAt":"2026-01-02T10:00:00.000Z"},{"id":"TB-10","title":"Delta","status":"backlog","tags":["BUG"],"links":[],"due":null,"source":null,"description":"","updatedAt":"2025-12-31T23:59:59.999Z"}]}}}
+<<< {"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"{\n  \"total\": 1,\n  \"counts\": {\n    \"backlog\": 0,\n    \"todo\": 0,\n    \"in_progress\": 0,\n    \"done\": 1\n  },\n  \"tasks\": [\n    {\n      \"id\": \"TB-3\",\n      \"title\": \"Gamma\",\n      \"status\": \"done\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"line1\\nline2 with Needle\",\n      \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n    }\n  ]\n}"}],"structuredContent":{"total":1,"counts":{"backlog":0,"todo":0,"in_progress":0,"done":1},"tasks":[{"id":"TB-3","title":"Gamma","status":"done","tags":[],"links":[],"due":null,"source":null,"description":"line1\nline2 with Needle","updatedAt":"2026-01-02T10:00:00.000Z"}]}}}
+<<< {"jsonrpc":"2.0","id":8,"result":{"content":[{"type":"text","text":"{\n  \"total\": 1,\n  \"counts\": {\n    \"backlog\": 0,\n    \"todo\": 1,\n    \"in_progress\": 0,\n    \"done\": 0\n  },\n  \"tasks\": [\n    {\n      \"id\": \"TB-1\",\n      \"title\": \"Alpha bug\",\n      \"status\": \"todo\",\n      \"tags\": [\n        \"Bug\",\n        \"ui\"\n      ],\n      \"links\": [\n        {\n          \"url\": \"https://github.com/acme/repo/issues/1\",\n          \"title\": \"#1 Crash\"\n        }\n      ],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"Fix the CRASH on save\",\n      \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n    }\n  ]\n}"}],"structuredContent":{"total":1,"counts":{"backlog":0,"todo":1,"in_progress":0,"done":0},"tasks":[{"id":"TB-1","title":"Alpha bug","status":"todo","tags":["Bug","ui"],"links":[{"url":"https://github.com/acme/repo/issues/1","title":"#1 Crash"}],"due":null,"source":null,"description":"Fix the CRASH on save","updatedAt":"2026-01-02T10:00:00.000Z"}]}}}
+<<< {"jsonrpc":"2.0","id":9,"result":{"content":[{"type":"text","text":"{\n  \"total\": 2,\n  \"counts\": {\n    \"backlog\": 1,\n    \"todo\": 1,\n    \"in_progress\": 0,\n    \"done\": 0\n  },\n  \"tasks\": [\n    {\n      \"id\": \"TB-1\",\n      \"title\": \"Alpha bug\",\n      \"status\": \"todo\",\n      \"tags\": [\n        \"Bug\",\n        \"ui\"\n      ],\n      \"links\": [\n        {\n          \"url\": \"https://github.com/acme/repo/issues/1\",\n          \"title\": \"#1 Crash\"\n        }\n      ],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"Fix the CRASH on save\",\n      \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-10\",\n      \"title\": \"Delta\",\n      \"status\": \"backlog\",\n      \"tags\": [\n        \"BUG\"\n      ],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2025-12-31T23:59:59.999Z\"\n    }\n  ]\n}"}],"structuredContent":{"total":2,"counts":{"backlog":1,"todo":1,"in_progress":0,"done":0},"tasks":[{"id":"TB-1","title":"Alpha bug","status":"todo","tags":["Bug","ui"],"links":[{"url":"https://github.com/acme/repo/issues/1","title":"#1 Crash"}],"due":null,"source":null,"description":"Fix the CRASH on save","updatedAt":"2026-01-02T10:00:00.000Z"},{"id":"TB-10","title":"Delta","status":"backlog","tags":["BUG"],"links":[],"due":null,"source":null,"description":"","updatedAt":"2025-12-31T23:59:59.999Z"}]}}}
+<<< {"jsonrpc":"2.0","id":10,"result":{"content":[{"type":"text","text":"{\n  \"total\": 5,\n  \"counts\": {\n    \"backlog\": 1,\n    \"todo\": 2,\n    \"in_progress\": 1,\n    \"done\": 1\n  },\n  \"tasks\": [\n    {\n      \"id\": \"TB-2\",\n      \"title\": \"Beta feature\",\n      \"status\": \"in_progress\",\n      \"tags\": [\n        \"feature\"\n      ],\n      \"links\": [\n        {\n          \"url\": \"https://www.notion.so/x\",\n          \"title\": null\n        }\n      ],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-03T00:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-1\",\n      \"title\": \"Alpha bug\",\n      \"status\": \"todo\",\n      \"tags\": [\n        \"Bug\",\n        \"ui\"\n      ],\n      \"links\": [\n        {\n          \"url\": \"https://github.com/acme/repo/issues/1\",\n          \"title\": \"#1 Crash\"\n        }\n      ],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"Fix the CRASH on save\",\n      \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-3\",\n      \"title\": \"Gamma\",\n      \"status\": \"done\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"line1\\nline2 with Needle\",\n      \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-4\",\n      \"title\": \"Epsilon tie\",\n      \"status\": \"todo\",\n      \"tags\": [\n        \"ui\"\n      ],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-10\",\n      \"title\": \"Delta\",\n      \"status\": \"backlog\",\n      \"tags\": [\n        \"BUG\"\n      ],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2025-12-31T23:59:59.999Z\"\n    }\n  ]\n}"}],"structuredContent":{"total":5,"counts":{"backlog":1,"todo":2,"in_progress":1,"done":1},"tasks":[{"id":"TB-2","title":"Beta feature","status":"in_progress","tags":["feature"],"links":[{"url":"https://www.notion.so/x","title":null}],"due":null,"source":null,"description":"","updatedAt":"2026-01-03T00:00:00.000Z"},{"id":"TB-1","title":"Alpha bug","status":"todo","tags":["Bug","ui"],"links":[{"url":"https://github.com/acme/repo/issues/1","title":"#1 Crash"}],"due":null,"source":null,"description":"Fix the CRASH on save","updatedAt":"2026-01-02T10:00:00.000Z"},{"id":"TB-3","title":"Gamma","status":"done","tags":[],"links":[],"due":null,"source":null,"description":"line1\nline2 with Needle","updatedAt":"2026-01-02T10:00:00.000Z"},{"id":"TB-4","title":"Epsilon tie","status":"todo","tags":["ui"],"links":[],"due":null,"source":null,"description":"","updatedAt":"2026-01-02T10:00:00.000Z"},{"id":"TB-10","title":"Delta","status":"backlog","tags":["BUG"],"links":[],"due":null,"source":null,"description":"","updatedAt":"2025-12-31T23:59:59.999Z"}]}}}
+<<< {"jsonrpc":"2.0","id":11,"result":{"content":[{"type":"text","text":"{\n  \"total\": 2,\n  \"counts\": {\n    \"backlog\": 0,\n    \"todo\": 2,\n    \"in_progress\": 0,\n    \"done\": 0\n  },\n  \"tasks\": [\n    {\n      \"id\": \"TB-1\",\n      \"title\": \"Alpha bug\",\n      \"status\": \"todo\",\n      \"tags\": [\n        \"Bug\",\n        \"ui\"\n      ],\n      \"links\": [\n        {\n          \"url\": \"https://github.com/acme/repo/issues/1\",\n          \"title\": \"#1 Crash\"\n        }\n      ],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"Fix the CRASH on save\",\n      \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n    },\n    {\n      \"id\": \"TB-4\",\n      \"title\": \"Epsilon tie\",\n      \"status\": \"todo\",\n      \"tags\": [\n        \"ui\"\n      ],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"\",\n      \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n    }\n  ]\n}"}],"structuredContent":{"total":2,"counts":{"backlog":0,"todo":2,"in_progress":0,"done":0},"tasks":[{"id":"TB-1","title":"Alpha bug","status":"todo","tags":["Bug","ui"],"links":[{"url":"https://github.com/acme/repo/issues/1","title":"#1 Crash"}],"due":null,"source":null,"description":"Fix the CRASH on save","updatedAt":"2026-01-02T10:00:00.000Z"},{"id":"TB-4","title":"Epsilon tie","status":"todo","tags":["ui"],"links":[],"due":null,"source":null,"description":"","updatedAt":"2026-01-02T10:00:00.000Z"}]}}}
+<<< {"jsonrpc":"2.0","id":12,"result":{"content":[{"type":"text","text":"{\n  \"total\": 1,\n  \"counts\": {\n    \"backlog\": 0,\n    \"todo\": 0,\n    \"in_progress\": 0,\n    \"done\": 1\n  },\n  \"tasks\": [\n    {\n      \"id\": \"TB-3\",\n      \"title\": \"Gamma\",\n      \"status\": \"done\",\n      \"tags\": [],\n      \"links\": [],\n      \"due\": null,\n      \"source\": null,\n      \"description\": \"line1\\nline2 with Needle\",\n      \"updatedAt\": \"2026-01-02T10:00:00.000Z\"\n    }\n  ]\n}"}],"structuredContent":{"total":1,"counts":{"backlog":0,"todo":0,"in_progress":0,"done":1},"tasks":[{"id":"TB-3","title":"Gamma","status":"done","tags":[],"links":[],"due":null,"source":null,"description":"line1\nline2 with Needle","updatedAt":"2026-01-02T10:00:00.000Z"}]}}}
+<<< {"jsonrpc":"2.0","id":13,"result":{"content":[{"type":"text","text":"{\n  \"total\": 0,\n  \"counts\": {\n    \"backlog\": 0,\n    \"todo\": 0,\n    \"in_progress\": 0,\n    \"done\": 0\n  },\n  \"tasks\": []\n}"}],"structuredContent":{"total":0,"counts":{"backlog":0,"todo":0,"in_progress":0,"done":0},"tasks":[]}}}
+<<< {"jsonrpc":"2.0","id":14,"result":{"content":[{"type":"text","text":"{\n  \"total\": 0,\n  \"counts\": {\n    \"backlog\": 0,\n    \"todo\": 0,\n    \"in_progress\": 0,\n    \"done\": 0\n  },\n  \"tasks\": []\n}"}],"structuredContent":{"total":0,"counts":{"backlog":0,"todo":0,"in_progress":0,"done":0},"tasks":[]}}}
+# ---- scratch dir state after run ----
+=== board.json
+{
+  "version": 1,
+  "nextNumber": 20,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "Alpha bug",
+      "description": "Fix the CRASH on save",
+      "status": "todo",
+      "tags": [
+        "Bug",
+        "ui"
+      ],
+      "links": [
+        {
+          "url": "https://github.com/acme/repo/issues/1",
+          "title": "#1 Crash",
+          "kind": "github",
+          "state": "ok"
+        }
+      ],
+      "runs": [],
+      "createdAt": "2026-01-01T10:00:00.000Z",
+      "updatedAt": "2026-01-02T10:00:00.000Z"
+    },
+    {
+      "id": "TB-2",
+      "title": "Beta feature",
+      "description": "",
+      "status": "in_progress",
+      "tags": [
+        "feature"
+      ],
+      "links": [
+        {
+          "url": "https://www.notion.so/x",
+          "title": null,
+          "kind": "notion",
+          "state": "error",
+          "error": "needs_reauth"
+        }
+      ],
+      "runs": [
+        {
+          "threadId": "mcp:abc",
+          "projectId": "p1",
+          "providerId": "claudeAgent",
+          "modelId": "claude-opus-5-5",
+          "options": {
+            "effort": "high",
+            "fastMode": false
+          },
+          "url": "t3code://threads/env/mcp%3Aabc",
+          "startedAt": "2026-01-03T00:00:00.000Z"
+        }
+      ],
+      "createdAt": "2026-01-01T11:00:00.000Z",
+      "updatedAt": "2026-01-03T00:00:00.000Z"
+    },
+    {
+      "id": "TB-3",
+      "title": "Gamma",
+      "description": "line1\nline2 with Needle",
+      "status": "done",
+      "tags": [],
+      "links": [],
+      "runs": [],
+      "createdAt": "2026-01-01T12:00:00.000Z",
+      "updatedAt": "2026-01-02T10:00:00.000Z"
+    },
+    {
+      "id": "TB-10",
+      "title": "Delta",
+      "description": "",
+      "status": "backlog",
+      "tags": [
+        "BUG"
+      ],
+      "links": [],
+      "runs": [],
+      "createdAt": "2026-01-01T13:00:00.000Z",
+      "updatedAt": "2025-12-31T23:59:59.999Z"
+    },
+    {
+      "id": "TB-4",
+      "title": "Epsilon tie",
+      "description": "",
+      "status": "todo",
+      "tags": [
+        "ui"
+      ],
+      "links": [],
+      "runs": [],
+      "createdAt": "2026-01-01T13:00:00.000Z",
+      "updatedAt": "2026-01-02T10:00:00.000Z"
+    }
+  ]
+}\n(EOF)
+

@@ -1,0 +1,29 @@
+# scenario: 32-framing-and-id-echo
+# note: lone CR splits lines; id values are echoed through a JS JSON roundtrip (1.0 -> 1, 1e2 -> 100, -0 -> 0, big ints lose precision); duplicate keys: last wins; unicode escapes decoded; lone-surrogate escapes re-escaped
+# env: {} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+>>> {"jsonrpc":"2.0","id":1,"method":"ping"}{"jsonrpc":"2.0","id":2,"method":"ping"}
+>>> {"jsonrpc":"2.0","id":1.0,"method":"ping"}
+>>> {"jsonrpc":"2.0","id":1e2,"method":"ping"}
+>>> {"jsonrpc":"2.0","id":-0,"method":"ping"}
+>>> {"jsonrpc":"2.0","id":12345678901234567890,"method":"ping"}
+>>> {"jsonrpc":"2.0","id":0.1,"method":"ping"}
+>>> {"jsonrpc":"2.0","id":"caf\u00e9 \ud83d\ude00 \ud83d x","method":"ping"}
+>>> {"jsonrpc":"2.0","id":7,"id":8,"method":"ping"}
+>>> {"jsonrpc":"2.0","id":9,"method":"ping","method":"nope"}
+>>> {"jsonrpc":"2.0","id":[1,2],"method":"ping"}
+>>> {"jsonrpc":"2.0","id":10,"method":"ping","params":{"__proto__":{"x":1}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":9,"error":{"code":-32601,"message":"Method not found: nope"}}
+<<< {"jsonrpc":"2.0","id":1,"result":{}}
+<<< {"jsonrpc":"2.0","id":2,"result":{}}
+<<< {"jsonrpc":"2.0","id":1,"result":{}}
+<<< {"jsonrpc":"2.0","id":100,"result":{}}
+<<< {"jsonrpc":"2.0","id":0,"result":{}}
+<<< {"jsonrpc":"2.0","id":12345678901234567000,"result":{}}
+<<< {"jsonrpc":"2.0","id":0.1,"result":{}}
+<<< {"jsonrpc":"2.0","id":"café 😀 \ud83d x","result":{}}
+<<< {"jsonrpc":"2.0","id":8,"result":{}}
+<<< {"jsonrpc":"2.0","id":[1,2],"result":{}}
+<<< {"jsonrpc":"2.0","id":10,"result":{}}
+# ---- scratch dir state after run ----

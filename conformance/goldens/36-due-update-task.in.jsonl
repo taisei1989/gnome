@@ -1,0 +1,24 @@
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","title":"omitted due is kept"}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","due":"2026-04-01 18:45:30"}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","due":"2026-04-02"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","due":null}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","due":"2026-04-03"}}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","due":""}}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-2","due":"  2026-05-05T05:05  "}}}
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-2","due":"   "}}}
+{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-2","due":"2026-02-30"}}}
+{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-2","due":"later"}}}
+{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-2","due":5}}}
+{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-2","due":["x"]}}}
+{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-2","due":true}}}
+{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-2","due":{}}}}
+{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-2","status":"done","due":"bad"}}}
+{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-2","title":"","due":"bad"}}}
+{"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-2","status":"bogus","due":"bad"}}}
+{"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-2","due":"bad","source":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}
+{"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-2","due":"bad","add_links":["ftp://x"]}}}
+{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-2","due":5,"tags":5}}}
+{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-2","source":5,"due":5}}}
+{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-99","due":"bad"}}}
+{"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-99","due":5}}}
+{"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}}

@@ -1,0 +1,17 @@
+{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"Unknown tool: nope"}}
+{"jsonrpc":"2.0","id":2,"error":{"code":-32602,"message":"Unknown tool: undefined"}}
+{"jsonrpc":"2.0","id":3,"error":{"code":-32602,"message":"Unknown tool: undefined"}}
+{"jsonrpc":"2.0","id":4,"error":{"code":-32602,"message":"Unknown tool: undefined"}}
+{"jsonrpc":"2.0","id":5,"error":{"code":-32602,"message":"Unknown tool: 5"}}
+{"jsonrpc":"2.0","id":6,"error":{"code":-32602,"message":"arguments must be an object"}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"arguments must be an object"}}
+{"jsonrpc":"2.0","id":8,"error":{"code":-32602,"message":"arguments must be an object"}}
+{"jsonrpc":"2.0","id":9,"result":{"content":[{"type":"text","text":"{\n  \"total\": 0,\n  \"counts\": {\n    \"backlog\": 0,\n    \"todo\": 0,\n    \"in_progress\": 0,\n    \"done\": 0\n  },\n  \"tasks\": []\n}"}],"structuredContent":{"total":0,"counts":{"backlog":0,"todo":0,"in_progress":0,"done":0},"tasks":[]}}}
+{"jsonrpc":"2.0","id":10,"result":{"content":[{"type":"text","text":"{\n  \"total\": 0,\n  \"counts\": {\n    \"backlog\": 0,\n    \"todo\": 0,\n    \"in_progress\": 0,\n    \"done\": 0\n  },\n  \"tasks\": []\n}"}],"structuredContent":{"total":0,"counts":{"backlog":0,"todo":0,"in_progress":0,"done":0},"tasks":[]}}}
+{"jsonrpc":"2.0","id":11,"result":{"content":[{"type":"text","text":"{\n  \"total\": 0,\n  \"counts\": {\n    \"backlog\": 0,\n    \"todo\": 0,\n    \"in_progress\": 0,\n    \"done\": 0\n  },\n  \"tasks\": []\n}"}],"structuredContent":{"total":0,"counts":{"backlog":0,"todo":0,"in_progress":0,"done":0},"tasks":[]}}}
+{"jsonrpc":"2.0","id":12,"result":{"content":[{"type":"text","text":"id is required"}],"isError":true}}
+{"jsonrpc":"2.0","id":13,"result":{"content":[{"type":"text","text":"id must be a string"}],"isError":true}}
+{"jsonrpc":"2.0","id":14,"result":{"content":[{"type":"text","text":"id must be a string"}],"isError":true}}
+{"jsonrpc":"2.0","id":15,"result":{"content":[{"type":"text","text":"Task TB-1 not found"}],"isError":true}}
+{"jsonrpc":"2.0","id":16,"result":{"content":[{"type":"text","text":"Task  not found"}],"isError":true}}
+{"jsonrpc":"2.0","id":17,"error":{"code":-32602,"message":"Unknown tool: LIST_TASKS"}}

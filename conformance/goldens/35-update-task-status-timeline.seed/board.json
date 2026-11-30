@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "nextNumber": 10,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "walk the statuses",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "TB-2",
+      "title": "has a future comment and a run",
+      "description": "",
+      "status": "todo",
+      "tags": [],
+      "links": [],
+      "timeline": [
+        {
+          "kind": "run",
+          "at": "2025-12-31T00:30:00.000Z",
+          "threadId": "mcp:t",
+          "projectId": "p1",
+          "providerId": "claudeAgent",
+          "modelId": "claude-opus-5-5",
+          "options": {
+            "effort": "high",
+            "fastMode": false
+          },
+          "url": "t3code://threads/env/mcp%3At"
+        },
+        {
+          "kind": "comment",
+          "at": "2099-01-01T00:00:00.000Z",
+          "body": "future comment"
+        }
+      ],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    }
+  ]
+}

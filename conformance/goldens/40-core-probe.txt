@@ -1,0 +1,706 @@
+# core-probe: pure `core` functions of the pinned reference (v0.2.0) under TZ=Asia/Tokyo, frozen clock 2026-01-01T00:00:00.000Z +1000ms per new Date()
+## Date.parse acceptance (isoOrNull / date())
+"2026-01-01T00:00:00.000Z"               valid 2026-01-01T00:00:00.000Z
+"2026-01-01"                             valid 2026-01-01T00:00:00.000Z
+"2026-01-01T00:00:00"                    valid 2025-12-31T15:00:00.000Z
+"2026-01-01T00:00:00+09:00"              valid 2025-12-31T15:00:00.000Z
+"2026-01-01 00:00:00"                    valid 2025-12-31T15:00:00.000Z
+"2026-1-1"                               valid 2025-12-31T15:00:00.000Z
+"Jan 1, 2026"                            valid 2025-12-31T15:00:00.000Z
+"1 January 2026"                         valid 2025-12-31T15:00:00.000Z
+"Thu, 01 Jan 2026 00:00:00 GMT"          valid 2026-01-01T00:00:00.000Z
+"2026/01/01"                             valid 2025-12-31T15:00:00.000Z
+"01/02/2026"                             valid 2026-01-01T15:00:00.000Z
+"0"                                      valid 1999-12-31T15:00:00.000Z
+"1"                                      valid 2000-12-31T15:00:00.000Z
+"12"                                     valid 2001-11-30T15:00:00.000Z
+"2026"                                   valid 2026-01-01T00:00:00.000Z
+"2026-13-01"                             INVALID
+"2026-02-30"                             valid 2026-03-02T00:00:00.000Z
+"2026-02-31T00:00:00Z"                   valid 2026-03-03T00:00:00.000Z
+""                                       INVALID
+" "                                      INVALID
+"garbage"                                INVALID
+"T"                                      INVALID
+"2026-01-01T24:00:00Z"                   valid 2026-01-02T00:00:00.000Z
+"2026-01-01T25:00:00Z"                   INVALID
+"+002026-01-01T00:00:00Z"                valid 2026-01-01T00:00:00.000Z
+"2026-01-01T00:00:00.123456Z"            valid 2026-01-01T00:00:00.123Z
+"2026-01-01T00:00Z"                      valid 2026-01-01T00:00:00.000Z
+"2026-01-01Z"                            valid 2026-01-01T00:00:00.000Z
+
+## normalizeTags
+["a","A"," a ","","  ",5(String),null(String)]             => ["a","5","null"]
+[undefined, {} , [1,2]]                                    => ["undefined","[object Object]","1,2"]
+İ vs i̇ vs I                                               => ["İ","I","ı"]
+Σ final sigma ΑΣ vs ας                                     => ["ΑΣ"]
+ß vs SS                                                    => ["ß","SS"]
+NBSP/zero-width trim                                       => ["x","​x​","y","z"]
+
+## filterTasks
+tag i̇x lower                                              => 1
+query ""                                                   => 1
+query "tb-1\nfoo"                                          => 1
+
+## ticketPrompt
+minimal                                                    => "# TB-1 T"
+description whitespace-only                                => "# TB-1 T"
+full                                                       => "# TB-12 Title\n\nline1\nline2\n\nTags: a, b c\n\nLinks:\n- X Title: https://x.test/\n- https://y.test/\n- https://z.test/"
+
+## reconcileRun
+undefined wanted                                           => {"projectId":"p1","providerId":"claudeAgent","modelId":"m1","options":{"effort":"high","fast":false}}
+null wanted                                                => {"projectId":"p1","providerId":"claudeAgent","modelId":"m1","options":{"effort":"high","fast":false}}
+string wanted                                              => {"projectId":"p1","providerId":"claudeAgent","modelId":"m1","options":{"effort":"high","fast":false}}
+valid full                                                 => {"projectId":"p2","providerId":"claudeAgent","modelId":"m1","options":{"effort":"low","fast":true}}
+unknown provider => first provider                         => {"projectId":"p1","providerId":"claudeAgent","modelId":"m1","options":{"effort":"high","fast":false}}
+model not in provider => first model                       => {"projectId":"p1","providerId":"codex","modelId":"c1","options":{"reasoningEffort":"medium"}}
+option value not allowed => default                        => {"projectId":"p1","providerId":"claudeAgent","modelId":"m1","options":{"effort":"high","fast":false}}
+options: extra keys dropped, [] => default                 => {"projectId":"p1","providerId":"claudeAgent","modelId":"m1","options":{"effort":"high","fast":false}}
+options is array                                           => {"projectId":"p1","providerId":"claudeAgent","modelId":"m1","options":{"effort":"high","fast":false}}
+options inherited key "constructor"                        => {"projectId":"p1","providerId":"z","modelId":"q","options":{"constructor":"a"}}
+no projects                                                => null
+no providers                                               => null
+provider with zero models                                  => THROWS "Cannot read properties of undefined (reading 'id')"
+
+## parseGithubTarget
+https://github.com/acme/repo                               => {"owner":"acme","repo":"repo","kind":"repo"}
+https://github.com/acme/repo/                              => {"owner":"acme","repo":"repo","kind":"repo"}
+https://www.github.com/acme/repo                           => {"owner":"acme","repo":"repo","kind":"repo"}
+https://github.com/acme/repo/issues/42                     => {"owner":"acme","repo":"repo","kind":"issues","number":"42"}
+https://github.com/acme/repo/pull/7                        => {"owner":"acme","repo":"repo","kind":"pull","number":"7"}
+https://github.com/acme/repo/pull/7/files                  => {"owner":"acme","repo":"repo","kind":"pull","number":"7"}
+https://github.com/acme/repo/issues/42/                    => {"owner":"acme","repo":"repo","kind":"issues","number":"42"}
+https://github.com/acme/repo/issues/42#issuecomment-1      => {"owner":"acme","repo":"repo","kind":"issues","number":"42"}
+https://github.com/acme/repo/issues/42?x=1                 => {"owner":"acme","repo":"repo","kind":"issues","number":"42"}
+https://github.com/acme/repo/issues                        => null
+https://github.com/acme/repo/issues/abc                    => null
+https://github.com/acme/repo/pulls                         => null
+https://github.com/acme/repo/tree/main                     => null
+https://github.com/acme                                    => null
+https://github.com/                                        => null
+https://github.com/./repo                                  => null
+https://github.com/../x                                    => null
+https://github.com/a/..                                    => null
+https://github.com/a/.                                     => null
+https://github.com/a/b.git                                 => {"owner":"a","repo":"b.git","kind":"repo"}
+https://github.com/a.b/c-d_e                               => {"owner":"a.b","repo":"c-d_e","kind":"repo"}
+https://github.com/a%20b/c                                 => null
+https://github.com/ａ/b                                     => null
+https://gist.github.com/a/b                                => null
+https://notgithub.com/a/b                                  => null
+https://github.com/a/b/issues/0                            => {"owner":"a","repo":"b","kind":"issues","number":"0"}
+https://github.com/a/b/issues/007                          => {"owner":"a","repo":"b","kind":"issues","number":"007"}
+https://github.com/a/b/issues/99999999999999999999         => {"owner":"a","repo":"b","kind":"issues","number":"99999999999999999999"}
+https://github.com/a/b/pull/7/commits/abc                  => {"owner":"a","repo":"b","kind":"pull","number":"7"}
+https://github.com/a/b/discussions/7                       => null
+https://WWW.GitHub.com/a/b                                 => {"owner":"a","repo":"b","kind":"repo"}
+https://github.com./a/b                                    => null
+https://github.com:443/a/b                                 => {"owner":"a","repo":"b","kind":"repo"}
+https://www.www.github.com/a/b                             => null
+
+## parseSlackTarget
+https://acme.slack.com/archives/C0123456789/p1700000000123456 => {"channel":"C0123456789","ts":"1700000000.123456"}
+https://acme.slack.com/archives/C0123456789/p1700000000123456/ => {"channel":"C0123456789","ts":"1700000000.123456"}
+https://acme.slack.com/archives/C0123456789/p1700000000123456?thread_ts=1700000000.000100&cid=C0123456789 => {"channel":"C0123456789","ts":"1700000000.123456"}
+https://acme.slack.com/archives/C0123456789/p170000000012345 => null
+https://acme.slack.com/archives/C0123456789/p17000000001234567 => null
+https://acme.slack.com/archives/c0123456789/p1700000000123456 => null
+https://acme.slack.com/archives/D0123/p1700000000123456    => {"channel":"D0123","ts":"1700000000.123456"}
+https://acme.slack.com/archives/C0123456789                => null
+https://slack.com/archives/C1/p1700000000123456            => {"channel":"C1","ts":"1700000000.123456"}
+https://anything.example/archives/C1/p1700000000123456     => {"channel":"C1","ts":"1700000000.123456"}
+https://acme.slack.com/archives/C1/p1700000000123456/extra => null
+https://acme.slack.com/archives/C1/p1700000000123456#frag  => {"channel":"C1","ts":"1700000000.123456"}
+
+## shellQuote
+"abc"                                                      => "'abc'"
+""                                                         => "''"
+"it's"                                                     => "'it'\\''s'"
+"'"                                                        => "''\\'''"
+"''"                                                       => "''\\'''\\'''"
+"a b"                                                      => "'a b'"
+"$HOME `x` \"q\" \\ \n"                                    => "'$HOME `x` \"q\" \\ \n'"
+"~/x"                                                      => "'~/x'"
+5                                                          => "'5'"
+null                                                       => "'null'"
+undefined                                                  => "'undefined'"
+"https://x/?a=1&b=2"                                       => "'https://x/?a=1&b=2'"
+
+## hostPathLabel / linkLabel
+"https://www.example.com/"                                 => "example.com"
+"https://example.com"                                      => "example.com"
+"https://example.com/a/b/"                                 => "example.com/a/b"
+"https://example.com/a/b/c?x=1"                            => "example.com/a/b/c?x=1"
+"https://example.com/a?query=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" => "example.com/a?query=aaaaaaaaaaaaaaaaaa…"
+"https://example.com/xxxxxxxxxxxxxxxxxxxxxxxxxxx"          => "example.com/xxxxxxxxxxxxxxxxxxxxxxxxxxx"
+"https://example.com/xxxxxxxxxxxxxxxxxxxxxxxxxxxx"         => "example.com/xxxxxxxxxxxxxxxxxxxxxxxxxx…"
+"https://example.com/xxxxxxxxxxxxxxxxxxxxxxxxxxxxx"        => "example.com/xxxxxxxxxxxxxxxxxxxxxxxxxx…"
+"https://example.com/あいうえお"                                => "example.com/%E3%81%82%E3%81%84%E3%81%8…"
+"https://example.com/😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"     => "example.com/%F0%9F%98%80%F0%9F%98%80%F…"
+"https://example.com//"                                    => "example.com/"
+"https://example.com/a//"                                  => "example.com/a/"
+"https://example.com/?"                                    => "example.com"
+"https://example.com/?q=1/"                                => "example.com/?q=1"
+"https://www.www.example.com/"                             => "www.example.com"
+"https://sub.www.example.com/"                             => "sub.www.example.com"
+"https://user:pw@example.com:8080/p"                       => "example.com/p"
+"https://[::1]:8080/p"                                     => "[::1]/p"
+"not a url"                                                => "not a url"
+""                                                         => ""
+"https://日本.jp/パス"                                         => "xn--wgv71a.jp/%E3%83%91%E3%82%B9"
+linkLabel title wins                                       => "T"
+linkLabel empty title                                      => "a.com/x"
+linkLabel null title                                       => "a.com/x"
+
+## notionTitleFromResult
+payload.title                                              => "Hello"
+payload.title empty => regex fallback on content           => "From content"
+payload string with "title"                                => "Quoted \"x\" é"
+payload string first title wins                            => "A"
+content blocks joined by \n                                => "Second"
+content block without text                                 => "T"
+title with only escapes                                    => null
+invalid escape \x                                          => null
+payload object w/o title, content[]                        => null
+payload object w/o title but content has title             => "T2"
+undefined                                                  => null
+title number                                               => "fallback"
+multi-line title via \n escape                             => "a\nb"
+payload is non-string non-object (number)                  => "c"
+
+## slackTitleFromResult
+payload.messages array                                     => "Hello @bob in #general @here link https://b.com end"
+payload array                                              => "plain"
+payload.messages string THREAD:                            => "Release scope?"
+THREAD with trailing [..] only last                        => "a [x] b"
+THREAD empty                                               => "Slackメッセージ"
+quoted > line                                              => "quoted text here"
+labeled message:                                           => "the body"
+labeled text: (case-insens)                                => "hi there"
+first non-meta line                                        => "real line"
+first non-meta, bracket prefix strip                       => "hello"
+bracket prefix short (<4) not stripped                     => "[abc] hello"
+all meta lines => fallback                                 => "Slackメッセージ"
+empty payload => fallback                                  => "Slackメッセージ"
+content blocks fallback                                    => "from content"
+no payload no content                                      => "Slackメッセージ"
+undefined                                                  => "Slackメッセージ"
+80 chars exact                                             => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+81 chars => 80 + ellipsis                                  => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"
+81 emoji (code points) => 80 + ellipsis                    => "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…"
+whitespace collapse                                        => "a b c"
+user mention w/o name                                      => "@user hi"
+<!channel|chan> / <!subteam^S1|@grp>                       => "@channel @ev <!subteam^S1|@grp>"
+messages[0].text not string => string path                 => "fb"
+messages empty array                                       => "fb2"
+
+## setLinkMeta / resetLinkMeta
+setLinkMeta ok                                             => {"id":"TB-1","title":"t","description":"","status":"todo","tags":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"c","updatedAt":"u","links":[{"url":"https://a.com/","title":"A","kind":"web","state":"ok"},{"url":"https://b.com/","title":"B","kind":"web","state":"ok"}]}
+setLinkMeta error w/ code                                  => {"url":"https://b.com/","title":null,"kind":"web","state":"error","error":"gh_not_found"}
+setLinkMeta error w/o code                                 => {"url":"https://b.com/","title":"x","kind":"web","state":"error"}
+setLinkMeta ok clears error and keeps updatedAt            => "u"
+setLinkMeta pending w/ undefined title                     => {"url":"https://a.com/","title":null,"kind":"web","state":"pending"}
+setLinkMeta unknown task                                   => THROWS "Task TB-9 not found"
+setLinkMeta unknown link                                   => THROWS "Link not found on TB-1: https://zzz.com/"
+resetLinkMeta                                              => {"board":{"version":1,"nextNumber":3,"tasks":[{"id":"TB-1","title":"t","description":"","status":"todo","tags":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"c","updatedAt":"u","links":[{"url":"https://a.com/","title":null,"kind":"web","state":"pending"},{"url":"https://b.com/","title":null,"kind":"web","state":"pending"}]}]}}
+resetLinkMeta result has no .task                          => ["board"]
+
+## addedTasks / undelivered / markDelivered / noticeBody
+addedTasks                                                 => ["TB-3","TB-4"]
+undelivered                                                => ["a","b","d","e"]
+markDelivered only undelivered ids                         => [{"id":"a","deliveredAt":"NOW"},{"id":"b","deliveredAt":"old"},{"id":"c","deliveredAt":null}]
+noticeBody joins with \n                                   => "a\nb"
+noticeBody exactly 300                                     => 300
+noticeBody 301 => 299 + …                                  => [300,"xx…"]
+noticeBody two 200 => 299 + …                              => [300,"yyyy…"]
+noticeBody splits surrogate pair                           => [300,"d83d","…"]
+noticeBody empty list                                      => ""
+validateNotice trims                                       => "hi"
+NOTICE_MAX/KEEP                                            => [300,50]
+
+## appendNotification
+shape                                                      => {"id":"ID","message":"hello","createdAt":"NOW","deliveredAt":null}
+keeps last 50                                              => 50
+id pattern (n-<Date.now() base36, 8>-<random base36, 6>)   => true
+
+## parseConfig
+""                                                         => {"mcp":{"enabled":true}}
+"x"                                                        => {"mcp":{"enabled":true}}
+"{}"                                                       => {"mcp":{"enabled":true}}
+"{\"mcp\":{\"enabled\":false}}"                            => {"mcp":{"enabled":false}}
+"{\"mcp\":{\"enabled\":true}}"                             => {"mcp":{"enabled":true}}
+"{\"mcp\":{\"enabled\":0}}"                                => {"mcp":{"enabled":true}}
+"{\"mcp\":null}"                                           => {"mcp":{"enabled":true}}
+"null"                                                     => {"mcp":{"enabled":true}}
+"[]"                                                       => {"mcp":{"enabled":true}}
+"\"s\""                                                    => {"mcp":{"enabled":true}}
+
+## parseDue (canonical due; throws a verbatim message)  [v0.2.0]
+DUE_PATTERN source (informational)                         => "^(\\d{4})-(\\d{2})-(\\d{2})(?:[T ](\\d{2}):(\\d{2})(?::(\\d{2}))?)?$ on raw.trim()"
+"2026-03-15"                                               => "2026-03-15"
+"2026-03-15T09:30"                                         => "2026-03-15T09:30"
+"2026-03-15 09:30"                                         => "2026-03-15T09:30"
+"2026-03-15T09:30:45"                                      => "2026-03-15T09:30"
+"2026-03-15 09:30:59"                                      => "2026-03-15T09:30"
+"2026-03-15T00:00"                                         => "2026-03-15T00:00"
+"2026-03-15T23:59"                                         => "2026-03-15T23:59"
+"2026-03-15T23:59:59"                                      => "2026-03-15T23:59"
+"  2026-03-15  "                                           => "2026-03-15"
+"\t2026-03-15T09:30\n"                                     => "2026-03-15T09:30"
+"﻿2026-03-15"                                              => "2026-03-15"
+" 2026-03-15 "                                             => "2026-03-15"
+"2026-3-15"                                                => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-3-15"
+"26-03-15"                                                 => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 26-03-15"
+"2026-03-15T9:30"                                          => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15T9:30"
+"2026-03-15T09:3"                                          => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15T09:3"
+"2026-03-15T24:00"                                         => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15T24:00"
+"2026-03-15T23:60"                                         => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15T23:60"
+"2026-03-15T23:59:60"                                      => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15T23:59:60"
+"2026-03-15T09:30:5"                                       => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15T09:30:5"
+"2026-03-15T09:30Z"                                        => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15T09:30Z"
+"2026-03-15T09:30+09:00"                                   => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15T09:30+09:00"
+"2026-03-15t09:30"                                         => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15t09:30"
+"2026-03-15  09:30"                                        => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15  09:30"
+"2026-03-15T 09:30"                                        => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15T 09:30"
+"2026-03-15 "                                              => "2026-03-15"
+"2026-03-15T"                                              => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15T"
+"2026-03-15T09"                                            => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15T09"
+"20260315"                                                 => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 20260315"
+"2026/03/15"                                               => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026/03/15"
+"2026-03-15 09:30:45.123"                                  => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15 09:30:45.123"
+"２０２６-03-15"                                               => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): ２０２６-03-15"
+"2026-03-15​"                                              => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15​"
+"+2026-03-15"                                              => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): +2026-03-15"
+"2026-03-15\n2026-03-16"                                   => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15\n2026-03-16"
+""                                                         => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): "
+"   "                                                      => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time):    "
+"tomorrow"                                                 => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): tomorrow"
+"2024-02-29"                                               => "2024-02-29"
+"2026-02-29"                                               => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-02-29"
+"1900-02-29"                                               => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 1900-02-29"
+"2000-02-29"                                               => "2000-02-29"
+"2100-02-29"                                               => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2100-02-29"
+"0000-02-29"                                               => "0000-02-29"
+"0001-02-29"                                               => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 0001-02-29"
+"0004-02-29"                                               => "0004-02-29"
+"9999-12-31"                                               => "9999-12-31"
+"9999-12-31T23:59"                                         => "9999-12-31T23:59"
+"0000-01-01"                                               => "0000-01-01"
+"2026-02-28"                                               => "2026-02-28"
+"2026-02-30"                                               => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-02-30"
+"2026-04-30"                                               => "2026-04-30"
+"2026-04-31"                                               => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-04-31"
+"2026-06-31"                                               => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-06-31"
+"2026-09-31"                                               => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-09-31"
+"2026-11-31"                                               => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-11-31"
+"2026-01-31"                                               => "2026-01-31"
+"2026-12-31"                                               => "2026-12-31"
+"2026-00-10"                                               => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-00-10"
+"2026-13-01"                                               => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-13-01"
+"2026-01-00"                                               => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-01-00"
+"2026-01-32"                                               => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-01-32"
+"2026-12-32"                                               => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-12-32"
+"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+"2026-03-15xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+null                                                       => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): null"
+undefined                                                  => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): undefined"
+5                                                          => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 5"
+true                                                       => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): true"
+{}                                                         => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): [object Object]"
+[]                                                         => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): "
+["2026-03-15"]                                             => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15"
+{}                                                         => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 2026-03-15"
+
+## parseSource (SOURCE_MAX=200, UTF-16 units of the TRIMMED value; null/undefined/blank => null)  [v0.2.0]
+SOURCE_MAX                                                 => 200
+undefined                                                  => null
+null                                                       => null
+""                                                         => null
+"  "                                                       => null
+gcal:abc                                                   => "gcal:abc"
+padded                                                     => "gcal:abc"
+inner newline kept                                         => "a\nb"
+inner spaces kept                                          => "a  b"
+case kept                                                  => "GCal:ABC"
+a x200                                                     => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+a x201                                                     => THROWS "source must be at most 200 characters"
+" "+a x200+" " (trim first)                                => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+" "+a x201+" "                                             => THROWS "source must be at most 200 characters"
+emoji x100 = 200 units                                     => "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+emoji x101 = 202 units                                     => THROWS "source must be at most 200 characters"
+é(precomposed) x200                                        => "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+e+U+0301 x100 = 200 units                                  => "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+e+U+0301 x101 = 202 units, 101 graphemes                   => THROWS "source must be at most 200 characters"
+BOM wrapped (trimmed)                                      => "abc"
+ZWSP prefix (NOT trimmed)                                  => "​abc"
+NBSP wrapped                                               => "abc"
+5                                                          => THROWS "source must be a string"
+true                                                       => THROWS "source must be a string"
+{}                                                         => THROWS "source must be a string"
+[]                                                         => THROWS "source must be a string"
+["a"]                                                      => THROWS "source must be a string"
+source of 200 units stores as-is, 201 stored value dropped on parse (storedSource) => [200,null,"x",null,null,null,null]
+
+## localStamp / dueEnd / isOverdue  [v0.2.0]  (TZ=Asia/Tokyo; more zones in 40-core-probe-localtime.txt)
+localStamp() with the frozen clock (2026-01-01T00:00:00Z)  => "2026-01-01T09:00"
+localStamp(new Date("2026-12-31T16:00:00Z")) year rollover in JST => "2027-01-01T01:00"
+localStamp drops seconds/ms                                => "2026-06-01T12:34"
+localStamp pads year to 4 digits                           => "0005-01-01T12:00"
+localStamp pads month/day/hour/minute                      => "2026-03-05T04:07"
+dueEnd date-only => T23:59                                 => "2026-03-15T23:59"
+dueEnd with time unchanged                                 => "2026-03-15T09:30"
+isOverdue todo due="2026-03-14" now=2026-03-15T09:30       => true
+isOverdue todo due="2026-03-15" now=2026-03-15T09:30       => false
+isOverdue todo due="2026-03-16" now=2026-03-15T09:30       => false
+isOverdue todo due="2026-03-14T23:59" now=2026-03-15T09:30 => true
+isOverdue todo due="2026-03-15T09:29" now=2026-03-15T09:30 => true
+isOverdue todo due="2026-03-15T09:30" now=2026-03-15T09:30 => false
+isOverdue todo due="2026-03-15T09:31" now=2026-03-15T09:30 => false
+isOverdue todo due=null now=2026-03-15T09:30               => false
+isOverdue todo due="" now=2026-03-15T09:30                 => false
+isOverdue done due=2020-01-01                              => false
+isOverdue in_progress/backlog due=2020-01-01               => [true,true]
+bare-date due is overdue only from the next day 00:00 (now=23:59 / next 00:00) => [false,true]
+now given as a date-only string is compared as TEXT (2026-03-15 vs 2026-03-15T23:59) => [true,false]
+isOverdue default now = localStamp() of the frozen clock (2026-01-01T09:00 JST) => [true,false,true]
+
+## filterTasks: source / sourcePrefix / overdue / dueBy  [v0.2.0]  (explicit now=2026-03-15T09:30)
+source gcal:evt1 (exact, case-sensitive)                   => "TB-1"
+source "" (no filter)                                      => "TB-1,TB-2,TB-3,TB-4,TB-5,TB-6,TB-7,TB-8"
+source undefined                                           => "TB-1,TB-2,TB-3,TB-4,TB-5,TB-6,TB-7,TB-8"
+source " gcal:evt1" (not trimmed)                          => ""
+source "gcal:" exact                                       => "TB-6"
+sourcePrefix "gcal:"                                       => "TB-1,TB-2,TB-6"
+sourcePrefix "GCAL:"                                       => "TB-3"
+sourcePrefix ""                                            => "TB-1,TB-2,TB-3,TB-4,TB-5,TB-6,TB-7,TB-8"
+sourcePrefix "g"                                           => "TB-1,TB-2,TB-6"
+sourcePrefix "gcal:evt1x"                                  => ""
+sourcePrefix lone high surrogate \ud83d matches 😀x (UTF-16 startsWith) => "TB-7"
+sourcePrefix "e" matches e+U+0301+x (code units, not graphemes) => "TB-8"
+sourcePrefix "é" (precomposed) vs decomposed source        => ""
+source + sourcePrefix (both must hold)                     => "TB-1"
+source + conflicting sourcePrefix                          => ""
+overdue true                                               => "TB-1,TB-3"
+overdue false                                              => "TB-2,TB-4,TB-5,TB-6,TB-7,TB-8"
+overdue undefined (no filter)                              => "TB-1,TB-2,TB-3,TB-4,TB-5,TB-6,TB-7,TB-8"
+overdue "true" (not a boolean => ignored)                  => "TB-1,TB-2,TB-3,TB-4,TB-5,TB-6,TB-7,TB-8"
+overdue 1 (ignored)                                        => "TB-1,TB-2,TB-3,TB-4,TB-5,TB-6,TB-7,TB-8"
+overdue null (ignored)                                     => "TB-1,TB-2,TB-3,TB-4,TB-5,TB-6,TB-7,TB-8"
+dueBy 2026-03-15 (end of day, inclusive; no-due never)     => "TB-1,TB-2,TB-3,TB-4,TB-6"
+dueBy 2026-03-15T09:30 (inclusive)                         => "TB-1,TB-3,TB-4,TB-6"
+dueBy 2026-03-15T09:29                                     => "TB-1,TB-3,TB-6"
+dueBy "" (no filter)                                       => "TB-1,TB-2,TB-3,TB-4,TB-5,TB-6,TB-7,TB-8"
+dueBy undefined                                            => "TB-1,TB-2,TB-3,TB-4,TB-5,TB-6,TB-7,TB-8"
+dueBy 2099-12-31                                           => "TB-1,TB-2,TB-3,TB-4,TB-6,TB-7,TB-8"
+dueBy 2019-12-31                                           => ""
+overdue true + dueBy 2026-03-15                            => "TB-1,TB-3"
+overdue false + dueBy 2026-03-15                           => "TB-2,TB-4,TB-6"
+overdue true + status todo                                 => "TB-1"
+overdue true + sourcePrefix gcal:                          => "TB-1"
+now defaults to localStamp() (frozen: 2026-01-01T09:00 JST): overdue true => ""
+
+## updateTask: status transitions => timeline (moveToStatus), due/source patches, ignored patch.parent  [v0.2.0]  (now=2026-02-01T00:00:00.000Z)
+backlog -> backlog                                         => ["backlog",[]]
+backlog -> todo                                            => ["todo",[]]
+backlog -> in_progress                                     => ["in_progress",[]]
+backlog -> done                                            => ["done",["completed(\"\")@2026-02-01T00:00:00.000Z"]]
+todo -> backlog                                            => ["backlog",[]]
+todo -> todo                                               => ["todo",[]]
+todo -> in_progress                                        => ["in_progress",[]]
+todo -> done                                               => ["done",["completed(\"\")@2026-02-01T00:00:00.000Z"]]
+in_progress -> backlog                                     => ["backlog",[]]
+in_progress -> todo                                        => ["todo",[]]
+in_progress -> in_progress                                 => ["in_progress",[]]
+in_progress -> done                                        => ["done",["completed(\"\")@2026-02-01T00:00:00.000Z"]]
+done -> backlog                                            => ["backlog",["reopened@2026-02-01T00:00:00.000Z"]]
+done -> todo                                               => ["todo",["reopened@2026-02-01T00:00:00.000Z"]]
+done -> in_progress                                        => ["in_progress",["reopened@2026-02-01T00:00:00.000Z"]]
+done -> done                                               => ["done",[]]
+status unchanged on a done task adds nothing (updatedAt still bumps) => [["completed(\"R\")@2026-01-02T00:00:00.000Z"],"2026-02-01T00:00:00.000Z"]
+invalid status                                             => THROWS "Invalid status \"Done\". Use one of: backlog, todo, in_progress, done"
+not found precedes validation                              => THROWS "Task TB-9 not found"
+new items sort among existing ones (a 2099 comment stays after the new completed) => ["completed(\"\")@2026-02-01T00:00:00.000Z","comment@2099-01-01T00:00:00.000Z"]
+same instant: new item goes AFTER an existing item with the same time (stable sort) => ["comment@2026-02-01T00:00:00.000Z","completed(\"\")@2026-02-01T00:00:00.000Z"]
+same instant across formats (+09:00 vs Z)                  => ["comment@2026-02-01T09:00:00+09:00","completed(\"\")@2026-02-01T00:00:00.000Z"]
+due: "2026-03-15 09:30:59" -> canonical                    => "2026-03-15T09:30"
+due: "" / null clear; undefined keeps                      => [null,null,"2026-03-15","2026-03-15"]
+due: 5                                                     => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): 5"
+due: "  " (blank is NOT a clear)                           => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time):   "
+source: "" / "  " / null clear; undefined keeps; trims     => [null,null,null,"a:b","x:y"]
+source: 5                                                  => THROWS "source must be a string"
+source: 201 chars                                          => THROWS "source must be at most 200 characters"
+application order: title error beats due error             => THROWS "title must not be empty"
+application order: due error beats source error and tags/links => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): x"
+application order: source error beats link error           => THROWS "source must be a string"
+patch.parent is ignored (no re-parenting through updateTask) => null
+patch.timeline / patch.runs are ignored                    => []
+addRun appends a run item (sorted), dedupes by threadId    => [[{"kind":"run","at":"2026-01-05T00:00:00.000Z","threadId":"t","projectId":"p","providerId":"x","modelId":"m","options":{"a":"b"},"url":"t3code://x"}],1]
+addRun with the legacy field name startedAt (no `at`) => Invalid run => THROWS "Invalid run"
+addRun invalid                                             => THROWS "Invalid run"
+
+## completeTask(board, id, {report}, now)  [v0.2.0]  (now=2026-02-01T00:00:00.000Z; noop = same board object returned, nothing changes, updatedAt untouched)
+todo + "R"                                                 => {"noop":false,"status":"done","updatedAt":"2026-02-01T00:00:00.000Z","timeline":["completed(\"R\")@2026-02-01T00:00:00.000Z"],"reports":["R"]}
+todo + "  R  " (trimmed)                                   => {"noop":false,"status":"done","updatedAt":"2026-02-01T00:00:00.000Z","timeline":["completed(\"R\")@2026-02-01T00:00:00.000Z"],"reports":["R"]}
+todo + undefined                                           => {"noop":false,"status":"done","updatedAt":"2026-02-01T00:00:00.000Z","timeline":["completed(\"\")@2026-02-01T00:00:00.000Z"],"reports":[""]}
+todo + (no options object at all)                          => {"noop":false,"status":"done","updatedAt":"2026-01-01T00:00:16.000Z","timeline":["completed(\"\")@2026-01-01T00:00:16.000Z"],"reports":[""]}
+todo + ""                                                  => {"noop":false,"status":"done","updatedAt":"2026-02-01T00:00:00.000Z","timeline":["completed(\"\")@2026-02-01T00:00:00.000Z"],"reports":[""]}
+todo + "   \n"                                             => {"noop":false,"status":"done","updatedAt":"2026-02-01T00:00:00.000Z","timeline":["completed(\"\")@2026-02-01T00:00:00.000Z"],"reports":[""]}
+todo + null                                                => {"noop":false,"status":"done","updatedAt":"2026-02-01T00:00:00.000Z","timeline":["completed(\"\")@2026-02-01T00:00:00.000Z"],"reports":[""]}
+todo + 5 (String(report))                                  => {"noop":false,"status":"done","updatedAt":"2026-02-01T00:00:00.000Z","timeline":["completed(\"5\")@2026-02-01T00:00:00.000Z"],"reports":["5"]}
+todo + true                                                => {"noop":false,"status":"done","updatedAt":"2026-02-01T00:00:00.000Z","timeline":["completed(\"true\")@2026-02-01T00:00:00.000Z"],"reports":["true"]}
+todo + ["a","b"]                                           => {"noop":false,"status":"done","updatedAt":"2026-02-01T00:00:00.000Z","timeline":["completed(\"a,b\")@2026-02-01T00:00:00.000Z"],"reports":["a,b"]}
+todo + {}                                                  => {"noop":false,"status":"done","updatedAt":"2026-02-01T00:00:00.000Z","timeline":["completed(\"[object Object]\")@2026-02-01T00:00:00.000Z"],"reports":["[object Object]"]}
+backlog + "R"                                              => {"noop":false,"status":"done","updatedAt":"2026-02-01T00:00:00.000Z","timeline":["completed(\"R\")@2026-02-01T00:00:00.000Z"],"reports":["R"]}
+in_progress + "R"                                          => {"noop":false,"status":"done","updatedAt":"2026-02-01T00:00:00.000Z","timeline":["completed(\"R\")@2026-02-01T00:00:00.000Z"],"reports":["R"]}
+done[completed("")] + "R" => attached, original `at` kept  => {"noop":false,"status":"done","updatedAt":"2026-02-01T00:00:00.000Z","timeline":["completed(\"R\")@2026-01-02T00:00:00.000Z"],"reports":["R"]}
+done[completed("")] + ""                                   => {"noop":true,"status":"done","updatedAt":"2026-01-10T00:00:00.000Z","timeline":["completed(\"\")@2026-01-02T00:00:00.000Z"],"reports":[""]}
+done[completed("")] + undefined                            => {"noop":true,"status":"done","updatedAt":"2026-01-10T00:00:00.000Z","timeline":["completed(\"\")@2026-01-02T00:00:00.000Z"],"reports":[""]}
+done[completed("A")] + "A"                                 => {"noop":true,"status":"done","updatedAt":"2026-01-10T00:00:00.000Z","timeline":["completed(\"A\")@2026-01-02T00:00:00.000Z"],"reports":["A"]}
+done[completed("A")] + " A " (trim equal)                  => {"noop":true,"status":"done","updatedAt":"2026-01-10T00:00:00.000Z","timeline":["completed(\"A\")@2026-01-02T00:00:00.000Z"],"reports":["A"]}
+done[completed("A")] + ""                                  => {"noop":true,"status":"done","updatedAt":"2026-01-10T00:00:00.000Z","timeline":["completed(\"A\")@2026-01-02T00:00:00.000Z"],"reports":["A"]}
+done[completed("A")] + "B" => error                        => THROWS "TB-1 is already done with a different completion report"
+done[] (hand-edited, no status item) + ""                  => {"noop":true,"status":"done","updatedAt":"2026-01-10T00:00:00.000Z","timeline":[],"reports":[]}
+done[] + "R" => appended completed@now                     => {"noop":false,"status":"done","updatedAt":"2026-02-01T00:00:00.000Z","timeline":["completed(\"R\")@2026-02-01T00:00:00.000Z"],"reports":["R"]}
+done[run only] + "R"                                       => {"noop":false,"status":"done","updatedAt":"2026-02-01T00:00:00.000Z","timeline":["run@2026-01-02T00:00:00.000Z","completed(\"R\")@2026-02-01T00:00:00.000Z"],"reports":["R"]}
+done[completed("A"), reopened] + "R" => appended (last status item is reopened) => {"noop":false,"status":"done","updatedAt":"2026-02-01T00:00:00.000Z","timeline":["completed(\"A\")@2026-01-02T00:00:00.000Z","reopened@2026-01-03T00:00:00.000Z","completed(\"R\")@2026-02-01T00:00:00.000Z"],"reports":["A","R"]}
+done[completed("A"), reopened] + ""                        => {"noop":true,"status":"done","updatedAt":"2026-01-10T00:00:00.000Z","timeline":["completed(\"A\")@2026-01-02T00:00:00.000Z","reopened@2026-01-03T00:00:00.000Z"],"reports":["A"]}
+done[reopened, completed("")] + "R" => attached to the LAST status item => {"noop":false,"status":"done","updatedAt":"2026-02-01T00:00:00.000Z","timeline":["reopened@2026-01-02T00:00:00.000Z","completed(\"R\")@2026-01-03T00:00:00.000Z"],"reports":["R"]}
+done[completed("A"), comment, run] + "A" => comment/run skipped when looking for the last status item => {"noop":true,"status":"done","updatedAt":"2026-01-10T00:00:00.000Z","timeline":["completed(\"A\")@2026-01-02T00:00:00.000Z","comment@2026-01-03T00:00:00.000Z","run@2026-01-04T00:00:00.000Z"],"reports":["A"]}
+done[completed("A"), comment, run] + "Z" => error          => THROWS "TB-1 is already done with a different completion report"
+done[completed("A"), completed("")] + "R" => attached to the LAST one => {"noop":false,"status":"done","updatedAt":"2026-02-01T00:00:00.000Z","timeline":["completed(\"A\")@2026-01-02T00:00:00.000Z","completed(\"R\")@2026-01-03T00:00:00.000Z"],"reports":["A","R"]}
+done[completed(""), completed("B")] + "A" => error (last has a report) => THROWS "TB-1 is already done with a different completion report"
+done[completed("")]+comment after + "R" => attached, comment stays last => {"noop":false,"status":"done","updatedAt":"2026-02-01T00:00:00.000Z","timeline":["completed(\"R\")@2026-01-02T00:00:00.000Z","comment@2026-01-03T00:00:00.000Z"],"reports":["R"]}
+todo[comment@2099] + "R" => completed sorts BEFORE the 2099 comment => {"noop":false,"status":"done","updatedAt":"2026-02-01T00:00:00.000Z","timeline":["completed(\"R\")@2026-02-01T00:00:00.000Z","comment@2099-01-01T00:00:00.000Z"],"reports":["R"]}
+todo[comment@now] + "R" => same instant keeps recorded order (completed after) => {"noop":false,"status":"done","updatedAt":"2026-02-01T00:00:00.000Z","timeline":["comment@2026-02-01T00:00:00.000Z","completed(\"R\")@2026-02-01T00:00:00.000Z"],"reports":["R"]}
+todo[completed("old"), reopened] + "R" => 2nd completed item => {"noop":false,"status":"done","updatedAt":"2026-02-01T00:00:00.000Z","timeline":["completed(\"old\")@2026-01-02T00:00:00.000Z","reopened@2026-01-03T00:00:00.000Z","completed(\"R\")@2026-02-01T00:00:00.000Z"],"reports":["old","R"]}
+not found                                                  => THROWS "Task TB-9 not found"
+returns { board, task } (keys)                             => ["board","task"]
+error message embeds the id as passed                      => THROWS "TB-1 is already done with a different completion report"
+
+## addComment(board, id, body, now)  [v0.2.0, app-side only; the MCP server has no add_comment tool]
+"hello"                                                    => {"updatedAt":"2026-02-01T00:00:00.000Z","timeline":[{"kind":"comment","at":"2026-02-01T00:00:00.000Z","body":"hello"}]}
+"  padded \n inner  \n kept  "                             => {"updatedAt":"2026-02-01T00:00:00.000Z","timeline":[{"kind":"comment","at":"2026-02-01T00:00:00.000Z","body":"padded \n inner  \n kept"}]}
+empty                                                      => THROWS "comment must not be empty"
+whitespace                                                 => THROWS "comment must not be empty"
+undefined                                                  => THROWS "comment must not be empty"
+null                                                       => THROWS "comment must not be empty"
+5 (non-string => empty)                                    => THROWS "comment must not be empty"
+{} (non-string => empty)                                   => THROWS "comment must not be empty"
+["a"] (non-string => empty)                                => THROWS "comment must not be empty"
+sorted after earlier items, before later ones              => {"updatedAt":"2026-02-01T00:00:00.000Z","timeline":[{"kind":"comment","at":"2026-01-01T00:00:00.000Z","body":"early"},{"kind":"comment","at":"2026-02-01T00:00:00.000Z","body":"mid"},{"kind":"comment","at":"2099-01-01T00:00:00.000Z","body":"future"}]}
+same instant => after the existing one                     => {"updatedAt":"2026-02-01T00:00:00.000Z","timeline":[{"kind":"comment","at":"2026-02-01T00:00:00.000Z","body":"first"},{"kind":"comment","at":"2026-02-01T00:00:00.000Z","body":"second"}]}
+not found (checked before the empty-body check)            => THROWS "Task TB-9 not found"
+other tasks untouched                                      => "2026-01-01T00:00:00.000Z"
+comment on a done task does not change status or other items => ["done",["completed(\"A\")@2026-01-02T00:00:00.000Z","comment@2026-02-01T00:00:00.000Z"]]
+
+## subIssues(tasks, id) / deleteTask / addTask parent+due+source  [v0.2.0]
+subIssues(TB-1) = direct children, board order             => ["TB-2","TB-4"]
+subIssues(TB-2)                                            => ["TB-3"]
+subIssues(TB-5) none                                       => []
+subIssues(unknown)                                         => []
+subIssues(null) = the ROOT tasks (parent === null)         => ["TB-1","TB-5"]
+subIssues(undefined) matches tasks whose parent is undefined (none for parsed tasks) => []
+deleteTask(TB-1): children detached (parent null), their updatedAt untouched, grandchild keeps its parent => {"removed":"TB-1","rest":[["TB-2",null,"U-TB-2"],["TB-3","TB-2","U-TB-3"],["TB-4",null,"U-TB-4"],["TB-5",null,"U-TB-5"]],"nextNumber":9}
+deleteTask(TB-3) leaf                                      => [["TB-1",null],["TB-2","TB-1"],["TB-4","TB-1"],["TB-5",null]]
+deleteTask not found                                       => THROWS "Task TB-99 not found"
+deleteTask returns { board, task } (keys)                  => ["board","task"]
+addTask parent found => stored as the found task id        => "TB-2"
+addTask parent not found                                   => THROWS "Task TB-99 not found"
+addTask parent ""/null/undefined => null                   => [null,null,null]
+addTask parent 5 (non-string) => not found                 => THROWS "Task 5 not found"
+addTask parent is matched exactly (case/space)             => ["Task tb-1 not found","Task  TB-1 not found"]
+addTask order: title error first                           => THROWS "title must not be empty"
+addTask order: status error before due                     => THROWS "Invalid status \"x\". Use one of: backlog, todo, in_progress, done"
+addTask order: link error before due                       => THROWS "Invalid link (only http/https URLs): ftp://x"
+addTask order: due error before source                     => THROWS "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): x"
+addTask order: source error before parent                  => THROWS "source must be at most 200 characters"
+addTask full v0.2.0 shape (key order)                      => {"id":"TB-9","title":"New","description":"d","status":"backlog","tags":["t"],"links":[{"url":"https://a.com/","title":null,"kind":"web","state":"pending"}],"timeline":[],"due":"2026-03-15T09:30","source":"gcal:1","parent":"TB-1","createdAt":"2026-02-01T00:00:00.000Z","updatedAt":"2026-02-01T00:00:00.000Z"}
+addTask never sets timeline items (even with status done)  => []
+addTask source 5 (core)                                    => THROWS "source must be a string"
+
+## descriptionLines / checklistProgress / toggleChecklistItem  [v0.2.0]
+TASK_LINE = ^(\s*)(?:[-*+]|\d{1,9}[.)])\s+\[([ xX])\](?=\s|$)   FENCE_LINE = ^\s*(`{3,}|~{3,})(.*)$   indentWidth: TAB=4, any other char=1
+-- empty string
+   {"kind":"text","line":0,"text":""}
+   progress: {"done":0,"total":0}
+-- basic bullets / numbers
+   {"kind":"task","line":0,"indent":0,"checked":false,"text":"a"}
+   {"kind":"task","line":1,"indent":0,"checked":true,"text":"b"}
+   {"kind":"task","line":2,"indent":0,"checked":true,"text":"c"}
+   {"kind":"task","line":3,"indent":0,"checked":false,"text":"d"}
+   {"kind":"task","line":4,"indent":0,"checked":true,"text":"e"}
+   {"kind":"task","line":5,"indent":0,"checked":false,"text":"f"}
+   {"kind":"task","line":6,"indent":0,"checked":true,"text":"g"}
+   {"kind":"task","line":7,"indent":0,"checked":false,"text":"nine digits"}
+   {"kind":"text","line":8,"text":"1234567890. [ ] ten digits (not a task)"}
+   progress: {"done":4,"total":8}
+-- near misses (all text)
+   {"kind":"text","line":0,"text":"-[ ] x"}
+   {"kind":"text","line":1,"text":"- [] x"}
+   {"kind":"text","line":2,"text":"- [  ] x"}
+   {"kind":"text","line":3,"text":"- [y] x"}
+   {"kind":"text","line":4,"text":"[ ] x"}
+   {"kind":"text","line":5,"text":"- [ ]x"}
+   {"kind":"text","line":6,"text":"- [x]y"}
+   {"kind":"text","line":7,"text":"> - [ ] quote"}
+   {"kind":"text","line":8,"text":"1.[ ] x"}
+   {"kind":"text","line":9,"text":"1 [ ] x"}
+   {"kind":"text","line":10,"text":"- (x) y"}
+   {"kind":"task","line":11,"indent":0,"checked":false,"text":"nbsp-after-bracket-is-whitespace"}
+   progress: {"done":0,"total":1}
+-- empty / spaced text
+   {"kind":"task","line":0,"indent":0,"checked":false,"text":""}
+   {"kind":"task","line":1,"indent":0,"checked":false,"text":""}
+   {"kind":"task","line":2,"indent":0,"checked":false,"text":"  spaced   "}
+   {"kind":"task","line":3,"indent":0,"checked":true,"text":"tab text"}
+   {"kind":"task","line":4,"indent":0,"checked":false,"text":"nbsp text"}
+   progress: {"done":1,"total":5}
+-- text after bracket: one leading whitespace char removed, rest kept
+   {"kind":"task","line":0,"indent":0,"checked":false,"text":"  three spaces"}
+   {"kind":"task","line":1,"indent":0,"checked":true,"text":"\ttab after space"}
+   progress: {"done":1,"total":2}
+-- indent widths (tab = 4, NBSP = 1)
+   {"kind":"task","line":0,"indent":0,"checked":false,"text":"a"}
+   {"kind":"task","line":1,"indent":2,"checked":false,"text":"b"}
+   {"kind":"task","line":2,"indent":4,"checked":false,"text":"c"}
+   {"kind":"task","line":3,"indent":4,"checked":false,"text":"d"}
+   {"kind":"task","line":4,"indent":8,"checked":false,"text":"e"}
+   {"kind":"task","line":5,"indent":5,"checked":false,"text":"f (space+tab = 1+4)"}
+   {"kind":"task","line":6,"indent":2,"checked":false,"text":"g (NBSP x2)"}
+   {"kind":"task","line":7,"indent":8,"checked":false,"text":"h (8 spaces is still a task, no code-block rule)"}
+   progress: {"done":0,"total":8}
+-- fence ``` swallows tasks until closed
+   {"kind":"text","line":0,"text":"before"}
+   {"kind":"text","line":1,"text":"```"}
+   {"kind":"text","line":2,"text":"- [ ] in fence"}
+   {"kind":"text","line":3,"text":"```"}
+   {"kind":"task","line":4,"indent":0,"checked":false,"text":"after fence"}
+   progress: {"done":0,"total":1}
+-- fence with info string opens; closing fence must have NO info
+   {"kind":"text","line":0,"text":"```js"}
+   {"kind":"text","line":1,"text":"- [ ] in"}
+   {"kind":"text","line":2,"text":"```js"}
+   {"kind":"text","line":3,"text":"- [ ] still in (```js does not close)"}
+   {"kind":"text","line":4,"text":"```"}
+   {"kind":"task","line":5,"indent":0,"checked":false,"text":"out"}
+   progress: {"done":0,"total":1}
+-- tilde fence; closing needs the same char
+   {"kind":"text","line":0,"text":"~~~"}
+   {"kind":"text","line":1,"text":"- [ ] in"}
+   {"kind":"text","line":2,"text":"```"}
+   {"kind":"text","line":3,"text":"- [ ] still in (backticks do not close ~~~)"}
+   {"kind":"text","line":4,"text":"~~~"}
+   {"kind":"task","line":5,"indent":0,"checked":false,"text":"out"}
+   progress: {"done":0,"total":1}
+-- closing fence must be at least as long as the opener
+   {"kind":"text","line":0,"text":"````"}
+   {"kind":"text","line":1,"text":"- [ ] in"}
+   {"kind":"text","line":2,"text":"```"}
+   {"kind":"text","line":3,"text":"- [ ] still in (3 < 4)"}
+   {"kind":"text","line":4,"text":"`````"}
+   {"kind":"task","line":5,"indent":0,"checked":false,"text":"out (5 >= 4)"}
+   progress: {"done":0,"total":1}
+-- shorter / longer / indented / trailing-space closing fences
+   {"kind":"text","line":0,"text":"```"}
+   {"kind":"text","line":1,"text":"- [ ] in"}
+   {"kind":"text","line":2,"text":"   ```   "}
+   {"kind":"task","line":3,"indent":0,"checked":false,"text":"out1"}
+   {"kind":"text","line":4,"text":"~~~~"}
+   {"kind":"text","line":5,"text":"- [ ] in2"}
+   {"kind":"text","line":6,"text":"~~~~~~~~"}
+   {"kind":"task","line":7,"indent":0,"checked":false,"text":"out2"}
+   progress: {"done":0,"total":2}
+-- unclosed fence swallows the rest
+   {"kind":"task","line":0,"indent":0,"checked":false,"text":"before"}
+   {"kind":"text","line":1,"text":"```"}
+   {"kind":"text","line":2,"text":"- [ ] swallowed"}
+   {"kind":"text","line":3,"text":"- [x] swallowed too"}
+   progress: {"done":0,"total":1}
+-- backtick fence with a backtick in the info string is NOT a fence (inline code); a bare ``` line afterwards DOES open one
+   {"kind":"text","line":0,"text":"```a`b"}
+   {"kind":"task","line":1,"indent":0,"checked":false,"text":"counts (the ```a`b line is not a fence)"}
+   {"kind":"text","line":2,"text":"``` "}
+   {"kind":"text","line":3,"text":"- [ ] swallowed (the line above opened a fence)"}
+   progress: {"done":0,"total":1}
+-- tilde fence may contain backticks in the info string
+   {"kind":"text","line":0,"text":"~~~ a`b"}
+   {"kind":"text","line":1,"text":"- [ ] in fence"}
+   {"kind":"text","line":2,"text":"~~~"}
+   {"kind":"task","line":3,"indent":0,"checked":false,"text":"out"}
+   progress: {"done":0,"total":1}
+-- two backticks / four-space indented fence
+   {"kind":"text","line":0,"text":"``"}
+   {"kind":"task","line":1,"indent":0,"checked":false,"text":"counts"}
+   {"kind":"text","line":2,"text":"    ```"}
+   {"kind":"text","line":3,"text":"- [ ] swallowed (indented fence still opens)"}
+   {"kind":"text","line":4,"text":"    ```"}
+   {"kind":"task","line":5,"indent":0,"checked":false,"text":"counts again"}
+   progress: {"done":0,"total":2}
+-- fence line inside a list item
+   {"kind":"text","line":0,"text":"- item"}
+   {"kind":"text","line":1,"text":"  ```"}
+   {"kind":"text","line":2,"text":"  - [ ] in"}
+   {"kind":"text","line":3,"text":"  ```"}
+   {"kind":"task","line":4,"indent":2,"checked":false,"text":"out"}
+   progress: {"done":0,"total":1}
+-- CRLF: \r stripped from text, line numbers by \n
+   {"kind":"text","line":0,"text":"a"}
+   {"kind":"task","line":1,"indent":0,"checked":false,"text":"x"}
+   {"kind":"task","line":2,"indent":0,"checked":true,"text":"y"}
+   {"kind":"text","line":3,"text":""}
+   progress: {"done":1,"total":2}
+-- lone CR is NOT a line separator
+   {"kind":"text","line":0,"text":"a\r- [ ] x"}
+   {"kind":"task","line":1,"indent":0,"checked":true,"text":"y"}
+   progress: {"done":1,"total":1}
+-- U+2028 / U+2029 are not separators; `.` cannot match them so a fence line containing one is not a fence
+   {"kind":"task","line":0,"indent":0,"checked":false,"text":"a - [ ] b"}
+   {"kind":"text","line":1,"text":"```x y"}
+   {"kind":"task","line":2,"indent":0,"checked":false,"text":"counts (the ``` line above is not a fence)"}
+   {"kind":"task","line":3,"indent":0,"checked":false,"text":"  tail"}
+   progress: {"done":0,"total":3}
+-- trailing newline gives a final empty text line
+   {"kind":"task","line":0,"indent":0,"checked":false,"text":"a"}
+   {"kind":"text","line":1,"text":""}
+   progress: {"done":0,"total":1}
+-- task marker in the middle of text
+   {"kind":"text","line":0,"text":"text - [ ] not at line start"}
+   progress: {"done":0,"total":0}
+-- uppercase X and mixed
+   {"kind":"task","line":0,"indent":0,"checked":true,"text":"a"}
+   {"kind":"task","line":1,"indent":0,"checked":true,"text":"b"}
+   {"kind":"task","line":2,"indent":0,"checked":false,"text":"c"}
+   progress: {"done":2,"total":3}
+-- inline code / html not special
+   {"kind":"text","line":0,"text":"`- [ ] x`"}
+   {"kind":"text","line":1,"text":"<!-- - [ ] y -->"}
+   {"kind":"task","line":2,"indent":0,"checked":false,"text":"z"}
+   progress: {"done":0,"total":1}
+-- toggleChecklistItem(description, lineIndex)  (line = index into description.split("\n"))
+unchecked -> checked                                       => {"changed":true,"result":"- [x] a\n- [x] b"}
+checked -> unchecked                                       => {"changed":true,"result":"- [ ] a\n- [ ] b"}
+X -> space                                                 => {"changed":true,"result":"- [ ] a"}
+star / plus / numbered / paren                             => {"changed":true,"result":"* [ ] a\n+ [ ] b\n1. [ ] c\n2) [x] d"}
+indented                                                   => {"changed":true,"result":"x\n    - [x] deep"}
+tab between marker and bracket                             => {"changed":true,"result":"-\t[x] a"}
+text line => unchanged (same string)                       => {"changed":false,"result":"plain\n- [ ] a"}
+line out of range                                          => {"changed":false,"result":"- [ ] a"}
+negative                                                   => {"changed":false,"result":"- [ ] a"}
+fractional                                                 => {"changed":false,"result":"- [ ] a"}
+string index "1" (JS coerces)                              => {"changed":true,"result":"- [ ] a\n- [x] b"}
+NaN                                                        => {"changed":false,"result":"- [ ] a"}
+undefined                                                  => {"changed":false,"result":"- [ ] a"}
+inside a fence => unchanged                                => {"changed":false,"result":"```\n- [ ] a\n```"}
+CRLF preserved                                             => {"changed":true,"result":"a\r\n- [x] x\r\n- [x] y\r\n"}
+only the marked line changes; trailing text kept           => {"changed":true,"result":"- [x] a [ ] b\n- [ ] c"}
+empty-text task                                            => {"changed":true,"result":"- [x]"}
+two toggles round-trip                                     => {"changed":true,"result":"- [ ] a"}
+progress counts task lines outside fences only             => {"done":2,"total":3}
+progress of text without tasks                             => {"done":0,"total":0}
+descriptionLines(non-string) throws                        => THROWS "Cannot read properties of undefined (reading 'split')"
+
+## ticketPrompt ignores the v0.2.0 fields (unchanged from v0.1.0)
+with due/source/parent/timeline set                        => "# TB-5 T\n\nd\n\nTags: a"
+
+## resolveParents via parseBoard (see also goldens 44-*)
+chain / missing / self / 2-cycle / leads-into-cycle / non-string => {"TB-1":null,"TB-2":"TB-1","TB-3":"TB-2","TB-4":null,"TB-5":null,"TB-6":null,"TB-7":null,"TB-8":null,"TB-9":null,"TB-10":null,"TB-11":null}

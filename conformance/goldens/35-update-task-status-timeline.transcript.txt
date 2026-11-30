@@ -1,0 +1,133 @@
+# scenario: 35-update-task-status-timeline
+# note: update_task status changes: entering done appends completed(report ""), leaving done appends reopened, every other move is silent, same-status is a no-op for the timeline (updatedAt still bumps); items sort by Date.parse among existing items (a 2099 comment stays last); invalid status / title aborts the whole patch
+# env: {} TZ=Asia/Tokyo freeze=2026-01-01T00:00:00.000Z +1000ms per new Date() call
+# freeze = new Date() (no args) deterministic, Date.now() real, Math.random seeded; ">>>" = line written to server stdin, "<<<" = line read from server stdout, "!!!" = stderr
+# seed (scratch dir before the run): files ["board.json"] in 35-update-task-status-timeline.seed/
+>>> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"in_progress"}}}
+>>> {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"backlog"}}}
+>>> {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"todo"}}}
+>>> {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"done"}}}
+>>> {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"done"}}}
+>>> {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"in_progress"}}}
+>>> {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"done"}}}
+>>> {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"backlog"}}}
+>>> {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"todo"}}}
+>>> {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"done"}}}
+>>> {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-1"}}}
+>>> {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"done","title":"same status, new title"}}}
+>>> {"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"bogus","title":"not applied"}}}
+>>> {"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-1","status":"todo","title":""}}}
+>>> {"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-1"}}}
+>>> {"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-2","status":"done"}}}
+>>> {"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-2","status":"in_progress"}}}
+>>> {"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"get_task","arguments":{"id":"TB-2"}}}
+>>> {"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"update_task","arguments":{"id":"TB-3","status":"done"}}}
+# ---- stdout (raw, in arrival order) ----
+<<< {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"walk the statuses\",\n  \"description\": \"\",\n  \"status\": \"in_progress\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:02.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"walk the statuses","description":"","status":"in_progress","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:02.000Z"}}}
+<<< {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"walk the statuses\",\n  \"description\": \"\",\n  \"status\": \"backlog\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:05.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"walk the statuses","description":"","status":"backlog","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:05.000Z"}}}
+<<< {"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"walk the statuses\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:08.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"walk the statuses","description":"","status":"todo","tags":[],"links":[],"timeline":[],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:08.000Z"}}}
+<<< {"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"walk the statuses\",\n  \"description\": \"\",\n  \"status\": \"done\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:11.000Z\",\n      \"report\": \"\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:11.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"walk the statuses","description":"","status":"done","tags":[],"links":[],"timeline":[{"kind":"completed","at":"2026-01-01T00:00:11.000Z","report":""}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:11.000Z"}}}
+<<< {"jsonrpc":"2.0","id":5,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"walk the statuses\",\n  \"description\": \"\",\n  \"status\": \"done\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:11.000Z\",\n      \"report\": \"\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:14.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"walk the statuses","description":"","status":"done","tags":[],"links":[],"timeline":[{"kind":"completed","at":"2026-01-01T00:00:11.000Z","report":""}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:14.000Z"}}}
+<<< {"jsonrpc":"2.0","id":6,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"walk the statuses\",\n  \"description\": \"\",\n  \"status\": \"in_progress\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:11.000Z\",\n      \"report\": \"\"\n    },\n    {\n      \"kind\": \"reopened\",\n      \"at\": \"2026-01-01T00:00:17.000Z\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:17.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"walk the statuses","description":"","status":"in_progress","tags":[],"links":[],"timeline":[{"kind":"completed","at":"2026-01-01T00:00:11.000Z","report":""},{"kind":"reopened","at":"2026-01-01T00:00:17.000Z"}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:17.000Z"}}}
+<<< {"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"walk the statuses\",\n  \"description\": \"\",\n  \"status\": \"done\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:11.000Z\",\n      \"report\": \"\"\n    },\n    {\n      \"kind\": \"reopened\",\n      \"at\": \"2026-01-01T00:00:17.000Z\"\n    },\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:20.000Z\",\n      \"report\": \"\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:20.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"walk the statuses","description":"","status":"done","tags":[],"links":[],"timeline":[{"kind":"completed","at":"2026-01-01T00:00:11.000Z","report":""},{"kind":"reopened","at":"2026-01-01T00:00:17.000Z"},{"kind":"completed","at":"2026-01-01T00:00:20.000Z","report":""}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:20.000Z"}}}
+<<< {"jsonrpc":"2.0","id":8,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"walk the statuses\",\n  \"description\": \"\",\n  \"status\": \"backlog\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:11.000Z\",\n      \"report\": \"\"\n    },\n    {\n      \"kind\": \"reopened\",\n      \"at\": \"2026-01-01T00:00:17.000Z\"\n    },\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:20.000Z\",\n      \"report\": \"\"\n    },\n    {\n      \"kind\": \"reopened\",\n      \"at\": \"2026-01-01T00:00:23.000Z\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:23.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"walk the statuses","description":"","status":"backlog","tags":[],"links":[],"timeline":[{"kind":"completed","at":"2026-01-01T00:00:11.000Z","report":""},{"kind":"reopened","at":"2026-01-01T00:00:17.000Z"},{"kind":"completed","at":"2026-01-01T00:00:20.000Z","report":""},{"kind":"reopened","at":"2026-01-01T00:00:23.000Z"}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:23.000Z"}}}
+<<< {"jsonrpc":"2.0","id":9,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"walk the statuses\",\n  \"description\": \"\",\n  \"status\": \"todo\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:11.000Z\",\n      \"report\": \"\"\n    },\n    {\n      \"kind\": \"reopened\",\n      \"at\": \"2026-01-01T00:00:17.000Z\"\n    },\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:20.000Z\",\n      \"report\": \"\"\n    },\n    {\n      \"kind\": \"reopened\",\n      \"at\": \"2026-01-01T00:00:23.000Z\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:26.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"walk the statuses","description":"","status":"todo","tags":[],"links":[],"timeline":[{"kind":"completed","at":"2026-01-01T00:00:11.000Z","report":""},{"kind":"reopened","at":"2026-01-01T00:00:17.000Z"},{"kind":"completed","at":"2026-01-01T00:00:20.000Z","report":""},{"kind":"reopened","at":"2026-01-01T00:00:23.000Z"}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:26.000Z"}}}
+<<< {"jsonrpc":"2.0","id":10,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"walk the statuses\",\n  \"description\": \"\",\n  \"status\": \"done\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:11.000Z\",\n      \"report\": \"\"\n    },\n    {\n      \"kind\": \"reopened\",\n      \"at\": \"2026-01-01T00:00:17.000Z\"\n    },\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:20.000Z\",\n      \"report\": \"\"\n    },\n    {\n      \"kind\": \"reopened\",\n      \"at\": \"2026-01-01T00:00:23.000Z\"\n    },\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:29.000Z\",\n      \"report\": \"\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:29.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"walk the statuses","description":"","status":"done","tags":[],"links":[],"timeline":[{"kind":"completed","at":"2026-01-01T00:00:11.000Z","report":""},{"kind":"reopened","at":"2026-01-01T00:00:17.000Z"},{"kind":"completed","at":"2026-01-01T00:00:20.000Z","report":""},{"kind":"reopened","at":"2026-01-01T00:00:23.000Z"},{"kind":"completed","at":"2026-01-01T00:00:29.000Z","report":""}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:29.000Z"}}}
+<<< {"jsonrpc":"2.0","id":11,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"walk the statuses\",\n  \"description\": \"\",\n  \"status\": \"done\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:11.000Z\",\n      \"report\": \"\"\n    },\n    {\n      \"kind\": \"reopened\",\n      \"at\": \"2026-01-01T00:00:17.000Z\"\n    },\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:20.000Z\",\n      \"report\": \"\"\n    },\n    {\n      \"kind\": \"reopened\",\n      \"at\": \"2026-01-01T00:00:23.000Z\"\n    },\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:29.000Z\",\n      \"report\": \"\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:29.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"walk the statuses","description":"","status":"done","tags":[],"links":[],"timeline":[{"kind":"completed","at":"2026-01-01T00:00:11.000Z","report":""},{"kind":"reopened","at":"2026-01-01T00:00:17.000Z"},{"kind":"completed","at":"2026-01-01T00:00:20.000Z","report":""},{"kind":"reopened","at":"2026-01-01T00:00:23.000Z"},{"kind":"completed","at":"2026-01-01T00:00:29.000Z","report":""}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:29.000Z"}}}
+<<< {"jsonrpc":"2.0","id":12,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"same status, new title\",\n  \"description\": \"\",\n  \"status\": \"done\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:11.000Z\",\n      \"report\": \"\"\n    },\n    {\n      \"kind\": \"reopened\",\n      \"at\": \"2026-01-01T00:00:17.000Z\"\n    },\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:20.000Z\",\n      \"report\": \"\"\n    },\n    {\n      \"kind\": \"reopened\",\n      \"at\": \"2026-01-01T00:00:23.000Z\"\n    },\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:29.000Z\",\n      \"report\": \"\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:34.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"same status, new title","description":"","status":"done","tags":[],"links":[],"timeline":[{"kind":"completed","at":"2026-01-01T00:00:11.000Z","report":""},{"kind":"reopened","at":"2026-01-01T00:00:17.000Z"},{"kind":"completed","at":"2026-01-01T00:00:20.000Z","report":""},{"kind":"reopened","at":"2026-01-01T00:00:23.000Z"},{"kind":"completed","at":"2026-01-01T00:00:29.000Z","report":""}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:34.000Z"}}}
+<<< {"jsonrpc":"2.0","id":13,"result":{"content":[{"type":"text","text":"Invalid status \"bogus\". Use one of: backlog, todo, in_progress, done"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":14,"result":{"content":[{"type":"text","text":"title must not be empty"}],"isError":true}}
+<<< {"jsonrpc":"2.0","id":15,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-1\",\n  \"title\": \"same status, new title\",\n  \"description\": \"\",\n  \"status\": \"done\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:11.000Z\",\n      \"report\": \"\"\n    },\n    {\n      \"kind\": \"reopened\",\n      \"at\": \"2026-01-01T00:00:17.000Z\"\n    },\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:20.000Z\",\n      \"report\": \"\"\n    },\n    {\n      \"kind\": \"reopened\",\n      \"at\": \"2026-01-01T00:00:23.000Z\"\n    },\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:29.000Z\",\n      \"report\": \"\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:34.000Z\"\n}"}],"structuredContent":{"id":"TB-1","title":"same status, new title","description":"","status":"done","tags":[],"links":[],"timeline":[{"kind":"completed","at":"2026-01-01T00:00:11.000Z","report":""},{"kind":"reopened","at":"2026-01-01T00:00:17.000Z"},{"kind":"completed","at":"2026-01-01T00:00:20.000Z","report":""},{"kind":"reopened","at":"2026-01-01T00:00:23.000Z"},{"kind":"completed","at":"2026-01-01T00:00:29.000Z","report":""}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:34.000Z"}}}
+<<< {"jsonrpc":"2.0","id":16,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-2\",\n  \"title\": \"has a future comment and a run\",\n  \"description\": \"\",\n  \"status\": \"done\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [\n    {\n      \"kind\": \"run\",\n      \"at\": \"2025-12-31T00:30:00.000Z\",\n      \"threadId\": \"mcp:t\",\n      \"projectId\": \"p1\",\n      \"providerId\": \"claudeAgent\",\n      \"modelId\": \"claude-opus-5-5\",\n      \"options\": {\n        \"effort\": \"high\",\n        \"fastMode\": false\n      },\n      \"url\": \"t3code://threads/env/mcp%3At\"\n    },\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:45.000Z\",\n      \"report\": \"\"\n    },\n    {\n      \"kind\": \"comment\",\n      \"at\": \"2099-01-01T00:00:00.000Z\",\n      \"body\": \"future comment\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:45.000Z\"\n}"}],"structuredContent":{"id":"TB-2","title":"has a future comment and a run","description":"","status":"done","tags":[],"links":[],"timeline":[{"kind":"run","at":"2025-12-31T00:30:00.000Z","threadId":"mcp:t","projectId":"p1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","fastMode":false},"url":"t3code://threads/env/mcp%3At"},{"kind":"completed","at":"2026-01-01T00:00:45.000Z","report":""},{"kind":"comment","at":"2099-01-01T00:00:00.000Z","body":"future comment"}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:45.000Z"}}}
+<<< {"jsonrpc":"2.0","id":17,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-2\",\n  \"title\": \"has a future comment and a run\",\n  \"description\": \"\",\n  \"status\": \"in_progress\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [\n    {\n      \"kind\": \"run\",\n      \"at\": \"2025-12-31T00:30:00.000Z\",\n      \"threadId\": \"mcp:t\",\n      \"projectId\": \"p1\",\n      \"providerId\": \"claudeAgent\",\n      \"modelId\": \"claude-opus-5-5\",\n      \"options\": {\n        \"effort\": \"high\",\n        \"fastMode\": false\n      },\n      \"url\": \"t3code://threads/env/mcp%3At\"\n    },\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:45.000Z\",\n      \"report\": \"\"\n    },\n    {\n      \"kind\": \"reopened\",\n      \"at\": \"2026-01-01T00:00:48.000Z\"\n    },\n    {\n      \"kind\": \"comment\",\n      \"at\": \"2099-01-01T00:00:00.000Z\",\n      \"body\": \"future comment\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:48.000Z\"\n}"}],"structuredContent":{"id":"TB-2","title":"has a future comment and a run","description":"","status":"in_progress","tags":[],"links":[],"timeline":[{"kind":"run","at":"2025-12-31T00:30:00.000Z","threadId":"mcp:t","projectId":"p1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","fastMode":false},"url":"t3code://threads/env/mcp%3At"},{"kind":"completed","at":"2026-01-01T00:00:45.000Z","report":""},{"kind":"reopened","at":"2026-01-01T00:00:48.000Z"},{"kind":"comment","at":"2099-01-01T00:00:00.000Z","body":"future comment"}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:48.000Z"}}}
+<<< {"jsonrpc":"2.0","id":18,"result":{"content":[{"type":"text","text":"{\n  \"id\": \"TB-2\",\n  \"title\": \"has a future comment and a run\",\n  \"description\": \"\",\n  \"status\": \"in_progress\",\n  \"tags\": [],\n  \"links\": [],\n  \"timeline\": [\n    {\n      \"kind\": \"run\",\n      \"at\": \"2025-12-31T00:30:00.000Z\",\n      \"threadId\": \"mcp:t\",\n      \"projectId\": \"p1\",\n      \"providerId\": \"claudeAgent\",\n      \"modelId\": \"claude-opus-5-5\",\n      \"options\": {\n        \"effort\": \"high\",\n        \"fastMode\": false\n      },\n      \"url\": \"t3code://threads/env/mcp%3At\"\n    },\n    {\n      \"kind\": \"completed\",\n      \"at\": \"2026-01-01T00:00:45.000Z\",\n      \"report\": \"\"\n    },\n    {\n      \"kind\": \"reopened\",\n      \"at\": \"2026-01-01T00:00:48.000Z\"\n    },\n    {\n      \"kind\": \"comment\",\n      \"at\": \"2099-01-01T00:00:00.000Z\",\n      \"body\": \"future comment\"\n    }\n  ],\n  \"due\": null,\n  \"source\": null,\n  \"parent\": null,\n  \"createdAt\": \"2026-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-01-01T00:00:48.000Z\"\n}"}],"structuredContent":{"id":"TB-2","title":"has a future comment and a run","description":"","status":"in_progress","tags":[],"links":[],"timeline":[{"kind":"run","at":"2025-12-31T00:30:00.000Z","threadId":"mcp:t","projectId":"p1","providerId":"claudeAgent","modelId":"claude-opus-5-5","options":{"effort":"high","fastMode":false},"url":"t3code://threads/env/mcp%3At"},{"kind":"completed","at":"2026-01-01T00:00:45.000Z","report":""},{"kind":"reopened","at":"2026-01-01T00:00:48.000Z"},{"kind":"comment","at":"2099-01-01T00:00:00.000Z","body":"future comment"}],"due":null,"source":null,"parent":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:48.000Z"}}}
+<<< {"jsonrpc":"2.0","id":19,"result":{"content":[{"type":"text","text":"Task TB-3 not found"}],"isError":true}}
+# ---- scratch dir state after run ----
+=== board.json
+{
+  "version": 1,
+  "nextNumber": 10,
+  "tasks": [
+    {
+      "id": "TB-1",
+      "title": "same status, new title",
+      "description": "",
+      "status": "done",
+      "tags": [],
+      "links": [],
+      "timeline": [
+        {
+          "kind": "completed",
+          "at": "2026-01-01T00:00:11.000Z",
+          "report": ""
+        },
+        {
+          "kind": "reopened",
+          "at": "2026-01-01T00:00:17.000Z"
+        },
+        {
+          "kind": "completed",
+          "at": "2026-01-01T00:00:20.000Z",
+          "report": ""
+        },
+        {
+          "kind": "reopened",
+          "at": "2026-01-01T00:00:23.000Z"
+        },
+        {
+          "kind": "completed",
+          "at": "2026-01-01T00:00:29.000Z",
+          "report": ""
+        }
+      ],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:34.000Z"
+    },
+    {
+      "id": "TB-2",
+      "title": "has a future comment and a run",
+      "description": "",
+      "status": "in_progress",
+      "tags": [],
+      "links": [],
+      "timeline": [
+        {
+          "kind": "run",
+          "at": "2025-12-31T00:30:00.000Z",
+          "threadId": "mcp:t",
+          "projectId": "p1",
+          "providerId": "claudeAgent",
+          "modelId": "claude-opus-5-5",
+          "options": {
+            "effort": "high",
+            "fastMode": false
+          },
+          "url": "t3code://threads/env/mcp%3At"
+        },
+        {
+          "kind": "completed",
+          "at": "2026-01-01T00:00:45.000Z",
+          "report": ""
+        },
+        {
+          "kind": "reopened",
+          "at": "2026-01-01T00:00:48.000Z"
+        },
+        {
+          "kind": "comment",
+          "at": "2099-01-01T00:00:00.000Z",
+          "body": "future comment"
+        }
+      ],
+      "due": null,
+      "source": null,
+      "parent": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:48.000Z"
+    }
+  ]
+}\n(EOF)
+
