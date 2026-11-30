@@ -177,6 +177,27 @@ struct LinkPreviewTests {
     #expect(await settles { gnome.linkPreviews[doc] == Data("new account".utf8) && gnome.linkPreviews.count == 1 })
   }
 
+  @Test func aLoadWithoutAnImageThatOutlivesAClearDoesNotClaimTheNextLink() async throws {
+    let held = HeldThumbnails()
+    let secrets = InMemorySecretStore()
+    try secrets.write(Self.credential(), for: .googleCredential)
+    let harness = try Harness(secrets: secrets, thumbnails: held)
+    defer { harness.finish() }
+    let id = try await harness.seed("A", links: [Self.doc, Self.sheet])
+    try await harness.sync()
+    let gnome = harness.gnome
+    gnome.open(IssueID(text: id))
+    #expect(await eventually { held.waiting == 1 })
+    gnome.integrations.googleChanged?()
+    #expect(await eventually { held.waiting == 2 })
+    let sheet = try #require(hrefs(gnome).first { $0.contains("spreadsheets") })
+    held.answer(0, with: nil)
+    held.answer(1, with: Data("doc".utf8))
+    #expect(await eventually { held.waiting == 3 })
+    held.answer(2, with: Data("sheet".utf8))
+    #expect(await eventually { gnome.linkPreviews[sheet] == Data("sheet".utf8) }, "the new load fetched the sheet")
+  }
+
   @Test func theCacheKeepsTheNewestImagesAndForgetsThatTheOldestWereTried() {
     let gnome = makeGnome(nil)
     let limit = Gnome.maxLinkPreviews

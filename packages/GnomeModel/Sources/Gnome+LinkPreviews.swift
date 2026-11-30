@@ -37,8 +37,10 @@ extension Gnome {
     for url in urls {
       let key = url.href.string
       guard previewsAttempted.insert(key).inserted else { continue }
-      guard let image = await services.thumbnails.thumbnail(for: url) else { continue }
-      guard epoch == previewEpoch else { return }  // cleared while the image was on its way
+      let image = await services.thumbnails.thumbnail(for: url)
+      // Cleared while the request was out: stop before claiming the next link in the new tried set.
+      guard epoch == previewEpoch else { return }
+      guard let image else { continue }
       remember(image, for: key)
     }
   }
