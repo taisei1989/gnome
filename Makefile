@@ -47,12 +47,11 @@ lint:                 ## repo-checks: the rules the compiler cannot express (imp
 build:                ## every target and test target, debug, zero warnings (warnings are errors in Package.swift)
 	swift build --build-tests $(SWIFT_FLAGS)
 
-# Parallel locally; CI passes TEST_PARALLEL=--no-parallel. A 3-core runner gives Swift concurrency three pool threads,
-# and the CPU-heavy vector suites then starve the real-time ones (a 120 ms sleep took 6 s). Serial takes ~7 min.
-TEST_PARALLEL ?= --parallel
-
-test:                 ## Swift Testing: unit tests, vectors, in-process golden replay
-	swift test $(TEST_PARALLEL) $(SWIFT_FLAGS)
+# Two passes (scripts/test.sh): everything without the `.timing` tag in parallel, then the `.timing` tests alone and
+# serially. A 3-core runner gives Swift concurrency three pool threads, and CPU-heavy suites beside a real-time test
+# starved it (a 120 ms sleep took 6 s); a test that waits on real time or a deadline carries `.tags(.timing)`.
+test:                 ## Swift Testing: unit tests, vectors, golden replay (a parallel pass, then the .timing tests alone)
+	scripts/test.sh $(SWIFT_FLAGS)
 
 check: fmt-lint lint  ## everything CI's "swift" job does; run before every commit
 	swift run repo-checks --self-test

@@ -102,7 +102,7 @@ private func settled(_ board: Board) -> Bool {
 }
 
 // Serialized: every enricher also fetches favicons from the fixed host www.google.com, which the favicon tests fake.
-@Suite("LinkEnricher", .serialized)
+@Suite("LinkEnricher", .serialized, .tags(.timing))
 struct LinkEnricherTests {
   private static let github = "https://github.com/acme/repo"
   private static let issue = "https://github.com/acme/repo/issues/7"

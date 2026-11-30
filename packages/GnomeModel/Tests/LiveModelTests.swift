@@ -10,10 +10,16 @@ import Testing
 
 @testable import GnomeModel
 
+extension Tag {
+  /// Tests whose outcome depends on real elapsed time or scheduling latency. `make test` runs them alone, serially, after
+  /// the parallel pass (scripts/test.sh), so nothing starves them.
+  @Tag static var timing: Self
+}
+
 @MainActor
 @Suite("Live model over a real store")
 struct LiveModelTests {
-  @Test func anExternalWriteShowsUpWithinTwoSecondsWithTheHalo() async throws {
+  @Test(.tags(.timing)) func anExternalWriteShowsUpWithinTwoSecondsWithTheHalo() async throws {
     let harness = try Harness()
     defer { harness.finish() }
     try await harness.seed("Existing")

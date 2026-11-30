@@ -697,7 +697,7 @@ struct UpdateApplyTests {
     #expect(probe.sleeps.isEmpty)
   }
 
-  @Test func theRealPidCheckSeesAProcessLeave() throws {
+  @Test(.tags(.timing)) func theRealPidCheckSeesAProcessLeave() throws {
     let rig = UpdateRig()
     let sleeper = Process()
     sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep")

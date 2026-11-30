@@ -3,7 +3,7 @@ import Testing
 
 @testable import GnomeIntegrations
 
-@Suite("ProcessRunner")
+@Suite("ProcessRunner", .tags(.timing))
 struct ProcessRunnerTests {
   private func runner(_ temp: TempDirectory, path: String = "/usr/bin:/bin") -> ProcessRunner {
     ProcessRunner(environment: ["HOME": temp.path, "PATH": path])

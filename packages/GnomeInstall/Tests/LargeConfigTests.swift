@@ -3,7 +3,13 @@ import Testing
 
 @testable import GnomeInstall
 
-@Suite("Large agent configs")
+extension Tag {
+  /// Tests whose outcome depends on real elapsed time or scheduling latency. `make test` runs them alone, serially, after
+  /// the parallel pass (scripts/test.sh), so nothing starves them.
+  @Tag static var timing: Self
+}
+
+@Suite("Large agent configs", .tags(.timing))
 struct LargeConfigTests {
   /// Claude Code's own config grows to megabytes (every project it ever opened, history, caches). `status` parses it
   /// on every Settings refresh and every `doctor`, so it has to stay cheap.

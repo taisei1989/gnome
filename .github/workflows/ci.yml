@@ -70,8 +70,7 @@ jobs:
       - name: Build (zero warnings, explicit import check)
         run: make build
       - name: Test (unit, vectors, in-process golden replay)
-        # Serial on CI: the runner's three cores starve real-time tests when CPU-heavy suites run beside them.
-        run: make test TEST_PARALLEL=--no-parallel
+        run: make test
 
   conformance:
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
