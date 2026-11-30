@@ -38,6 +38,8 @@ public struct JSString: Hashable, Comparable, Sendable, ExpressibleByStringLiter
   public init(_ string: String) { units = Array(string.utf16) }
   /// The String value with exactly these code units (any `UInt16` sequence is a valid JS string).
   public init(units: some Sequence<UInt16>) { self.units = Array(units) }
+  /// Takes the array as is: no copy, unlike the generic overload, which a builder of a large text would pay for.
+  public init(units: [UInt16]) { self.units = units }
   public init(stringLiteral value: String) { self.init(value) }
 
   /// Decodes bytes like Node's `fs.readFile(path, 'utf8')` / `Buffer#toString('utf8')`: the WHATWG Encoding

@@ -12,6 +12,7 @@
 //   .object(["structuredContent": task.jsonValue])
 
 public import JSCompat
+internal import OrderedCollections
 
 extension Board {
   /// `parseBoard(text)`: never throws. Bad JSON / non-object / `tasks` not an array -> `.empty`.
@@ -79,7 +80,35 @@ extension Board {
   }
 
   /// `JSON.stringify({version: 1, nextNumber, tasks}, null, 2) + "\n"`; key order fixed.
-  public func encodedForDisk() -> JSString { JSON.stringify(jsonValue, indent: 2) + "\n" }
+  /// Streams the typed board through `JSONTextWriter` (the same layout code `JSON.stringify` runs) instead of
+  /// building the `jsonValue` tree first; `CodecTests` pins `encodedForDisk() == stringify(jsonValue) + "\n"`.
+  /// Every task shape written here must stay in step with `jsonValue`.
+  public func encodedForDisk() -> JSString {
+    var writer = JSONTextWriter(indent: 2, reservingCapacity: estimatedEncodedLength)
+    writer.beginObject()
+    writer.key("version")
+    writer.number(1)
+    writer.key("nextNumber")
+    writer.number(nextNumber)
+    writer.key("tasks")
+    writer.beginArray()
+    for task in byID.values { task.encode(into: &writer) }
+    writer.endArray()
+    writer.endObject()
+    writer.appendNewline()
+    return JSString(units: writer.units)
+  }
+
+  /// A cheap upper-ish guess of the encoded size in code units, so the output buffer is not regrown while it is
+  /// filled: 600 for the fixed keys and indentation of a task, plus its long strings and ~160 per timeline item.
+  private var estimatedEncodedLength: Int {
+    var total = 64
+    for task in byID.values {
+      total += 600 + task.title.value.length + task.description.length + 160 * task.timeline.count
+      total += 200 * task.links.count + 24 * task.tags.count
+    }
+    return total
+  }
 
   public var jsonValue: JSONValue {
     var object = JSObject()
@@ -115,6 +144,42 @@ extension BoardTask {
       source: TaskSource(stored: raw["source"]),
       parent: raw["parent"]?.stringValue.flatMap { TaskID(validating: $0) }, createdAt: createdAt,
       updatedAt: validDate(raw["updatedAt"]) ?? createdAt)
+  }
+
+  /// `jsonValue`, streamed: the same members in the same order.
+  func encode(into writer: inout JSONTextWriter) {
+    writer.beginObject()
+    writer.key("id")
+    writer.string(id.raw)
+    writer.key("title")
+    writer.string(title.value)
+    writer.key("description")
+    writer.string(description)
+    writer.key("status")
+    writer.string(status.id)
+    writer.key("tags")
+    writer.beginArray()
+    for tag in tags { writer.string(tag) }
+    writer.endArray()
+    writer.key("links")
+    writer.beginArray()
+    for link in links { link.encode(into: &writer) }
+    writer.endArray()
+    writer.key("timeline")
+    writer.beginArray()
+    for item in timeline { item.encode(into: &writer) }
+    writer.endArray()
+    writer.key("due")
+    if let due { writer.string(due.raw) } else { writer.null() }
+    writer.key("source")
+    if let source { writer.string(source.value) } else { writer.null() }
+    writer.key("parent")
+    if let parent { writer.string(parent.raw) } else { writer.null() }
+    writer.key("createdAt")
+    writer.string(createdAt.raw)
+    writer.key("updatedAt")
+    writer.string(updatedAt.raw)
+    writer.endObject()
   }
 
   /// The full task. Key order:
@@ -155,6 +220,29 @@ extension Link {
     self.init(url: url, title: title, state: state)
   }
 
+  /// `jsonValue`, streamed.
+  func encode(into writer: inout JSONTextWriter) {
+    writer.beginObject()
+    writer.key("url")
+    writer.string(url.href)
+    writer.key("title")
+    if let title { writer.string(title) } else { writer.null() }
+    writer.key("kind")
+    writer.string(kind.id)
+    writer.key("state")
+    switch state {
+    case .pending: writer.string("pending")
+    case .ok: writer.string("ok")
+    case .error(let code):
+      writer.string("error")
+      if let code {
+        writer.key("error")
+        writer.string(code)
+      }
+    }
+    writer.endObject()
+  }
+
   /// `url, title, kind, state[, error]`
   var jsonValue: JSONValue {
     var object = JSObject()
@@ -173,6 +261,50 @@ extension Link {
 }
 
 extension TimelineItem {
+  /// `jsonValue`, streamed.
+  func encode(into writer: inout JSONTextWriter) {
+    writer.beginObject()
+    switch self {
+    case .run(let run):
+      writer.key("kind")
+      writer.string("run")
+      writer.key("at")
+      writer.string(run.at.raw)
+      writer.key("threadId")
+      writer.string(run.threadId.value)
+      writer.key("projectId")
+      writer.string(run.projectId.value)
+      writer.key("providerId")
+      writer.string(run.providerId.value)
+      writer.key("modelId")
+      writer.string(run.modelId.value)
+      writer.key("options")
+      writer.write(.object(run.options.object))
+      writer.key("url")
+      writer.string(run.url)
+    case .completed(let at, let report):
+      writer.key("kind")
+      writer.string("completed")
+      writer.key("at")
+      writer.string(at.raw)
+      writer.key("report")
+      writer.string(report)
+    case .reopened(let at):
+      writer.key("kind")
+      writer.string("reopened")
+      writer.key("at")
+      writer.string(at.raw)
+    case .comment(let at, let body):
+      writer.key("kind")
+      writer.string("comment")
+      writer.key("at")
+      writer.string(at.raw)
+      writer.key("body")
+      writer.string(body)
+    }
+    writer.endObject()
+  }
+
   /// Key order per kind:
   /// run `kind, at, threadId, projectId, providerId, modelId, options, url`;
   /// completed `kind, at, report`; reopened `kind, at`; comment `kind, at, body`.

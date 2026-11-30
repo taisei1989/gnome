@@ -224,118 +224,209 @@ public enum JSON {
   /// `\udxxx`; `/`, non-ASCII, U+007F, U+2028, U+2029 are emitted raw. Numbers via Number::toString;
   /// non-finite numbers -> `null` (`-0` -> `0`). Object members in `JSObject.keys` order.
   public static func stringify(_ value: JSONValue, indent: Int = 0) -> JSString {
-    var writer = JSONWriter(gap: [UInt16](repeating: 0x20, count: min(max(indent, 0), 10)))
-    writer.write(value, level: 0)
-    return JSString(units: writer.out)
+    var writer = JSONTextWriter(indent: indent)
+    writer.write(value)
+    return JSString(units: writer.units)
   }
 }
 
-private struct JSONWriter {
-  let gap: [UInt16]
-  var out: [UInt16] = []
+/// The text side of `JSON.stringify(value, null, space)`, streaming: callers that already hold typed data (the
+/// board) emit it member by member and skip the `JSONValue` tree. `JSON.stringify` is this writer driven by a tree,
+/// so there is ONE implementation of the layout: containers open with `{` / `[`, every member goes on its own line
+/// at `indent` spaces per level (`"key": value`), an empty container is `{}` / `[]`, nothing follows the last
+/// closer (no trailing newline). Strings are QuoteJSONString (ECMA-262 25.5.2.3); numbers are `Number::toString`.
+///
+/// Calls must nest properly (`beginObject` ... `key`/value pairs ... `endObject`); a key is followed by exactly one
+/// value. Misuse is a programming error and produces malformed text, not a crash.
+public struct JSONTextWriter {
+  /// The UTF-16 code units written so far.
+  public private(set) var units: [UInt16] = []
+  private let indent: Int
+  private var depth = 0
+  /// The innermost open container already has a member (so the next one needs a comma).
+  private var hasMember = false
+  /// A key was just written: the next value follows it on the same line.
+  private var afterKey = false
 
-  init(gap: [UInt16]) { self.gap = gap }
+  /// `indent` is clamped to 0...10 like the `space` argument of `JSON.stringify`; 0 is compact.
+  /// `reservingCapacity` is only a hint.
+  public init(indent: Int = 0, reservingCapacity: Int = 0) {
+    self.indent = min(max(indent, 0), 10)
+    if reservingCapacity > 0 { units.reserveCapacity(reservingCapacity) }
+  }
+
+  /// Ends the text with a line feed (`JSON.stringify(...) + "\n"`).
+  public mutating func appendNewline() { units.append(0x0A) }
+
+  public mutating func beginObject() { open(0x7B) }
+  public mutating func endObject() { close(0x7D) }
+  public mutating func beginArray() { open(0x5B) }
+  public mutating func endArray() { close(0x5D) }
+
+  public mutating func null() {
+    separate()
+    appendLiteral("null")
+  }
+
+  public mutating func bool(_ value: Bool) {
+    separate()
+    appendLiteral(value ? "true" : "false")
+  }
+
+  /// Non-finite numbers are `null`, `-0` is `0` (`Number::toString`).
+  public mutating func number(_ value: Double) {
+    separate()
+    if value.isFinite { units.append(contentsOf: JSNumber.toString(value).units) } else { appendLiteral("null") }
+  }
+
+  public mutating func string(_ value: JSString) {
+    separate()
+    quote(value.units)
+  }
+
+  /// An object member name. `name` is written without escaping, so it must be plain printable ASCII without `"`
+  /// or `\` (every key the app writes is).
+  public mutating func key(_ name: StaticString) {
+    beginMember()
+    units.append(0x22)
+    name.withUTF8Buffer { for byte in $0 { units.append(UInt16(byte)) } }
+    units.append(0x22)
+    appendColon()
+  }
+
+  /// An object member name that may need escaping (foreign keys).
+  public mutating func key(escaping name: JSString) {
+    beginMember()
+    quote(name.units)
+    appendColon()
+  }
+
+  /// Any `JSONValue`, recursively (the generic path of `JSON.stringify`).
+  public mutating func write(_ value: JSONValue) {
+    switch value {
+    case .null: null()
+    case .bool(let b): bool(b)
+    case .number(let n): number(n)
+    case .string(let s): string(s)
+    case .array(let items):
+      beginArray()
+      for item in items { write(item) }
+      endArray()
+    case .object(let o):
+      beginObject()
+      for entry in o.entries {
+        key(escaping: entry.key)
+        write(entry.value)
+      }
+      endObject()
+    }
+  }
+
+  private mutating func open(_ bracket: UInt16) {
+    separate()
+    units.append(bracket)
+    depth += 1
+    hasMember = false
+  }
+
+  private mutating func close(_ bracket: UInt16) {
+    depth -= 1
+    if hasMember { newline(depth) }
+    units.append(bracket)
+    hasMember = true  // the enclosing container now has this one as a member
+  }
+
+  /// Comma and line break before a value (an array element or a top-level value), unless it follows a key.
+  private mutating func separate() {
+    if afterKey {
+      afterKey = false
+      return
+    }
+    guard depth > 0 else { return }
+    beginMember()
+  }
+
+  private mutating func beginMember() {
+    if hasMember { units.append(0x2C) }
+    hasMember = true
+    newline(depth)
+  }
+
+  private mutating func appendColon() {
+    units.append(0x3A)
+    if indent > 0 { units.append(0x20) }
+    afterKey = true
+  }
 
   private mutating func newline(_ level: Int) {
-    guard !gap.isEmpty else { return }
-    out.append(0x0A)
-    for _ in 0..<level { out.append(contentsOf: gap) }
+    guard indent > 0 else { return }
+    units.append(0x0A)
+    units.append(contentsOf: repeatElement(0x20, count: level * indent))
   }
 
-  mutating func write(_ value: JSONValue, level: Int) {
-    switch value {
-    case .null: out.append(contentsOf: "null".utf16)
-    case .bool(let b): out.append(contentsOf: (b ? "true" : "false").utf16)
-    case .number(let n):
-      if n.isFinite { out.append(contentsOf: JSNumber.toString(n).units) } else { out.append(contentsOf: "null".utf16) }
-    case .string(let s): quote(s)
-    case .array(let items):
-      if items.isEmpty {
-        out.append(0x5B)
-        out.append(0x5D)
-        return
-      }
-      out.append(0x5B)
-      for (index, item) in items.enumerated() {
-        if index > 0 { out.append(0x2C) }
-        newline(level + 1)
-        write(item, level: level + 1)
-      }
-      newline(level)
-      out.append(0x5D)
-    case .object(let o):
-      let entries = o.entries
-      if entries.isEmpty {
-        out.append(0x7B)
-        out.append(0x7D)
-        return
-      }
-      out.append(0x7B)
-      for (index, entry) in entries.enumerated() {
-        if index > 0 { out.append(0x2C) }
-        newline(level + 1)
-        quote(entry.key)
-        out.append(0x3A)
-        if !gap.isEmpty { out.append(0x20) }
-        write(entry.value, level: level + 1)
-      }
-      newline(level)
-      out.append(0x7D)
-    }
+  private mutating func appendLiteral(_ word: StaticString) {
+    word.withUTF8Buffer { for byte in $0 { units.append(UInt16(byte)) } }
   }
 
-  private static let hex = Array("0123456789abcdef".utf16)
+  private static let hex: [UInt16] = Array("0123456789abcdef".utf16)
 
+  /// `\uXXXX`, lowercase hex.
   private mutating func escape(_ unit: UInt16) {
-    out.append(0x5C)
-    out.append(0x75)
-    for shift in stride(from: 12, through: 0, by: -4) { out.append(JSONWriter.hex[Int((unit >> UInt16(shift)) & 0xF)]) }
+    units.append(0x5C)
+    units.append(0x75)
+    for shift in stride(from: 12, through: 0, by: -4) {
+      units.append(JSONTextWriter.hex[Int((unit >> UInt16(shift)) & 0xF)])
+    }
   }
 
-  /// QuoteJSONString (ECMA-262 25.5.2.3).
-  private mutating func quote(_ s: JSString) {
-    out.append(0x22)
-    let u = s.units
-    var index = 0
-    while index < u.count {
-      let unit = u[index]
-      index += 1
-      switch unit {
-      case 0x22:
-        out.append(0x5C)
-        out.append(0x22)
-      case 0x5C:
-        out.append(0x5C)
-        out.append(0x5C)
-      case 0x08:
-        out.append(0x5C)
-        out.append(0x62)
-      case 0x0C:
-        out.append(0x5C)
-        out.append(0x66)
-      case 0x0A:
-        out.append(0x5C)
-        out.append(0x6E)
-      case 0x0D:
-        out.append(0x5C)
-        out.append(0x72)
-      case 0x09:
-        out.append(0x5C)
-        out.append(0x74)
-      case 0..<0x20: escape(unit)
-      case 0xD800...0xDBFF:
-        if index < u.count, u[index] >= 0xDC00, u[index] <= 0xDFFF {
-          out.append(unit)
-          out.append(u[index])
+  /// QuoteJSONString (ECMA-262 25.5.2.3). Runs of units that need no escape (everything from U+0020 up except
+  /// `"`, `\` and surrogates, plus well-formed surrogate pairs) are copied in bulk.
+  private mutating func quote(_ u: [UInt16]) {
+    units.append(0x22)
+    u.withUnsafeBufferPointer { p in
+      var runStart = 0
+      var index = 0
+      while index < p.count {
+        let unit = p[index]
+        if unit >= 0x20 && unit != 0x22 && unit != 0x5C && (unit < 0xD800 || unit > 0xDFFF) {
           index += 1
-        } else {
-          escape(unit)
+          continue
         }
-      case 0xDC00...0xDFFF: escape(unit)
-      default: out.append(unit)
+        if unit >= 0xD800 && unit <= 0xDBFF, index + 1 < p.count, p[index + 1] >= 0xDC00, p[index + 1] <= 0xDFFF {
+          index += 2  // a well-formed pair is emitted raw
+          continue
+        }
+        if runStart < index { units.append(contentsOf: UnsafeBufferPointer(rebasing: p[runStart..<index])) }
+        index += 1
+        runStart = index
+        switch unit {
+        case 0x22:
+          units.append(0x5C)
+          units.append(0x22)
+        case 0x5C:
+          units.append(0x5C)
+          units.append(0x5C)
+        case 0x08:
+          units.append(0x5C)
+          units.append(0x62)
+        case 0x0C:
+          units.append(0x5C)
+          units.append(0x66)
+        case 0x0A:
+          units.append(0x5C)
+          units.append(0x6E)
+        case 0x0D:
+          units.append(0x5C)
+          units.append(0x72)
+        case 0x09:
+          units.append(0x5C)
+          units.append(0x74)
+        default: escape(unit)  // other C0 controls and lone surrogates
+        }
       }
+      if runStart < p.count { units.append(contentsOf: UnsafeBufferPointer(rebasing: p[runStart..<p.count])) }
     }
-    out.append(0x22)
+    units.append(0x22)
   }
 }
 
