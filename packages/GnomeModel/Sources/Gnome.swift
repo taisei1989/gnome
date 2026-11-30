@@ -233,10 +233,14 @@ public final class Gnome {
     guard let services, loops.isEmpty else { return }
     loops = [
       spawn {
-        for await event in services.store.events() { self.receive(event) }
+        for await event in services.store.events() {
+          guard !Task.isCancelled else { break }  // see `stop()`
+          self.receive(event)
+        }
       },
       spawn {
         for await map in services.enricher.favicons {
+          guard !Task.isCancelled else { break }
           self.favicons = Dictionary(map.map { ($0.key.string, $0.value) }, uniquingKeysWith: { _, last in last })
         }
       },
@@ -252,6 +256,10 @@ public final class Gnome {
   }
 
   /// Cancels every loop and timer (tests, and the app's termination). A stopped model can be started again.
+  ///
+  /// Synchronous with respect to what the loops write: they run on this actor, so one that already holds an element
+  /// (handed over while the actor was busy, or buffered while it was between two `next()` calls, which hop off the actor
+  /// and may be starved for seconds) finds its task cancelled and drops it instead of applying it after `stop()` returned.
   func stop() {
     for loop in loops { loop.cancel() }
     loops = []

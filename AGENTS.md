@@ -92,7 +92,9 @@ A rule an agent can break by copying the nearest file should be [tool].
   and native app user-visible text comes from `L10n`, never from string literals at call sites. **[prose]**
 - **R10** Tests use Swift Testing (`import Testing`). A bug fix starts with a failing test; an MCP bug fix starts with
   a failing conformance scenario or vector. A test that waits for an implementation is `.disabled("pending: ...")`,
-  never deleted. **[prose]**
+  never deleted. A test whose outcome depends on real elapsed time or scheduling latency (a deadline, a budget, an
+  elapsed bound, a fixed wait followed by a positive check) carries `.tags(.timing)`: `make test` runs those alone and
+  serially after the parallel pass (`scripts/test.sh`). **[prose]**
 - **R11** Do not edit `apps/macos/Gnome.xcodeproj/project.pbxproj` by hand; build settings live in
   `apps/macos/Config/*.xcconfig` and code in `packages/`. Adding a target is the only reason to change the project, and
   needs the `xcodeproj` PR label. **[tool]** (repo-checks `pbxproj`, a Claude Code `deny` rule)

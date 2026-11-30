@@ -697,7 +697,7 @@ struct UpdateApplyTests {
     #expect(probe.sleeps.isEmpty)
   }
 
-  @Test func theRealPidCheckSeesAProcessLeave() throws {
+  @Test(.tags(.timing)) func theRealPidCheckSeesAProcessLeave() throws {
     let rig = UpdateRig()
     let sleeper = Process()
     sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep")
@@ -788,7 +788,7 @@ struct UpdateApplyTests {
 
 @Suite("Update launch")
 struct UpdateLaunchTests {
-  @Test func theStagedHelperIsStartedDetachedWithTheApplyArguments() throws {
+  @Test(.tags(.timing)) func theStagedHelperIsStartedDetachedWithTheApplyArguments() throws {
     let rig = UpdateRig()
     let staged = rig.staged()
     let record = rig.t.root + "/helper-run.txt"

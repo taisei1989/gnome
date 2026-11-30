@@ -376,12 +376,12 @@ struct T3BridgeTests {
     #expect(rig.calls.isEmpty)
   }
 
-  @Test func theBudgetEndsASlowCatalogAndStillRevokes() async throws {
+  @Test(.tags(.timing)) func theBudgetEndsASlowCatalogAndStillRevokes() async throws {
     let rig = try T3Rig()
     defer { rig.remove() }
-    // The budget must comfortably cover the fake `t3 auth session issue` spawn even when the whole suite runs in
-    // parallel (a 3 s budget lost that race under load, so no session existed to revoke); the HTTP reply is delayed far
-    // beyond the budget, so it is still the budget that ends the catalog.
+    // The budget also covers issuing the session (the fake `t3 auth session issue` spawn), which can be slow on a hosted
+    // runner: a 3 s budget lost that race, so no session existed to revoke. 15 s leaves that room; the HTTP reply is
+    // delayed far beyond the budget, so it is still the budget that ends the catalog.
     rig.server.setHandler { _ in
       var reply = FakeResponse.text("{}")
       reply.initialDelay = 120
@@ -395,7 +395,7 @@ struct T3BridgeTests {
       "the session is revoked even when the budget ended the catalog")
   }
 
-  @Test func theBudgetKillsASlowT3() async throws {
+  @Test(.tags(.timing)) func theBudgetKillsASlowT3() async throws {
     let rig = try T3Rig(t3Body: #"if [ "$1" = "thread" ]; then sleep 30; fi"#)
     defer { rig.remove() }
     let started = ContinuousClock.now

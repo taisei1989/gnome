@@ -61,7 +61,7 @@ import Testing
     #expect(peers.withLock { $0 } == [v6, v4])
   }
 
-  @Test func resolvesInternationalizedFullyQualifiedHostAndRetainsTheOriginalURLForTLS() async throws {
+  @Test(.tags(.timing)) func resolvesInternationalizedFullyQualifiedHostAndRetainsTheOriginalURLForTLS() async throws {
     let url = try #require(URL(string: "https://例え.テスト./title"))
     let client = PreviewClient(
       resolve: { host, _ in
@@ -77,7 +77,7 @@ import Testing
     #expect(await client.get(url, maxBytes: 20, within: .seconds(1)).data == Data([42]))
   }
 
-  @Test func limitsRedirectsAndSharesOneByteAndTimeBudget() async {
+  @Test(.tags(.timing)) func limitsRedirectsAndSharesOneByteAndTimeBudget() async {
     let hops = Mutex<[(String, Int, Duration)]>([])
     let client = PreviewClient(
       resolve: { _, _ in [v4] },
