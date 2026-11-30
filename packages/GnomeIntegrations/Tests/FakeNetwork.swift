@@ -41,6 +41,28 @@ struct FakeRequest: Sendable {
   }
 }
 
+/// Holds a response back until the test opens it: ordering by hand instead of by sleeping.
+final class Gate: Sendable {
+  private let state = Mutex<(isOpen: Bool, waiting: [@Sendable () -> Void])>((false, []))
+
+  func open() {
+    let waiting = state.withLock { state -> [@Sendable () -> Void] in
+      state.isOpen = true
+      defer { state.waiting = [] }
+      return state.waiting
+    }
+    for work in waiting { work() }
+  }
+
+  func whenOpen(_ work: @escaping @Sendable () -> Void) {
+    let now = state.withLock { state -> Bool in
+      if !state.isOpen { state.waiting.append(work) }
+      return state.isOpen
+    }
+    if now { work() }
+  }
+}
+
 struct FakeResponse: Sendable {
   var status = 200
   var headers: [String: String] = [:]
@@ -48,6 +70,8 @@ struct FakeResponse: Sendable {
   /// Seconds before anything is sent, and seconds between the body and the end of the response.
   var initialDelay = 0.0
   var trailingDelay = 0.0
+  /// Nothing is sent until the gate opens.
+  var gate: Gate?
 
   static func json(_ object: Any, status: Int = 200, headers: [String: String] = [:]) -> FakeResponse {
     let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data()
@@ -151,6 +175,13 @@ final class FakeURLProtocol: URLProtocol {
       client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
       return
     }
+    // A 3xx with a Location is followed by the session, like the real network does.
+    if (301...308).contains(reply.status), let location = reply.headers["Location"],
+      let target = URL(string: location, relativeTo: url)?.absoluteURL
+    {
+      client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: target), redirectResponse: response)
+      return
+    }
     let me = SendableBox(self)
     let deliver: @Sendable () -> Void = {
       let protocolInstance = me.value
@@ -163,7 +194,9 @@ final class FakeURLProtocol: URLProtocol {
         finishing.client?.urlProtocolDidFinishLoading(finishing)
       }
     }
-    if reply.initialDelay > 0 {
+    if let gate = reply.gate {
+      gate.whenOpen { deliver() }
+    } else if reply.initialDelay > 0 {
       DispatchQueue.global().asyncAfter(deadline: .now() + reply.initialDelay, execute: deliver)
     } else {
       deliver()

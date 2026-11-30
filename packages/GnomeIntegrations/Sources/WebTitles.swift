@@ -13,6 +13,22 @@ enum WebTitles {
   /// is not looked at (an error page with a `<title>` still gives its title); no bytes at all is `fetch_failed`, bytes
   /// without a title `no_title`, a non-http(s) url `bad_url`.
   static func title(href: JSString, session: URLSession) async throws(LinkResolveError) -> JSString {
+    try await pageTitle(href: href, session: session, accepting: { _ in true })
+  }
+
+  /// The public-page fallback of a Google link: unlike `title`, a title counts only from a 2xx page that is not Google's
+  /// sign-in. A private file redirects to `accounts.google.com` (200, `<title>Google Drive: Sign-in</title>`) and a
+  /// missing one answers 404 with a titled error page; neither is the file's name, so both are `fetch_failed`.
+  static func googlePublicTitle(href: JSString, session: URLSession) async throws(LinkResolveError) -> JSString {
+    try await pageTitle(href: href, session: session) { response in
+      guard let response, (200...299).contains(response.statusCode) else { return false }
+      return response.url?.host?.lowercased() != "accounts.google.com"
+    }
+  }
+
+  private static func pageTitle(
+    href: JSString, session: URLSession, accepting: (HTTPURLResponse?) -> Bool
+  ) async throws(LinkResolveError) -> JSString {
     guard href.startsWith("http://") || href.startsWith("https://") else { throw LinkResolveError(code: .badURL) }
     guard let url = URL(string: href.string) else { throw LinkResolveError(code: .fetchFailed) }
     var request = URLRequest(url: url)
@@ -20,6 +36,7 @@ enum WebTitles {
     request.httpShouldHandleCookies = false
     request.cachePolicy = .reloadIgnoringLocalCacheData
     let fetched = await HTTPFetch.get(request, session: session, maxBytes: 300_000, within: .seconds(8))
+    guard accepting(fetched.response) else { throw LinkResolveError(code: .fetchFailed) }
     let contentType = fetched.response?.value(forHTTPHeaderField: "Content-Type")
     let title = HTMLTitle.title(in: text(of: fetched.data, contentType: contentType))
     guard !title.isEmpty else { throw LinkResolveError(code: fetched.data.isEmpty ? .fetchFailed : .noTitle) }

@@ -3,6 +3,7 @@
 
 import Foundation
 import GnomeIntegrations
+import Synchronization
 import Testing
 
 @testable import GnomeModel
@@ -46,6 +47,18 @@ struct IntegrationsModelTests {
     #expect(Model.connectorRow(.google, .notConnected).name == "Google")
     #expect(Model.connectorRow(.google, .connected(account: "me@example.com")).status == "接続済み (me@example.com)")
     #expect(Model.connectorRow(.google, .needsReauth).action == .reconnect)  // the stored client is reused
+    #expect(Model.connectorRow(.github, .notConnected).name == "GitHub")
+  }
+
+  @Test func theGoogleRowOffersClientFieldsAndDisconnectWhenTheStoredClientIsDead() {
+    typealias Model = IntegrationsModel
+    let fresh = Model.connectorRow(.google, .notConnected)
+    #expect(fresh.offersGoogleClientFields && !fresh.offersGoogleDisconnect)
+    let dead = Model.connectorRow(.google, .needsReauth)
+    #expect(dead.offersGoogleClientFields && dead.offersGoogleDisconnect)  // the row's own 接続 stays "reuse the client"
+    let connected = Model.connectorRow(.google, .connected(account: nil))
+    #expect(!connected.offersGoogleClientFields && !connected.offersGoogleDisconnect)
+    #expect(!Model.connectorRow(.notion, .needsReauth).offersGoogleClientFields)
   }
 
   @Test func refreshChecksEveryRowOnceSettingsOpens() async throws {
@@ -120,6 +133,27 @@ struct IntegrationsModelTests {
     #expect(integrations.google.detail == ConnectError.invalidClient.message)
   }
 
+  @Test func aGoogleDisconnectThatTheKeychainRefusesLeavesTheRowConnected() async throws {
+    let secrets = FailingDeleteStore()
+    let credential = """
+      {"clientID":"c","clientSecret":"s","tokens":{"accessToken":"a","refreshToken":"r"},\
+      "redirectURI":"http://127.0.0.1:1/","account":"me@example.com","needsReauth":false}
+      """
+    try secrets.write(Data(credential.utf8), for: .googleCredential)
+    let harness = try Harness(secrets: secrets)
+    defer { harness.finish() }
+    let integrations = harness.gnome.integrations
+    integrations.refresh()
+    #expect(await eventually { integrations.google.action == .disconnect })
+    integrations.disconnect(.google)
+    #expect(await eventually { secrets.deleteAttempts == 1 })
+    #expect(await settles { integrations.google.action == .disconnect })
+    #expect(integrations.google.status == "接続済み (me@example.com)")
+    secrets.allowDeletes()
+    integrations.disconnect(.google)
+    #expect(await eventually { integrations.google.action == .enterClient })
+  }
+
   @Test func disconnectingTwiceIsHarmless() async throws {
     let harness = try Harness()
     defer { harness.finish() }
@@ -173,5 +207,28 @@ struct PreferencesTests {
     #expect(back?.optionOrder == [])  // not persisted: `reconcileRun` fills it from the catalog
     defaults.set("{not json", forKey: "gnome-agent-run")
     #expect(Preferences(defaults: defaults).savedRunSelection == nil)
+  }
+}
+
+/// A store whose deletes fail until allowed, like a locked Keychain.
+final class FailingDeleteStore: SecretStore {
+  private struct State {
+    var failing = true
+    var attempts = 0
+  }
+  private let base = InMemorySecretStore()
+  private let state = Mutex(State())
+
+  var deleteAttempts: Int { state.withLock { $0.attempts } }
+  func allowDeletes() { state.withLock { $0.failing = false } }
+  func read(_ key: SecretKey) throws(SecretStoreError) -> Data? { try base.read(key) }
+  func write(_ data: Data, for key: SecretKey) throws(SecretStoreError) { try base.write(data, for: key) }
+  func delete(_ key: SecretKey) throws(SecretStoreError) {
+    let fail = state.withLock { state -> Bool in
+      state.attempts += 1
+      return state.failing
+    }
+    if fail { throw SecretStoreError(status: -25308) }
+    try base.delete(key)
   }
 }

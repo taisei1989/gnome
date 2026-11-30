@@ -67,6 +67,14 @@ public final class IntegrationsModel {
       self.isBusy = isBusy
     }
 
+    /// Google shows the client ID / secret fields to connect (未接続) and also when the stored client is dead (再接続が必要
+    /// です): a new client can be pasted there, while the row's own 接続 reuses the stored one.
+    public var offersGoogleClientFields: Bool { service == .google && (action == .enterClient || action == .reconnect) }
+
+    /// 切断 is the row's action when connected; a Google row that needs reconnecting offers it too, as the way out of a
+    /// client that no longer works.
+    public var offersGoogleDisconnect: Bool { service == .google && action == .reconnect }
+
     /// The same row with a connect in flight (or not) and a detail line (the last failure's message, or none).
     func updating(isBusy: Bool, detail: String?) -> Row {
       Row(service: service, name: name, status: status, tone: tone, action: action, detail: detail, isBusy: isBusy)
@@ -235,8 +243,8 @@ public final class IntegrationsModel {
       }
     case .google:
       later {
-        await services.google.disconnect()
-        self.google = Self.connectorRow(.google, .notConnected)
+        // The status afterwards: a Keychain that refused the delete leaves the connection (and its row) in place.
+        self.google = Self.connectorRow(.google, await services.google.disconnect())
       }
     }
   }
@@ -271,7 +279,8 @@ public final class IntegrationsModel {
     switch service {
     case .notion: (name, connect, reconnect) = ("Notion", .connect, .reconnect)
     case .google: (name, connect, reconnect) = ("Google", .enterClient, .reconnect)
-    case .slack, .github: (name, connect, reconnect) = ("Slack", .enterToken, .enterToken)
+    case .slack: (name, connect, reconnect) = ("Slack", .enterToken, .enterToken)
+    case .github: (name, connect, reconnect) = ("GitHub", .none, .none)  // never a connector; kept honest
     }
     switch status {
     case .notConnected:

@@ -295,7 +295,7 @@ enum OAuthFlow {
   // MARK: tokens
 
   enum TokenFailure: Error, Sendable {
-    /// The server refused the grant (`invalid_grant`, `invalid_client`, any 4xx): the credential is dead.
+    /// The server refused the grant (`invalid_grant`, `invalid_client`, any 4xx but 429): the credential is dead.
     case rejected(code: String?)
     /// Network trouble or a server error: try again later, the credential may still be good.
     case unavailable
@@ -334,7 +334,8 @@ enum OAuthFlow {
     let response: OAuthTransport.Response
     do { response = try await transport.postForm(tokenEndpoint, fields) } catch { throw .unavailable }
     guard response.isSuccess else {
-      if (400...499).contains(response.status) { throw .rejected(code: response.errorCode) }
+      // 429 is "later", not "never": the credential is still good.
+      if (400...499).contains(response.status), response.status != 429 { throw .rejected(code: response.errorCode) }
       throw .unavailable
     }
     guard let decoded = try? JSONDecoder().decode(TokenResponse.self, from: response.data),
@@ -425,9 +426,13 @@ final class LoopbackListener: Sendable {
 
   private var isShutDown: Bool { state.withLock { $0.shutdown } }
 
-  /// Waits for the browser's request for `path`, answers it with a 302 to `location(query)`, and returns. Any other
-  /// request (a favicon, a probe) gets a 404 and the wait continues. `false` on timeout or `shutdown()`.
-  func serveOnce(timeout: Duration, location: @escaping @Sendable (String) -> String) async -> Bool {
+  /// Waits for the browser's request for `path` whose query `accepts`, answers it with a 302 to `location(query)`, and
+  /// returns. Any other request (a favicon, a probe, a request the predicate refuses) gets a 404 and the wait continues.
+  /// `false` on timeout or `shutdown()`.
+  func serveOnce(
+    timeout: Duration, accepts: @escaping @Sendable (String) -> Bool = { _ in true },
+    location: @escaping @Sendable (String) -> String
+  ) async -> Bool {
     let seconds = Double(timeout.components.seconds) + Double(timeout.components.attoseconds) / 1e18
     let mayServe = state.withLock { state -> Bool in
       guard !state.shutdown, !state.closed else { return false }
@@ -437,7 +442,7 @@ final class LoopbackListener: Sendable {
     guard mayServe else { return false }
     return await withCheckedContinuation { continuation in
       DispatchQueue.global(qos: .userInitiated).async {
-        let served = self.serveBlocking(deadline: .now() + seconds, location: location)
+        let served = self.serveBlocking(deadline: .now() + seconds, accepts: accepts, location: location)
         self.state.withLock { $0.serving = false }
         self.closeDescriptor()
         continuation.resume(returning: served)
@@ -445,7 +450,9 @@ final class LoopbackListener: Sendable {
     }
   }
 
-  private func serveBlocking(deadline: DispatchTime, location: (String) -> String) -> Bool {
+  private func serveBlocking(
+    deadline: DispatchTime, accepts: (String) -> Bool, location: (String) -> String
+  ) -> Bool {
     while !isShutDown && DispatchTime.now() < deadline {
       var pollDescriptor = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
       guard poll(&pollDescriptor, 1, 200) > 0, !isShutDown else { continue }
@@ -478,6 +485,10 @@ final class LoopbackListener: Sendable {
         continue
       }
       let query = parts.count > 1 ? String(parts[1]) : ""
+      guard accepts(query) else {
+        respond(client, notFound)
+        continue
+      }
       respond(
         client, "HTTP/1.1 302 Found\r\nLocation: \(location(query))\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
       return true

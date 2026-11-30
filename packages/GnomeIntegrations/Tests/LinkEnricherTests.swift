@@ -225,6 +225,38 @@ struct LinkEnricherTests {
     #expect(rig.google.calls.count == 2 && rig.notion.calls.count == 1)
   }
 
+  @Test func retryGoogleHealsLinksStoredAsOkWithAJunkTitle() async throws {
+    let rig = try EnricherRig(google: ScriptedResolver { _ in "Google Drive: Sign-in" })
+    defer { rig.remove() }
+    let board = try await rig.add(links: [Self.googleDoc, Self.notionPage])
+    await rig.enricher.consider(board)
+    let junk = try await rig.eventually(settled)
+    #expect(
+      rig.link(junk, Self.googleDoc)?.state == .ok && rig.link(junk, Self.googleDoc)?.title == "Google Drive: Sign-in")
+    await rig.enricher.consider(junk)  // an ok link is not touched by a plain snapshot
+    #expect(rig.google.calls.count == 1)
+    rig.google.setAnswer { _ in "Quarterly plan" }
+    await rig.enricher.retry(.google)
+    let healed = try await rig.eventually { rig.link($0, Self.googleDoc)?.title == "Quarterly plan" }
+    #expect(rig.link(healed, Self.googleDoc)?.state == .ok)
+    #expect(rig.google.calls.count == 2)
+    // once: the healed snapshot does not resolve it a third time, and Notion was not retried
+    await rig.enricher.consider(healed)
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(rig.google.calls.count == 2 && rig.notion.calls.count == 1)
+  }
+
+  @Test func retryNotionLeavesOkLinksAlone() async throws {
+    let rig = try EnricherRig(notion: ScriptedResolver { _ in "Roadmap" })
+    defer { rig.remove() }
+    let board = try await rig.add(links: [Self.notionPage])
+    await rig.enricher.consider(board)
+    await rig.enricher.consider(try await rig.eventually(settled))  // the enricher is fed every snapshot
+    await rig.enricher.retry(.notion)
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(rig.notion.calls.count == 1)
+  }
+
   @Test func removingALinkAndAddingItAgainTriesItAgain() async throws {
     let rig = try EnricherRig(notion: ScriptedResolver { _ in "Notion" })
     defer { rig.remove() }

@@ -9,7 +9,11 @@ struct GoogleDriveURLTests {
   private static let id = "1AbCdEfGhIjKlMnOpQrStUv_-9"
 
   private func fileID(_ raw: String) -> String? {
-    HTTPURL(normalizing: JSString(raw)).flatMap { GoogleDriveURL.fileID(in: $0) }
+    file(raw)?.id
+  }
+
+  private func file(_ raw: String) -> GoogleDriveURL.File? {
+    HTTPURL(normalizing: JSString(raw)).flatMap { GoogleDriveURL.file(in: $0) }
   }
 
   @Test(arguments: [
@@ -31,6 +35,8 @@ struct GoogleDriveURLTests {
     "https://drive.google.com/open?usp=sharing&id=\(id)",
     "https://drive.google.com/uc?id=\(id)&export=download",
     "https://DOCS.GOOGLE.COM/document/d/\(id)/edit",
+    "https://drive.usercontent.google.com/download?id=\(id)&export=download&authuser=0",
+    "https://drive.usercontent.google.com/uc?id=\(id)",
   ])
   func recognisedForms(_ raw: String) {
     #expect(fileID(raw) == Self.id)
@@ -56,9 +62,27 @@ struct GoogleDriveURLTests {
     "https://drive.google.com/open?other=\(id)",
     "https://drive.google.com/open",
     "https://drive.google.com/uc?id=bad%20id%20here",
+    "https://drive.google.com/open/other?id=\(id)",
+    "https://drive.google.com/uc/more?id=\(id)",
+    "https://drive.usercontent.google.com/download",
+    "https://drive.usercontent.google.com/other?id=\(id)",
+    "https://drive.usercontent.google.com/download/x?id=\(id)",
+    "https://drive.usercontent.google.com/",
   ])
   func rejectedForms(_ raw: String) {
     #expect(fileID(raw) == nil)
+  }
+
+  @Test func aResourceKeyIsReadFromTheQuery() {
+    #expect(
+      file("https://drive.google.com/file/d/\(Self.id)/view?usp=sharing&resourcekey=0-sample")
+        == GoogleDriveURL.File(id: Self.id, resourceKey: "0-sample"))
+    #expect(
+      file("https://drive.google.com/open?id=\(Self.id)&resourcekey=0-Key")
+        == GoogleDriveURL.File(id: Self.id, resourceKey: "0-Key"))
+    #expect(file("https://docs.google.com/document/d/\(Self.id)/edit")?.resourceKey == nil)
+    #expect(file("https://docs.google.com/document/d/\(Self.id)/edit?resourcekey=")?.resourceKey == nil)
+    #expect(file("https://docs.google.com/document/d/\(Self.id)/edit?resourcekey=bad%0Akey")?.resourceKey == nil)
   }
 
   @Test func theRoutingFollowsTheFileId() throws {

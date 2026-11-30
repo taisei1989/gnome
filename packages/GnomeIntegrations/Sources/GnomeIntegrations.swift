@@ -76,7 +76,7 @@ public enum LinkSource: Sendable, Hashable {
     case .github: self = .github
     case .notion: self = .notion
     case .slack: self = .slack
-    case .web: self = GoogleDriveURL.fileID(in: link.url) == nil ? .web : .google
+    case .web: self = GoogleDriveURL.file(in: link.url) == nil ? .web : .google
     }
   }
 }

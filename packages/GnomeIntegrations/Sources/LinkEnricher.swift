@@ -61,6 +61,8 @@ public actor LinkEnricher {
   /// Links tried this session, by resolver (`retry(_:)` forgets one resolver's links).
   private var attempted: [LinkKey: LinkSource] = [:]
   private var inFlight: Set<LinkKey> = []
+  /// Set by `retry(.google)`, spent by the next `consider`: Google links already `ok` resolve once more.
+  private var reresolveGoogle = false
   private var pools: [PoolKind: Pool] = [.links: Pool(), .favicons: Pool()]
 
   private var faviconData: [JSString: JSString] = [:]
@@ -100,12 +102,15 @@ public actor LinkEnricher {
       for link in task.links {
         let key = LinkKey(task: task.id, url: link.url)
         live.insert(key)
-        if link.state == .ok || attempted[key] != nil || inFlight.contains(key) { continue }
-        attempted[key] = LinkSource(link)
+        let source = LinkSource(link)
+        let healing = reresolveGoogle && source == .google
+        if (link.state == .ok && !healing) || attempted[key] != nil || inFlight.contains(key) { continue }
+        attempted[key] = source
         enqueueLink(key, link)
       }
     }
     attempted = attempted.filter { live.contains($0.key) }
+    reresolveGoogle = false
     if faviconsLoaded {
       enqueueFavicons(board)
     } else {
@@ -117,9 +122,11 @@ public actor LinkEnricher {
   public func forgetAttempts() { attempted.removeAll() }
 
   /// After a successful Notion/Slack/Google connect: forgets this session's attempts for links of that source (and only
-  /// those), so pending and error links resolve immediately, without a board write.
+  /// those), so pending and error links resolve immediately, without a board write. Google also re-resolves its `ok`
+  /// links once: an earlier fallback may have stored a sign-in or error page's title as if it were the file's name.
   public func retry(_ source: LinkSource) {
     attempted = attempted.filter { $0.value != source }
+    if source == .google { reresolveGoogle = true }
     if let lastBoard { consider(lastBoard) }
   }
 

@@ -2,18 +2,28 @@
 //
 // MARK: Usage
 //
-//   GoogleDriveURL.fileID(in: url)    // "1AbC...": docs.google.com/document/d/<id>/edit, drive.google.com/open?id=<id>, ...
+//   GoogleDriveURL.file(in: url)    // File(id: "1AbC...", resourceKey: nil): docs.google.com/document/d/<id>/edit, ...
 
 internal import JSCompat
 internal import TaskboardCore
 
 enum GoogleDriveURL {
+  /// `resourceKey` is the `resourcekey` query parameter older link-shared files need next to their id.
+  struct File: Equatable, Sendable {
+    let id: String
+    let resourceKey: String?
+  }
+
   private static let docsKinds: Set<String> = [
     "document", "spreadsheets", "presentation", "drawings", "file", "forms",
   ]
 
-  static func fileID(in url: HTTPURL) -> String? {
-    guard let parsed = JSURL(url.href) else { return nil }
+  static func file(in url: HTTPURL) -> File? {
+    guard let parsed = JSURL(url.href), let id = fileID(parsed) else { return nil }
+    return File(id: id, resourceKey: query("resourcekey", in: parsed.search).flatMap(validKey))
+  }
+
+  private static func fileID(_ parsed: JSURL) -> String? {
     let segments = parsed.pathname.split("/").filter { !$0.isEmpty }.map(\.string)
     switch parsed.hostname.string {
     case "docs.google.com":
@@ -27,9 +37,12 @@ enum GoogleDriveURL {
       case "drive":
         guard rest.first == "folders", rest.count >= 2 else { return nil }
         return validID(rest[1])
-      case "open", "uc": return queryID(parsed.search)
+      case "open", "uc": return segments.count == 1 ? query("id", in: parsed.search).flatMap(validID) : nil
       default: return nil
       }
+    case "drive.usercontent.google.com":
+      guard segments.count == 1, segments[0] == "download" || segments[0] == "uc" else { return nil }
+      return query("id", in: parsed.search).flatMap(validID)
     default:
       return nil
     }
@@ -51,10 +64,10 @@ enum GoogleDriveURL {
     return validID(second)
   }
 
-  private static func queryID(_ search: JSString) -> String? {
+  private static func query(_ name: String, in search: JSString) -> String? {
     for pair in search.slice(1).split("&") {
       let parts = pair.split("=")
-      if parts.count == 2, parts[0] == "id" { return validID(parts[1].string) }
+      if parts.count == 2, parts[0] == JSString(name) { return parts[1].string }
     }
     return nil
   }
@@ -66,6 +79,12 @@ enum GoogleDriveURL {
   /// `[A-Za-z0-9_-]{10,}`.
   private static func validID(_ text: String) -> String? {
     guard text.utf8.count >= 10, text.utf8.allSatisfy(isIDByte) else { return nil }
+    return text
+  }
+
+  /// A resource key is `[A-Za-z0-9_-]+`; nothing else may reach a request header.
+  private static func validKey(_ text: String) -> String? {
+    guard !text.isEmpty, text.utf8.allSatisfy(isIDByte) else { return nil }
     return text
   }
 

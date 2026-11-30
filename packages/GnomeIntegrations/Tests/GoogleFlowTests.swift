@@ -23,6 +23,14 @@ final class FakeGoogle: Sendable {
     var missing: Set<String> = []
     /// Access tokens the Drive API treats as expired (401).
     var expired: Set<String> = []
+    /// Holds the answer to a refresh_token grant back until opened.
+    var refreshGate: Gate?
+    var refreshStatus = 0
+    /// Answers for the next files.get calls (status, gate), consumed in order; then the normal logic.
+    var filesScript: [(status: Int, gate: Gate?)] = []
+    /// The next 403 body's `reason` (every files.get answers 403 while set).
+    var forbidReason: String?
+    var forbidden = false
   }
 
   static let fileID = "1AbCdEfGhIjKlMnOpQrStUv"
@@ -53,6 +61,21 @@ final class FakeGoogle: Sendable {
       guard authorized(request) else { return unauthorized }
       return .json(["user": snapshot.email.map { ["emailAddress": $0] } ?? [:]])
     case ("GET", _) where request.path.hasPrefix("/drive/v3/files/"):
+      if let scripted = state.withLock({ $0.filesScript.isEmpty ? nil : $0.filesScript.removeFirst() }) {
+        var reply = FakeResponse.json(["error": ["code": scripted.status]], status: scripted.status)
+        reply.gate = scripted.gate
+        return reply
+      }
+      if snapshot.forbidden {
+        let reason = snapshot.forbidReason
+        return .json(
+          [
+            "error": [
+              "code": 403, "errors": reason.map { [["reason": $0]] } ?? [], "status": reason ?? "PERMISSION_DENIED",
+            ]
+          ],
+          status: 403)
+      }
       guard authorized(request) else { return unauthorized }
       let id = String(request.path.dropFirst("/drive/v3/files/".count))
       guard !snapshot.missing.contains(id) else { return .json(["error": ["code": 404]], status: 404) }
@@ -100,11 +123,14 @@ final class FakeGoogle: Sendable {
       update { $0.codes[code] = nil }
       return issueTokens(withRefreshToken: true)
     case "refresh_token":
+      if current.refreshStatus != 0 { return .json(["error": "rate"], status: current.refreshStatus) }
       guard !current.rejectRefresh, form["refresh_token"] == current.refreshToken else {
         return .json(["error": "invalid_grant"], status: 400)
       }
       // Google does not return a new refresh token on a refresh.
-      return issueTokens(withRefreshToken: false)
+      var reply = issueTokens(withRefreshToken: false)
+      reply.gate = current.refreshGate
+      return reply
     default:
       return .json(["error": "unsupported_grant_type"], status: 400)
     }
@@ -403,12 +429,12 @@ struct GoogleFlowTests {
   @Test func disconnectingRevokesAndClearsAndIsIdempotent() async throws {
     let rig = Rig()
     _ = try await rig.connect()
-    await rig.connector.disconnect()
+    #expect(await rig.connector.disconnect() == .notConnected)
     let revoke = try #require(rig.google.server.requests(path: "/revoke").first)
     #expect(revoke.form["token"] == "rt-1")
     #expect(try rig.secrets.read(.googleCredential) == nil)
     #expect(await rig.connector.status() == .notConnected)
-    await rig.connector.disconnect()
+    #expect(await rig.connector.disconnect() == .notConnected)
     #expect(rig.google.server.requests(path: "/revoke").count == 1)
   }
 
@@ -419,5 +445,254 @@ struct GoogleFlowTests {
       secrets: rig.secrets, session: FakeServer.session(), endpoints: rig.google.endpoints, webTitle: rig.web.resolve)
     #expect(await fresh.status() == .connected(account: "me@example.com"))
     #expect(try await fresh.title(for: FakeGoogle.docURL) == "Quarterly plan")
+  }
+
+  // MARK: Refresh racing a reconnect
+
+  private func waitFor(_ condition: () -> Bool) async throws {
+    let deadline = ContinuousClock.now + .seconds(10)
+    while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+  }
+
+  private func reconnectAsAnotherAccount(_ rig: Rig) async throws {
+    rig.google.update {
+      $0.refreshToken = "rt-B"
+      $0.email = "b@example.com"
+    }
+    _ = try await rig.connect()
+  }
+
+  @Test func aRefreshThatFinishesAfterAReconnectDoesNotOverwriteTheNewTokens() async throws {
+    let rig = Rig()
+    _ = try await rig.connect()
+    let gate = Gate()
+    rig.google.update {
+      $0.expired.insert($0.accessToken)
+      $0.refreshGate = gate
+    }
+    let connector = rig.connector
+    let pending = Task { try await connector.title(for: FakeGoogle.docURL) }
+    try await waitFor { rig.google.server.requests(path: "/token").count == 2 }  // the refresh is on the wire
+    try await reconnectAsAnotherAccount(rig)
+    let fresh = try rig.decodedCredential()
+    gate.open()  // the late answer arrives now
+    _ = try? await pending.value
+    let after = try rig.decodedCredential()
+    #expect(after == fresh)
+    #expect(after.account == "b@example.com" && after.tokens.refreshToken == "rt-B")
+    #expect(await rig.connector.status() == .connected(account: "b@example.com"))
+  }
+
+  @Test func aStale401DoesNotMarkTheNewCredentialNeedsReauth() async throws {
+    let rig = Rig()
+    _ = try await rig.connect()
+    // the first request is refused at once (a refresh follows), the retry's 401 is held back
+    let gate = Gate()
+    rig.google.update { $0.filesScript = [(401, nil), (401, gate)] }
+    let connector = rig.connector
+    let pending = Task { try await connector.title(for: FakeGoogle.docURL) }
+    try await waitFor { rig.google.server.requests.filter { $0.path.hasPrefix("/drive/v3/files/") }.count == 2 }
+    try await reconnectAsAnotherAccount(rig)
+    gate.open()
+    let title = try await pending.value  // asks again with the new credential
+    #expect(title == "Quarterly plan")
+    #expect(await rig.connector.status() == .connected(account: "b@example.com"))
+    #expect(try rig.decodedCredential().needsReauth == false)
+  }
+
+  // MARK: Reconnecting with a new client
+
+  @Test func pastingANewClientWhileNeedsReauthReplacesTheStoredOne() async throws {
+    let rig = Rig()
+    _ = try await rig.connect()
+    rig.google.update {
+      $0.expired.insert($0.accessToken)
+      $0.rejectRefresh = true
+    }
+    _ = try? await rig.connector.title(for: FakeGoogle.docURL)
+    #expect(await rig.connector.status() == .needsReauth)
+    rig.google.update {
+      $0.clientID = "new-client.apps.googleusercontent.com"
+      $0.clientSecret = "GOCSPX-new"
+      $0.rejectRefresh = false
+    }
+    #expect(try await rig.connect() == .connected(account: "me@example.com"))
+    let stored = try rig.decodedCredential()
+    #expect(stored.clientID == "new-client.apps.googleusercontent.com" && stored.clientSecret == "GOCSPX-new")
+    #expect(stored.needsReauth == false)
+  }
+
+  // MARK: Disconnect
+
+  @Test func disconnectingWhenTheKeychainRefusesKeepsTheCredentialAndItsStatus() async throws {
+    let secrets = InMemorySecretStore()
+    let failing = DeleteFailingStore(base: secrets)
+    let google = FakeGoogle()
+    google.update { $0.names[FakeGoogle.fileID] = "Quarterly plan" }
+    let web = FakeWebPage()
+    let connector = GoogleConnector(
+      secrets: failing, session: FakeServer.session(), endpoints: google.endpoints, webTitle: web.resolve)
+    let snapshot = google.snapshot
+    let browser: WebAuthorizer = { url, scheme in
+      guard let target = google.authorize(url) else { throw URLError(.badURL) }
+      let (_, response) = try await URLSession(
+        configuration: .ephemeral, delegate: NotionFlowTests.NoRedirect(), delegateQueue: nil
+      ).data(from: target)
+      guard let location = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Location"),
+        let callback = URL(string: location)
+      else { throw URLError(.badServerResponse) }
+      return callback
+    }
+    _ = try await connector.connect(
+      clientID: snapshot.clientID, clientSecret: snapshot.clientSecret, authorize: browser)
+    failing.failDeletes()
+    #expect(await connector.disconnect() == .connected(account: "me@example.com"))
+    #expect(try secrets.read(.googleCredential) != nil)
+    #expect(await connector.status() == .connected(account: "me@example.com"))
+    #expect(try await connector.title(for: FakeGoogle.docURL) == "Quarterly plan")  // still usable
+  }
+
+  // MARK: The loopback
+
+  @Test func aStrayRequestToTheLoopbackRootDoesNotEndTheWait() async throws {
+    let rig = Rig()
+    let statuses = Mutex<[Int]>([])
+    let probing: WebAuthorizer = { url, scheme in
+      let items = FakeRequest(method: "GET", url: url, headers: [:], body: Data()).query
+      let redirect = try #require(items["redirect_uri"])
+      for probe in [redirect, redirect + "?foo=1", redirect + "?state=only-state", redirect + "?code=only-code"] {
+        let (_, response) = try await URLSession(
+          configuration: .ephemeral, delegate: NotionFlowTests.NoRedirect(), delegateQueue: nil
+        ).data(from: try #require(URL(string: probe)))
+        statuses.withLock { $0.append((response as? HTTPURLResponse)?.statusCode ?? 0) }
+      }
+      return try await rig.browser(url, scheme)
+    }
+    let snapshot = rig.google.snapshot
+    let status = try await rig.connector.connect(
+      clientID: snapshot.clientID, clientSecret: snapshot.clientSecret, authorize: probing)
+    #expect(status == .connected(account: "me@example.com"))
+    #expect(statuses.withLock { $0 } == [404, 404, 404, 404])
+  }
+
+  @Test(arguments: [
+    ("code=c&state=s", true), ("state=s&error=access_denied", true), ("state=s", false), ("code=c", false),
+    ("", false), ("foo=1", false), ("code=c&state=s&iss=https%3A%2F%2Faccounts.google.com", true),
+  ])
+  func onlyAnAuthorizationResponseIsServed(query: String, served: Bool) {
+    #expect(GoogleConnector.isAuthorizationResponse(query: query) == served)
+  }
+
+  // MARK: Resource keys
+
+  @Test func aResourceKeyTravelsInTheDriveHeader() async throws {
+    let rig = Rig()
+    _ = try await rig.connect()
+    let url = try #require(
+      HTTPURL(
+        normalizing: JSString("https://drive.google.com/file/d/\(FakeGoogle.fileID)/view?resourcekey=0-sample")))
+    #expect(try await rig.connector.title(for: url) == "Quarterly plan")
+    let request = try #require(rig.google.server.requests.last { $0.path.hasPrefix("/drive/v3/files/") })
+    #expect(request.header("X-Goog-Drive-Resource-Keys") == "\(FakeGoogle.fileID)/0-sample")
+  }
+
+  @Test func withoutAResourceKeyNoHeaderIsSent() async throws {
+    let rig = Rig()
+    _ = try await rig.connect()
+    _ = try await rig.connector.title(for: FakeGoogle.docURL)
+    let request = try #require(rig.google.server.requests.last { $0.path.hasPrefix("/drive/v3/files/") })
+    #expect(request.header("X-Goog-Drive-Resource-Keys") == nil)
+  }
+
+  // MARK: Transient failures
+
+  @Test func aRateLimitedRefreshIsUnavailableNotNeedsReauth() async throws {
+    let rig = Rig()
+    _ = try await rig.connect()
+    rig.google.update {
+      $0.expired.insert($0.accessToken)
+      $0.refreshStatus = 429
+    }
+    await #expect(throws: LinkResolveError(code: .fetchFailed)) {
+      try await rig.connector.title(for: FakeGoogle.docURL)
+    }
+    #expect(await rig.connector.status() == .connected(account: "me@example.com"))
+    #expect(try rig.decodedCredential().needsReauth == false)
+  }
+
+  @Test(arguments: ["rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded", "RESOURCE_EXHAUSTED"])
+  func aRateLimit403IsFetchFailedWithoutTheWebFallback(reason: String) async throws {
+    let rig = Rig()
+    _ = try await rig.connect()
+    rig.web.setTitle("Would be a public title")
+    rig.google.update {
+      $0.forbidden = true
+      $0.forbidReason = reason
+    }
+    await #expect(throws: LinkResolveError(code: .fetchFailed)) {
+      try await rig.connector.title(for: FakeGoogle.docURL)
+    }
+    #expect(rig.web.calls == 0)
+  }
+
+  @Test func anyOther403StillFallsBackToThePublicPage() async throws {
+    let rig = Rig()
+    _ = try await rig.connect()
+    rig.web.setTitle("Shared doc")
+    rig.google.update {
+      $0.forbidden = true
+      $0.forbidReason = "forbidden"
+    }
+    #expect(try await rig.connector.title(for: FakeGoogle.docURL) == "Shared doc")
+    rig.google.update { $0.forbidReason = nil }  // PERMISSION_DENIED status only
+    #expect(try await rig.connector.title(for: FakeGoogle.docURL) == "Shared doc")
+    #expect(rig.web.calls == 2)
+  }
+
+  // MARK: The public page fallback
+
+  @Test func aFileThatRedirectsToTheSignInPageHasNoTitle() async throws {
+    let accounts = FakeServer(host: "accounts.google.com") { _ in
+      .text("<html><title>Google Drive: Sign-in</title></html>")
+    }
+    let drive = FakeServer { _ in
+      FakeResponse(status: 302, headers: ["Location": "https://accounts.google.com/v3/signin/identifier?x=1"])
+    }
+    let href = JSString("\(drive.origin)/open?id=\(FakeGoogle.fileID)")
+    await #expect(throws: LinkResolveError(code: .fetchFailed)) {
+      try await WebTitles.googlePublicTitle(href: href, session: FakeServer.session())
+    }
+    #expect(accounts.requests.count == 1)  // it did follow the redirect: the host check is what refused it
+  }
+
+  @Test func anErrorPageWithATitleIsNotATitle() async throws {
+    let docs = FakeServer { _ in .text("<title>ページが見つかりません</title>", status: 404) }
+    await #expect(throws: LinkResolveError(code: .fetchFailed)) {
+      try await WebTitles.googlePublicTitle(
+        href: JSString("\(docs.origin)/document/d/\(FakeGoogle.fileID)/edit"), session: FakeServer.session())
+    }
+  }
+
+  @Test func aPublicPageStillGivesItsTitle() async throws {
+    let docs = FakeServer { _ in .text("<title>Shared plan - Google ドキュメント</title>") }
+    let title = try await WebTitles.googlePublicTitle(
+      href: JSString("\(docs.origin)/document/d/\(FakeGoogle.fileID)/edit"), session: FakeServer.session())
+    #expect(title == "Shared plan - Google ドキュメント")
+  }
+}
+
+/// A store whose deletes can be made to fail, like a locked Keychain.
+final class DeleteFailingStore: SecretStore {
+  private let base: InMemorySecretStore
+  private let failing = Mutex(false)
+
+  init(base: InMemorySecretStore) { self.base = base }
+
+  func failDeletes() { failing.withLock { $0 = true } }
+  func read(_ key: SecretKey) throws(SecretStoreError) -> Data? { try base.read(key) }
+  func write(_ data: Data, for key: SecretKey) throws(SecretStoreError) { try base.write(data, for: key) }
+  func delete(_ key: SecretKey) throws(SecretStoreError) {
+    if failing.withLock({ $0 }) { throw SecretStoreError(status: -25308) }
+    try base.delete(key)
   }
 }
