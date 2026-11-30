@@ -3,11 +3,15 @@
 // from sleep, time-zone change, clock change). Only views that read `now` (cards and rows WITH a due) re-render on a
 // tick: Observation tracks per property, and `now` is assigned only when the minute actually differs.
 //
+// `recentCutoff` is the same idea one level coarser: the start of the oldest local day the Done column shows. It is
+// assigned only when that instant differs, so the columns that read it re-evaluate once a day, not once a minute.
+//
 // MARK: Usage
 //
 //   Presentation.dueMark(due, status: card.status, now: gnome.clock.now)
 //   gnome.clock.date(due)                          // native DatePicker value (local zone)
 //   gnome.clock.due(day: pickedDay, time: nil)     // back to a DueValue
+//   gnome.clock.recentCutoff                       // Done cards completed before it are outside the 7-day window
 //   shell: NSWorkspace.didWakeNotification -> gnome.clock.refresh()   (AppKit stays out of this module)
 //   model: `Gnome.start()` runs `tick()` on a model-owned task and `observeSystemChanges()` once
 //   tests: LocalClock(calendar: tokyo, source: { box.date }) then `box.date = ...; clock.refresh()`
@@ -17,7 +21,13 @@ public import Observation
 
 @MainActor @Observable
 public final class LocalClock {
+  /// How many local days the Done column shows by default: today and the days before it.
+  nonisolated public static let recentDays = 7
+
   public private(set) var now: LocalMinute
+  /// The start of the oldest local day of the recent window (today and the `recentDays - 1` before it). Written only
+  /// where `now` is, and only when it changes, which is when the local day does (or the zone does).
+  public private(set) var recentCutoff: Date
   @ObservationIgnored private let calendar: Calendar
   /// "Now" as an instant. The system clock in the app; a settable box in tests.
   @ObservationIgnored private let source: @Sendable () -> Date
@@ -28,7 +38,9 @@ public final class LocalClock {
   public init(calendar: Calendar = LocalClock.processCalendar(), source: @escaping @Sendable () -> Date = { Date() }) {
     self.calendar = calendar
     self.source = source
-    now = LocalClock.minute(of: source(), in: calendar)
+    let minute = LocalClock.minute(of: source(), in: calendar)
+    now = minute
+    recentCutoff = LocalClock.windowStart(of: minute, in: calendar)
   }
 
   /// Frozen clock for snapshot tests and previews.
@@ -36,6 +48,7 @@ public final class LocalClock {
     calendar = .current
     source = { Date() }
     now = fixed
+    recentCutoff = LocalClock.windowStart(of: fixed, in: .current)
   }
 
   isolated deinit {
@@ -56,10 +69,12 @@ public final class LocalClock {
   }
 
   /// Recompute `now` (wake, zone change, clock change, minute boundary). Assigns only when the minute changed, so a
-  /// redundant refresh re-renders nothing.
+  /// redundant refresh re-renders nothing; `recentCutoff` likewise changes only with the day.
   public func refresh() {
     let next = LocalClock.minute(of: source(), in: calendar)
     if next != now { now = next }
+    let cutoff = LocalClock.windowStart(of: next, in: calendar)
+    if cutoff != recentCutoff { recentCutoff = cutoff }
   }
 
   /// How long until the next minute boundary, plus a margin so the next read is past it (never zero).
@@ -103,6 +118,16 @@ public final class LocalClock {
       year: date.year ?? now.year, month: date.month ?? now.month, day: date.day ?? now.day, hour: clock?.hour,
       minute: clock?.minute)
       ?? DueValue(year: now.year, month: now.month, day: now.day)!  // SAFETY: today is a valid calendar date
+  }
+
+  /// The start of the local day `recentDays - 1` days before `minute`'s day. Measured from noon so that a day with no
+  /// midnight (a DST jump at 00:00) still resolves to its own first instant.
+  private static func windowStart(of minute: LocalMinute, in calendar: Calendar) -> Date {
+    let noon = DateComponents(year: minute.year, month: minute.month, day: minute.day, hour: 12)
+    guard let today = calendar.date(from: noon),
+      let first = calendar.date(byAdding: .day, value: 1 - recentDays, to: today)
+    else { return .distantPast }  // a date the calendar cannot form: no window, nothing is hidden
+    return calendar.startOfDay(for: first)
   }
 
   private static func minute(of date: Date, in calendar: Calendar) -> LocalMinute {
