@@ -250,6 +250,7 @@ nonisolated public struct L10n: Hashable, Sendable {
   public var createGoogleClient: String {
     pick(ja: "Google Cloud で OAuth クライアントを作成", en: "Create OAuth client in Google Cloud")
   }
+  public var googleSignIn: String { pick(ja: "Google でログイン", en: "Sign in with Google") }
   public func helperInstallFailed(_ detail: String) -> String {
     pick(ja: "MCPサーバーの書き出しに失敗しました: \(detail)", en: "Failed to install MCP server: \(detail)")
   }

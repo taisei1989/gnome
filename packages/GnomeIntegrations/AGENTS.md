@@ -12,11 +12,22 @@ Root rules ([AGENTS.md](../../AGENTS.md)) apply; these add to them.
   **[tool]** (repo-checks `banned`)
 - **I4** Notion, Slack and Google link titles resolve natively (ADR 0002; divergence D9 is withdrawn, D15 is Google):
   `NotionConnector` (hosted MCP, OAuth 2.1 public client), `SlackConnector` (a pasted User OAuth Token) and
-  `GoogleConnector` (the user's own Google Cloud "Desktop app" client id and secret, the Drive API; [docs/GOOGLE.md](../../docs/GOOGLE.md)),
-  four verbs each (`status`, `connect`, `disconnect`, `title`). OAuth always uses PKCE S256 and `state` validation; `resource`
-  (RFC 8707) is sent only to servers that implement it (Notion, not Google). A refresh is single-flight per connector, and a
-  rejected refresh means `needsReauth`, never a silent disconnect. A Google link keeps `kind: web` on disk (R4); `LinkSource`
-  routes it by its Drive file id. **[test]** (a fake authorization server)
+  `GoogleConnector` (a Google "Desktop app" OAuth client: the app's own, from its bundle, or one the user pastes; the Drive API
+  with the `drive.readonly` scope; [docs/GOOGLE.md](../../docs/GOOGLE.md)), four verbs each (`status`, `connect`, `disconnect`,
+  `title`); Google adds `thumbnail(for:)`, the link preview image (`GoogleThumbnailResolver`, best effort, nil on any trouble).
+  OAuth always uses PKCE S256 and `state` validation; `resource` (RFC 8707) is sent only to servers that implement it (Notion,
+  not Google). A refresh is single-flight per connector, and a rejected refresh means `needsReauth`, never a silent
+  disconnect. Every authorized Google Drive API request (a title, a thumbnail's metadata) goes through the one `authorized`
+  loop (one refresh per credential epoch; an answer obtained under a replaced or disconnected account is dropped). The
+  thumbnail image GET is outside it: one request with the current token, made only while the account that answered the
+  metadata request is still connected, with no refresh, no retry and no `needsReauth`; any non-2xx is nil. The credential
+  records the scopes the token endpoint granted (`GoogleCredential.grantedScopes`); `status()` is `.needsReauth` when
+  `drive.readonly` is not among them (a legacy item has none), while `title(for:)` keys off the stored `needsReauth` flag
+  alone, so titles keep working until the user reconnects. Google's Bearer goes only to the
+  Drive API and, for a thumbnail, to an https `*.googleusercontent.com` URL, with no redirect followed (an authenticated
+  request through the connector's own session and `RefuseHTTPRedirects`, as [ADR 0004](../../docs/adr/0004-public-link-transport.md)
+  keeps for Drive, Slack and Notion; never the anonymous `PreviewClient`, which carries no header). A Google link keeps
+  `kind: web` on disk (R4); `LinkSource` routes it by its Drive file id. **[test]** (a fake authorization server)
 - **I5** The browser is injected (`WebAuthorizer`, `URLOpening`). Never import `AuthenticationServices`, `AppKit` or
   `SwiftUI` here; `Security` and `CryptoKit` are allowed (Keychain, PKCE). **[tool]** (repo-checks `imports`, `layers`)
 - **I6** Wire types (OAuth metadata, token sets, MCP results, Slack envelopes) are `internal`. Connectors expose only

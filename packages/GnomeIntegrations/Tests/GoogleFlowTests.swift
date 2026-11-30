@@ -33,17 +33,46 @@ final class FakeGoogle: Sendable {
     var forbidden = false
     /// Holds the answer to a revocation back until opened.
     var revokeGate: Gate?
+    /// Drive file id -> the `thumbnailLink` files.get?fields=thumbnailLink answers with (none: the field is absent).
+    var thumbnailLinks: [String: String] = [:]
+    /// What the image host answers (a redirect when `imageRedirect` is set).
+    var image = Data("fake-png-bytes".utf8)
+    var imageType = "image/png"
+    var imageStatus = 200
+    var imageRedirect: String?
+    /// Extra headers of the image answer (a `content-length` longer than the body: a transfer that ends short), and the
+    /// seconds between the body and the end of the response (a transfer that hangs).
+    var imageHeaders: [String: String] = [:]
+    var imageTrailingDelay = 0.0
+    /// Statuses for the next image requests, consumed in order (401 = the Bearer is refused); then the normal logic.
+    var imageScript: [Int] = []
+    /// Holds the thumbnail metadata answer / the image answer back until opened.
+    var thumbnailGate: Gate?
+    var imageGate: Gate?
+    /// The `scope` the token endpoint answers with on an authorization-code exchange and on a refresh (nil: no such field).
+    var exchangeScope: String? = GoogleConnector.scope
+    var refreshScope: String? = GoogleConnector.scope
   }
 
   static let fileID = "1AbCdEfGhIjKlMnOpQrStUv"
   static let docURL = HTTPURL(normalizing: JSString("https://docs.google.com/document/d/\(fileID)/edit"))!
 
   let server: FakeServer
+  /// The thumbnail host: `*.googleusercontent.com`, like the real one, so the connector's host rule lets the Bearer through.
+  let images = FakeServer(host: "fake-\(UUID().uuidString.prefix(8).lowercased()).googleusercontent.com")
   let state = Mutex(State())
 
   init() {
     server = FakeServer()
     server.setHandler { [unowned self] request in self.handle(request) }
+    images.setHandler { [unowned self] request in self.serveImage(request) }
+  }
+
+  /// files.get answers `thumbnailLink` = a link on the image host, ending in the size suffix Drive uses.
+  func serveThumbnail(
+    for id: String = FakeGoogle.fileID, path: String = "/drive-storage/thumb-1", suffix: String = "=s220"
+  ) {
+    update { $0.thumbnailLinks[id] = "https://\(images.host)\(path)\(suffix)" }
   }
 
   func update(_ change: (inout State) -> Void) { state.withLock { change(&$0) } }
@@ -88,12 +117,33 @@ final class FakeGoogle: Sendable {
       guard authorized(request) else { return unauthorized }
       let id = String(request.path.dropFirst("/drive/v3/files/".count))
       guard !snapshot.missing.contains(id) else { return .json(["error": ["code": 404]], status: 404) }
+      if request.query["fields"] == "thumbnailLink" {
+        var reply = FakeResponse.json(snapshot.thumbnailLinks[id].map { ["thumbnailLink": $0] } ?? [:])
+        reply.gate = snapshot.thumbnailGate
+        return reply
+      }
       return .json(["name": snapshot.names[id] ?? "Untitled"])
     default: return .notFound
     }
   }
 
   private var unauthorized: FakeResponse { .json(["error": ["code": 401]], status: 401) }
+
+  /// The image host: the same Bearer rule as the Drive API, then the configured image (or redirect).
+  private func serveImage(_ request: FakeRequest) -> FakeResponse {
+    if let scripted = state.withLock({ $0.imageScript.isEmpty ? nil : $0.imageScript.removeFirst() }), scripted == 401 {
+      return unauthorized
+    }
+    guard authorized(request) else { return unauthorized }
+    let current = snapshot
+    if let location = current.imageRedirect { return FakeResponse(status: 302, headers: ["Location": location]) }
+    var reply = FakeResponse(
+      status: current.imageStatus, headers: current.imageHeaders.merging(["content-type": current.imageType]) { $1 },
+      body: current.image)
+    reply.trailingDelay = current.imageTrailingDelay
+    reply.gate = current.imageGate
+    return reply
+  }
 
   private func authorized(_ request: FakeRequest) -> Bool {
     let current = snapshot
@@ -130,14 +180,14 @@ final class FakeGoogle: Sendable {
         .replacingOccurrences(of: "=", with: "")
       guard digest == issued.challenge else { return .json(["error": "invalid_grant"], status: 400) }
       update { $0.codes[code] = nil }
-      return issueTokens(withRefreshToken: true)
+      return issueTokens(withRefreshToken: true, scope: current.exchangeScope)
     case "refresh_token":
       if current.refreshStatus != 0 { return .json(["error": "rate"], status: current.refreshStatus) }
       guard !current.rejectRefresh, form["refresh_token"] == current.refreshToken else {
         return .json(["error": "invalid_grant"], status: 400)
       }
       // Google does not return a new refresh token on a refresh.
-      var reply = issueTokens(withRefreshToken: false)
+      var reply = issueTokens(withRefreshToken: false, scope: current.refreshScope)
       reply.gate = current.refreshGate
       return reply
     default:
@@ -145,7 +195,7 @@ final class FakeGoogle: Sendable {
     }
   }
 
-  private func issueTokens(withRefreshToken: Bool) -> FakeResponse {
+  private func issueTokens(withRefreshToken: Bool, scope: String?) -> FakeResponse {
     let serial = snapshot.serial + 1
     update {
       $0.serial = serial
@@ -153,6 +203,7 @@ final class FakeGoogle: Sendable {
     }
     var body: [String: Any] = ["access_token": "at-\(serial)", "expires_in": 3599, "token_type": "Bearer"]
     if withRefreshToken { body["refresh_token"] = snapshot.refreshToken }
+    if let scope { body["scope"] = scope }
     return .json(body)
   }
 }
@@ -251,7 +302,7 @@ struct GoogleFlowTests {
     let url = try #require(rig.authorizationURLs.first)
     let items = FakeRequest(method: "GET", url: url, headers: [:], body: Data()).query
     #expect(url.host == rig.google.server.host && url.path == "/auth")
-    #expect(items["scope"] == "https://www.googleapis.com/auth/drive.metadata.readonly")
+    #expect(items["scope"] == "https://www.googleapis.com/auth/drive.readonly")
     #expect(items["code_challenge_method"] == "S256" && (items["code_challenge"]?.count ?? 0) == 43)
     #expect(items["access_type"] == "offline" && items["prompt"] == "consent")
     #expect(items["resource"] == nil)
@@ -463,12 +514,12 @@ struct GoogleFlowTests {
 
   // MARK: Refresh racing a reconnect
 
-  private func waitFor(_ condition: () -> Bool) async throws {
+  func waitFor(_ condition: () -> Bool) async throws {
     let deadline = ContinuousClock.now + .seconds(60)
     while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
   }
 
-  private func reconnectAsAnotherAccount(_ rig: Rig) async throws {
+  func reconnectAsAnotherAccount(_ rig: Rig) async throws {
     rig.google.update {
       $0.refreshToken = "rt-B"
       $0.email = "b@example.com"

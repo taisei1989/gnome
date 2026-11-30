@@ -46,6 +46,8 @@ struct TokenResponse: Decodable, Sendable {
   let refresh_token: String?
   let expires_in: Double?
   let token_type: String?
+  /// RFC 6749 section 3.3: the granted scopes, space-delimited. Google sends it on exchange and on refresh.
+  let scope: String?
 }
 
 struct OAuthErrorBody: Decodable, Sendable {
@@ -58,6 +60,11 @@ struct TokenSet: Codable, Sendable, Equatable {
   var accessToken: String
   var refreshToken: String?
   var expiresAt: Date?
+  /// The `scope` of the answer these tokens came from (space-delimited), nil when it had none. Not persisted: a connector
+  /// that cares (Google) copies it into its own credential.
+  var grantedScope: String?
+
+  private enum CodingKeys: String, CodingKey { case accessToken, refreshToken, expiresAt }
 
   init(accessToken: String, refreshToken: String?, expiresAt: Date?) {
     self.accessToken = accessToken
@@ -71,6 +78,7 @@ struct TokenSet: Codable, Sendable, Equatable {
     accessToken = access
     refreshToken = response.refresh_token ?? previous
     expiresAt = response.expires_in.map { now.addingTimeInterval($0 - 60) }
+    grantedScope = response.scope
   }
 }
 

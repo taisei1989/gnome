@@ -14,7 +14,7 @@ The client follows up to three HTTP redirects and validates each destination, in
 
 T3 runtime configuration selects the loopback address and port. The bridge accepts `127.0.0.1`, `[::1]`, and `localhost` (connected as IPv4 loopback). A remote runtime is refused before the CLI issues a token. Requests go directly to `/mcp` and never follow redirects. The bridge revokes an issued token after either success or failure. Plain HTTP is supported on loopback. The built macOS app completed catalog reads on both address families with default ATS.
 
-Google Drive, Slack and Notion keep their authenticated clients. Their service requests refuse redirects. OAuth discovery and token requests require HTTPS. Browser authorization callbacks to a temporary local listener remain supported.
+Google Drive, Slack and Notion keep their authenticated clients. Their service requests refuse redirects. The Google Drive thumbnail is one of them: the link comes from the Drive API's reply and the Bearer goes only to an HTTPS `googleusercontent.com` host, the 3xx itself is the answer, the image is at most 4,000,000 bytes, and the exchange has the request timeout as its time budget. OAuth discovery and token requests require HTTPS. Browser authorization callbacks to a temporary local listener remain supported.
 
 ## Verification
 

@@ -23,6 +23,8 @@ struct AppServices: Sendable {
   let notion: NotionConnector
   let slack: SlackConnector
   let google: GoogleConnector
+  /// Where link previews come from: `google` in the app, a fake in tests.
+  let thumbnails: any GoogleThumbnailResolver
   let processes: ProcessRunner
   let notifier: any SystemNotifier
   /// Release builds only: lockstep install of the embedded gnome-mcp (round 1). nil: never touches the install layout.
@@ -40,6 +42,18 @@ struct AppServices: Sendable {
   /// The running bundle (the target of an update) and this process (what the swap waits for).
   var bundlePath = ""
   var processID: Int32 = 0
+  /// The OAuth client this build signs in to Google with (Info.plist, `GoogleClient`). nil: Settings asks for the user's own.
+  var googleClient: GoogleClient?
+
+  /// The session the Google connector talks through (the Drive API, a preview image and the token endpoint all carry a Bearer
+  /// or a secret): ephemeral, with no URL cache and no cookie store, so none of it is cached or kept as a cookie.
+  static func googleSession() -> URLSession {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.urlCache = nil
+    configuration.httpCookieStorage = nil
+    configuration.httpShouldSetCookies = false
+    return URLSession(configuration: configuration)
+  }
 
   /// The store location honours TASKBOARD_FILE, so the Debug scheme points at .gnome-dev/ (rule R6).
   static func live(
@@ -52,7 +66,7 @@ struct AppServices: Sendable {
     let secrets = KeychainSecretStore()
     let notion = NotionConnector(secrets: secrets)
     let slack = SlackConnector(secrets: secrets)
-    let google = GoogleConnector(secrets: secrets)
+    let google = GoogleConnector(secrets: secrets, session: googleSession())
     let enricher = LinkEnricher(store: store, processes: processes, notion: notion, slack: slack, google: google)
     let t3Home = environment["T3CODE_HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? "\(home)/.t3"
     let bridge = T3Bridge(t3Home: t3Home, processes: processes, opener: CommandURLOpener(processes: processes))
@@ -85,11 +99,13 @@ struct AppServices: Sendable {
     #endif
     return AppServices(
       store: store, bridge: bridge, enricher: enricher, notion: notion, slack: slack, google: google,
-      processes: processes, notifier: notifier, installer: installer, helperPath: installer == nil ? nil : helper,
+      thumbnails: google, processes: processes, notifier: notifier, installer: installer,
+      helperPath: installer == nil ? nil : helper,
       home: home,
       zone: SystemTimeZone(), updater: updater,
       updateEligibility: AppUpdater.eligibility(
         bundlePath: bundle.bundleURL.path, home: home, isReleaseBuild: isRelease && updater != nil),
-      bundlePath: bundle.bundleURL.path, processID: ProcessInfo.processInfo.processIdentifier)
+      bundlePath: bundle.bundleURL.path, processID: ProcessInfo.processInfo.processIdentifier,
+      googleClient: GoogleClient(bundle: bundle))
   }
 }

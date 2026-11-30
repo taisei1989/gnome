@@ -37,8 +37,10 @@ public final class IntegrationsModel {
       case reconnect
       /// Slack: SecureField + 保存 + "Slack アプリを作成".
       case enterToken
-      /// Google: client id + client secret fields + 接続 + "Google Cloud で OAuth クライアントを作成".
+      /// Google, no built-in client: client id + client secret fields + 接続 + "Google Cloud で OAuth クライアントを作成".
       case enterClient
+      /// Google with the app's built-in client: one "Google でログイン" button (未接続 and 再接続が必要), no fields.
+      case signIn
       /// Notion/Slack/Google connected.
       case disconnect
     }
@@ -53,10 +55,13 @@ public final class IntegrationsModel {
     public let detail: String?
     /// A connect is in flight (the button shows a ProgressView).
     public let isBusy: Bool
+    /// The connector reports 再接続が必要です (a rejected refresh, or a token without the scope previews need). The action
+    /// alone cannot say so: with a built-in Google client it is `.signIn` for 未接続 and 再接続が必要です alike.
+    public let needsReconnect: Bool
 
     nonisolated public init(
       service: Service, name: String, status: String, tone: Tone, action: Action, detail: String? = nil,
-      isBusy: Bool = false
+      isBusy: Bool = false, needsReconnect: Bool = false
     ) {
       self.service = service
       self.name = name
@@ -65,19 +70,22 @@ public final class IntegrationsModel {
       self.action = action
       self.detail = detail
       self.isBusy = isBusy
+      self.needsReconnect = needsReconnect
     }
 
-    /// Google shows the client ID / secret fields to connect (未接続) and also when the stored client is dead (再接続が必要
-    /// です): a new client can be pasted there, while the row's own 接続 reuses the stored one.
+    /// Google without a built-in client shows the client ID / secret fields to connect (未接続) and also when the stored
+    /// client is dead (再接続が必要): a new client can be pasted there, while the row's own 接続 reuses the stored one.
     public var offersGoogleClientFields: Bool { service == .google && (action == .enterClient || action == .reconnect) }
 
-    /// 切断 is the row's action when connected; a Google row that needs reconnecting offers it too, as the way out of a
-    /// client that no longer works.
-    public var offersGoogleDisconnect: Bool { service == .google && action == .reconnect }
+    /// 切断 is the row's action when connected; a Google row that needs reconnecting offers it too, with or without a
+    /// built-in client, as the way out of a client that no longer works.
+    public var offersGoogleDisconnect: Bool { service == .google && needsReconnect }
 
     /// The same row with a connect in flight (or not) and a detail line (the last failure's message, or none).
     func updating(isBusy: Bool, detail: String?) -> Row {
-      Row(service: service, name: name, status: status, tone: tone, action: action, detail: detail, isBusy: isBusy)
+      Row(
+        service: service, name: name, status: status, tone: tone, action: action, detail: detail, isBusy: isBusy,
+        needsReconnect: needsReconnect)
     }
 
     static func checking(_ service: Service, name: String, language: AppLanguage = .ja) -> Row {
@@ -142,6 +150,12 @@ public final class IntegrationsModel {
   let services: AppServices?
   private let preferences: Preferences
   @ObservationIgnored private let spawn: Spawn
+  /// Told after the Google connection changed (a connect that succeeded, a disconnect): `Gnome` drops its link previews and
+  /// loads the open issue's again.
+  @ObservationIgnored var googleChanged: (@MainActor () -> Void)?
+  /// Told when the user asks to disconnect Google, before the Keychain item and Google's revocation are done: `Gnome` drops
+  /// its link previews at once (without loading any), so none stay visible while the revoke is out.
+  @ObservationIgnored var googleDisconnecting: (@MainActor () -> Void)?
 
   /// `Gnome.spawn`, result ignored: nothing here cancels its work.
   private func later(_ work: @escaping @MainActor () async -> Void) { _ = spawn(work) }
@@ -236,14 +250,19 @@ public final class IntegrationsModel {
     }
   }
 
-  /// The pasted OAuth client (or, with nil fields, the stored one: 再接続), the browser sheet, tokens into the Keychain, then
-  /// retry Google links. `then(true)` lets the pane clear the fields; any failure keeps them and shows its message.
+  /// The pasted OAuth client, the browser sheet, tokens into the Keychain, then retry Google links. With nil fields the model
+  /// picks the client: the build's own (`GoogleClient`, the "Google でログイン" button) when it has one, else the stored one
+  /// (再接続). `then(true)` lets the pane clear the fields; any failure keeps them and shows its message.
   public func connectGoogle(
     clientID: String?, clientSecret: String?, using authorize: @escaping BrowserAuthorizer, then: Completion? = nil
   ) {
     guard let services, !googleState.isBusy else {  // fixture model, or a connect in flight
       then?(false)
       return
+    }
+    var (clientID, clientSecret) = (clientID, clientSecret)
+    if clientID == nil, clientSecret == nil, let builtIn = services.googleClient {
+      (clientID, clientSecret) = (builtIn.id, builtIn.secret)
     }
     let before = googleState
     googleState = before.updating(isBusy: true, error: nil)
@@ -252,6 +271,7 @@ public final class IntegrationsModel {
         let status = try await services.google.connect(
           clientID: clientID, clientSecret: clientSecret, authorize: authorize)
         self.googleState = StoredRow(state: .connector(status))
+        self.googleChanged?()
         await services.enricher.retry(.google)
         then?(true)
       } catch {
@@ -277,9 +297,11 @@ public final class IntegrationsModel {
         self.slackState = StoredRow(state: .connector(.notConnected))
       }
     case .google:
+      googleDisconnecting?()  // harmless if the Keychain refuses: `googleChanged` below loads them again
       later {
         // The status afterwards: a Keychain that refused the delete leaves the connection (and its row) in place.
         self.googleState = StoredRow(state: .connector(await services.google.disconnect()))
+        self.googleChanged?()
       }
     }
   }
@@ -313,7 +335,8 @@ public final class IntegrationsModel {
       base = Row(
         service: .github, name: "GitHub", status: l10n.notConnected, tone: .warn, action: .copyCommand(command))
     case .connector(let status):
-      base = Self.connectorRow(service, status, language: language)
+      base = Self.connectorRow(
+        service, status, language: language, hasBuiltInGoogleClient: services?.googleClient != nil)
     }
     return base.updating(isBusy: stored.isBusy, detail: stored.error.flatMap(l10n.connectError))
   }
@@ -342,15 +365,20 @@ public final class IntegrationsModel {
     }
   }
 
-  /// Connector status, localized for display with the actions appropriate to each service.
-  static func connectorRow(_ service: Service, _ status: ConnectorStatus, language: AppLanguage = .ja) -> Row {
+  /// Connector status, localized for display with the actions appropriate to each service. Google offers "Google でログイン"
+  /// with a built-in client (and signs in again with it when the credential needs reconnecting), else the client fields.
+  static func connectorRow(
+    _ service: Service, _ status: ConnectorStatus, language: AppLanguage = .ja, hasBuiltInGoogleClient: Bool = false
+  ) -> Row {
     let l10n = L10n(language)
     let name: String
     let connect: Row.Action
     let reconnect: Row.Action
     switch service {
     case .notion: (name, connect, reconnect) = ("Notion", .connect, .reconnect)
-    case .google: (name, connect, reconnect) = ("Google", .enterClient, .reconnect)
+    case .google:
+      (name, connect, reconnect) =
+        hasBuiltInGoogleClient ? ("Google", .signIn, .signIn) : ("Google", .enterClient, .reconnect)
     case .slack: (name, connect, reconnect) = ("Slack", .enterToken, .enterToken)
     case .github: (name, connect, reconnect) = ("GitHub", .none, .none)  // GitHub uses the CLI.
     }
@@ -362,7 +390,8 @@ public final class IntegrationsModel {
         service: service, name: name, status: account.map(l10n.connectedAs) ?? l10n.connected, tone: .ok,
         action: .disconnect)
     case .needsReauth:
-      return Row(service: service, name: name, status: l10n.reconnectNeeded, tone: .bad, action: reconnect)
+      return Row(
+        service: service, name: name, status: l10n.reconnectNeeded, tone: .bad, action: reconnect, needsReconnect: true)
     }
   }
 }

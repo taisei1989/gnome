@@ -77,6 +77,7 @@ re-signed through Code Sign On Copy with the same identity.
 | `LSMinimumSystemVersion` `$(MACOSX_DEPLOYMENT_TARGET)` (26.0) | Liquid Glass, `.inspector`, `dragContainer` need macOS 26 |
 | `CFBundleURLTypes` scheme `dev.gnome.app` | OAuth redirect of the Notion connector (`dev.gnome.app:/oauth/notion`, RFC 8252). ADR 0002 section 6 says `ASWebAuthenticationSession` intercepts the scheme itself, so this is a defensive fallback and may be removed once the OAuth spike confirms it |
 | `UTExportedTypeDeclarations` `dev.gnome.task-reference` (conforms to `public.data`) | The drag payload of a board card; exported so a drag stays inside the app |
+| `GnomeGoogleClientID` / `GnomeGoogleClientSecret` `$(GNOME_GOOGLE_CLIENT_ID)` / `$(GNOME_GOOGLE_CLIENT_SECRET)` | The Google OAuth client Settings > 連携 > Google signs in with (read by `GnomeModel.GoogleClient`). Empty in the repository: `Config/App.xcconfig` defines both empty and includes the gitignored `Config/GoogleClient.xcconfig`, which only a local build has: a published release carries no client, so no one else signs in through the owner's Google Cloud project (the release workflow's "Verify the bundle" step fails when either key is non-empty). A bundle without a client shows the paste-your-own-client fields ([docs/GOOGLE.md](../../docs/GOOGLE.md)) |
 | `LSApplicationCategoryType` | Productivity |
 
 The shipping app uses default ATS. T3 accepts local loopback runtime origins. Automatic previews use pinned public HTTPS ([ADR 0004](../../docs/adr/0004-public-link-transport.md)).

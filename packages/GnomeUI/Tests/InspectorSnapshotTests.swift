@@ -132,6 +132,52 @@ extension GnomeUISuite {
       }
     }
 
+    @Test func aGoogleLinkShowsItsPreviewUnderTheRow() {
+      // The preview image is a blue title block on an off-white page; the accent (#5e6ad2) is a different blue.
+      let imageBlue = Snapshot.SRGB(r: 66 / 255, g: 133 / 255, b: 244 / 255)
+      let gnome = Fixture.gnome(board: .withLinkPreview)
+      let facts = Fixture.facts(4, in: gnome)
+      #expect(facts.links.count == 1 && gnome.linkPreviews[facts.links[0].url] != nil)
+      let shots = Snapshot.captureAll("inspector-link-preview", size: CGSize(width: width, height: 260)) {
+        OnBoard(gnome, padding: 24) { LinkList(issue: facts).frame(maxWidth: .infinity, alignment: .topLeading) }
+          .tint(GnomeColor.accent.color)
+      }
+      Expect.rendered(shots, width: width, height: 260)
+      // the row (36 pt) is the first thing in the box; the image, at most 160 pt tall, sits under it
+      let image = CGRect(x: 24, y: 24 + 36, width: 472, height: Metric.linkPreviewMaxHeight + 12)
+      for shot in shots {
+        #expect(
+          shot.contains(imageBlue, in: image, tolerance: 0.03), "\(shot.mode): the preview is drawn under the row")
+        #expect(
+          !shot.contains(imageBlue, in: CGRect(x: 24, y: 24, width: 472, height: 36), tolerance: 0.03),
+          "\(shot.mode): nothing of it in the title row")
+        #expect(
+          !shot.contains(imageBlue, in: CGRect(x: 24, y: 24 + 36 + 172, width: 472, height: 28), tolerance: 0.03),
+          "\(shot.mode): at most Metric.linkPreviewMaxHeight tall")
+      }
+      var without = PreviewBoard.withLinkPreview
+      without.linkPreviews = [:]
+      let bareGnome = Fixture.gnome(board: without)
+      let bareFacts = Fixture.facts(4, in: bareGnome)
+      let bare = Snapshot.captureAll(
+        "inspector-link-no-preview", modes: [.light], size: CGSize(width: width, height: 260)
+      ) {
+        OnBoard(bareGnome, padding: 24) {
+          LinkList(issue: bareFacts).frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+      }
+      Expect.rendered(bare, width: width, height: 260, minInk: 0.002)
+      #expect(!bare[0].contains(imageBlue, in: image, tolerance: 0.03), "a link without an image is the plain row")
+    }
+
+    @Test func theWholeInspectorWithAPreview() {
+      let gnome = Fixture.gnome(open: "TB-4", board: .withLinkPreview)
+      let shots = Snapshot.captureAll("inspector-tb4-link-preview", size: CGSize(width: width, height: 760)) {
+        InspectorHost().environment(gnome).tint(GnomeColor.accent.color)
+      }
+      Expect.rendered(shots, width: width, height: 760)
+    }
+
     @Test func subIssueRowsAndTheAddRow() {
       let rows = section("inspector-subissues", height: 140) { facts, _ in SubIssuesSection(issue: facts) }
       Expect.rendered(rows, width: width, height: 140)

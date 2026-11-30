@@ -135,6 +135,7 @@ extension Gnome {
   /// "リンク情報を再取得しています". Resolution restarts from the resulting snapshot.
   public func refetchLinkTitles() {
     guard let services else { return }  // fixture model
+    reloadLinkPreviews()
     spawn {
       // The attempts are forgotten BEFORE the reset is written: the snapshot that follows the write is what re-enqueues
       // every link, and it must find nothing marked as tried.

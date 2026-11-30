@@ -253,6 +253,35 @@ extension GnomeUISuite {
       Expect.rendered(busyShots, width: Int(Metric.settingsWidth), height: 520, minInk: 0.003)
     }
 
+    @Test func settingsIntegrationsWithABuiltInGoogleClientIsOneButton() {
+      var board = PreviewBoard.seed
+      board.google = IntegrationsModel.Row(
+        service: .google, name: "Google", status: L10n(.ja).notConnected, tone: .neutral, action: .signIn)
+      let shots = pane(
+        "settings-integrations-google-signin", gnome: Gnome.preview(board), height: 360, modes: [.light, .dark]
+      ) {
+        IntegrationsPane()
+      }
+      Expect.rendered(shots, width: Int(Metric.settingsWidth), height: 360, minInk: 0.003)
+    }
+
+    @Test func settingsIntegrationsWithABuiltInGoogleClientThatNeedsAReconnectAlsoOffersDisconnect() {
+      let ja = L10n(.ja)
+      func shots(_ name: String, needsReconnect: Bool) -> [Snapshot.Shot] {
+        var board = PreviewBoard.seed
+        board.google = IntegrationsModel.Row(
+          service: .google, name: "Google", status: ja.reconnectNeeded, tone: .bad, action: .signIn,
+          needsReconnect: needsReconnect)
+        return pane(name, gnome: Gnome.preview(board), height: 360, modes: [.light, .dark]) { IntegrationsPane() }
+      }
+      let offered = shots("settings-integrations-google-reconnect-signin", needsReconnect: true)
+      Expect.rendered(offered, width: Int(Metric.settingsWidth), height: 360, minInk: 0.003)
+      let plain = shots("settings-integrations-google-reconnect-signin-plain", needsReconnect: false)
+      for (with, without) in zip(offered, plain) {
+        #expect(with.pixels() != without.pixels(), "\(with.mode): the 切断 button is drawn under the row")
+      }
+    }
+
     @Test func settingsMCP() {
       let shots = pane("settings-mcp", gnome: Fixture.gnome(), height: 380) { MCPPane() }
       Expect.rendered(shots, width: Int(Metric.settingsWidth), height: 380, minInk: 0.003)
