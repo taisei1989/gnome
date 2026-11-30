@@ -1,6 +1,8 @@
 // The command table in action: enabled-ness, Esc layering, targets, and the sheet rules.
 
 import JSCompat
+import Observation
+import Synchronization
 import TaskboardCore
 import Testing
 
@@ -102,6 +104,63 @@ struct CommandBehaviorTests {
     let (gnome, _) = gnomeWithBoard()
     gnome.perform(.runWithAgent, on: issue(1))  // no services: nothing opens
     #expect(gnome.sheet == nil)
+  }
+
+  // MARK: What a surface observes
+
+  /// True when reading `read` and then running `change` notifies the observer.
+  private func observes(_ gnome: Gnome, read: @escaping @MainActor () -> Void, change: () -> Void) -> Bool {
+    let fired = Mutex(false)
+    withObservationTracking {
+      read()
+    } onChange: {
+      fired.withLock { $0 = true }
+    }
+    change()
+    return fired.withLock { $0 }
+  }
+
+  @Test func theCommandsThatDoNotActOnAnIssueDoNotObserveTheSelection() {
+    let (gnome, _) = gnomeWithBoard()
+    gnome.open(issue(1))
+    // The toolbar's and the columns' "new issue" buttons re-run when something they read changes: a card switch must
+    // not be one of those things.
+    for command in [AppCommand.newIssue, .addIssue(in: .done), .focusSearch, .clearTagFilter] {
+      let fired = observes(gnome, read: { _ = gnome.isEnabled(command) }, change: { gnome.open(issue(2)) })
+      #expect(!fired, "\(command) must not depend on the selection")
+      gnome.open(issue(1))
+    }
+    // the ones that act on the selected issue do
+    for command in [AppCommand.setStatus(.done), .runWithAgent, .deleteIssue, .closeInspector] {
+      let fired = observes(gnome, read: { _ = gnome.isEnabled(command) }, change: { gnome.open(issue(2)) })
+      #expect(fired, "\(command) acts on the selected issue")
+      gnome.open(issue(1))
+    }
+    // and an explicit target never reads the selection
+    let targeted = observes(
+      gnome, read: { _ = gnome.isEnabled(.deleteIssue, on: issue(1)) }, change: { gnome.open(issue(2)) })
+    #expect(!targeted)
+  }
+
+  @Test func theInspectorIsOpenExactlyWhenTheSelectionResolves() {
+    let (gnome, _) = gnomeWithBoard()
+    #expect(!gnome.isInspectorOpen && gnome.inspector == nil)
+    gnome.open(issue(1))
+    #expect(gnome.isInspectorOpen && gnome.inspector != nil)
+    gnome.open(issue(2))
+    #expect(gnome.isInspectorOpen && gnome.inspector != nil)
+    gnome.open(issue(99))  // not on the board (yet)
+    #expect(!gnome.isInspectorOpen && gnome.inspector == nil)
+    gnome.closeInspector()
+    #expect(!gnome.isInspectorOpen)
+
+    // the fixture model answers the same way
+    let fixture = Gnome.preview()
+    #expect(!fixture.isInspectorOpen)
+    fixture.open(issue(1))
+    #expect(fixture.isInspectorOpen && fixture.inspector != nil)
+    fixture.open(issue(999))
+    #expect(!fixture.isInspectorOpen && fixture.inspector == nil)
   }
 
   struct SheetMissing: Error {}

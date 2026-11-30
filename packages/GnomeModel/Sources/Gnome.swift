@@ -132,6 +132,10 @@ public final class Gnome {
     guard let task = index.task(selection) else { return nil }
     return InspectorFacts(task: task, index: index, catalog: catalogNames, zone: zone, language: language)
   }
+  /// Whether an issue is open: `inspector != nil`, without building the facts. It still observes the selection and the
+  /// index, so a view that only needs the Bool reads it in a tiny body of its own (`InspectorGate`), never in one that
+  /// would be re-evaluated for nothing on every switch from one issue to another.
+  public var isInspectorOpen: Bool { selection.map { index.hasIssue($0) } ?? false }
   public var filter: BoardFilter { BoardFilter(tag: tagFilter, query: query) }
   public var sidebarSelection: SidebarItem { tagFilter.map(SidebarItem.tag) ?? .issues }
 

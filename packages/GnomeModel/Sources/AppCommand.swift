@@ -195,7 +195,10 @@ extension AppCommand {
 extension Gnome {
   /// The one enabled-ness rule for every surface. `target` nil = the selected issue.
   public func isEnabled(_ command: AppCommand, on target: IssueID? = nil) -> Bool {
-    let issue = (target ?? selection).flatMap { index.card($0) }
+    // Looked up only by the commands that act on an issue. A surface observes exactly what its command reads, so the
+    // toolbar's and the columns' "new issue" buttons must not depend on the selection: they would be re-evaluated on
+    // every switch from one issue to another.
+    var issue: CardFacts? { (target ?? selection).flatMap { index.card($0) } }
     switch command {
     case .newIssue, .addIssue: return sheet == nil
     case .focusSearch: return true
