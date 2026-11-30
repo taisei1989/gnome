@@ -58,7 +58,7 @@ extension GnomeUISuite {
       // The same card (TB-4, Todo) before and after it starts: accent fill only while unstarted.
       let started = Fixture.gnome()
       started.setStatus(Fixture.issue(4), .inProgress)
-      let corner = CGRect(x: 16, y: 70, width: 98, height: 60)
+      let corner = CGRect(x: 16, y: 70, width: 98, height: 86)
       for (number, name) in [(4, "card-handoff-todo"), (1, "card-handoff-backlog")] {
         for shot in cardShots(name, number: number, height: 160) {
           Expect.contains(shot, .accent, in: corner, tolerance: 0.06, "\(name) hand-off button")
@@ -199,8 +199,8 @@ extension GnomeUISuite {
               }
             }
             .frame(width: 268)
-            FlowLayout {
-              ForEach(Fixture.card(3, in: gnome).links, id: \.self) { LinkChipView(link: $0) }
+            VStack(alignment: .leading, spacing: 2) {
+              ForEach(Fixture.card(3, in: gnome).links, id: \.self) { CardLinkRow(link: $0) }
             }
             .frame(width: 268)
           }
