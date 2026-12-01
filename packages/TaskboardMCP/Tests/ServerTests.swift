@@ -140,8 +140,11 @@ struct RPCTests {
     #expect(versions == ["2024-11-05", "2025-06-18", "2025-06-18", "2025-06-18", "2025-06-18"])
     let text = try #require(replies.first)
     #expect(text.contains("\"serverInfo\":{\"name\":\"taskboard\",\"version\":\"0.2.0\"}"))
+    // D19: the statuses sentence lists all seven
     #expect(
-      text.contains("Kanban board stored at \(h.directory)/board.json. Statuses: backlog, todo, in_progress, done. "))
+      text.contains(
+        "Kanban board stored at \(h.directory)/board.json. Statuses: backlog, todo, in_progress, in_review, done, canceled, duplicate. "
+      ))
   }
 
   @Test func repliesThatNeedNoAwaitComeFirstThenTheOthersInLineOrder() async throws {
@@ -255,7 +258,7 @@ struct ToolCallTests {
     }
     #expect(
       try await message(#"{"status":"bogus","tag":5}"#)
-        == "Invalid status \"bogus\". Use one of: backlog, todo, in_progress, done")
+        == "Invalid status \"bogus\". Use one of: backlog, todo, in_progress, in_review, done, canceled, duplicate")
     #expect(try await message(#"{"status":5,"tag":5}"#) == "status must be a string")
     #expect(try await message(#"{"due_by":5,"tag":5}"#) == "due_by must be a string")  // due_by is checked before tag
     #expect(try await message(#"{"tag":5,"query":5}"#) == "tag must be a string")

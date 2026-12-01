@@ -81,6 +81,7 @@ extension ToolName {
           ("title", Schema.string(nil)),
           ("description", Schema.string(ToolText.checklistHint)),
           ("status", Schema.status),
+          ("priority", Schema.priority(ToolText.addPriority)),
           ("tags", Schema.stringArray(ToolText.addTags)),
           ("links", Schema.stringArray(ToolText.addLinks)),
           ("due", Schema.string(ToolText.addDue)),
@@ -93,6 +94,7 @@ extension ToolName {
           ("title", Schema.string(nil)),
           ("description", Schema.string(ToolText.checklistHint)),
           ("status", Schema.status),
+          ("priority", Schema.nullableString(ToolText.updatePriority)),
           ("due", Schema.nullableString(ToolText.updateDue)),
           ("source", Schema.nullableString(ToolText.updateSource)),
           ("tags", Schema.stringArray(ToolText.updateTags)),
@@ -143,6 +145,7 @@ extension ToolName {
   /// whether a call is "unfiltered" (and so carries the user context) cannot drift from what the tool accepts.
   private static let listFilters: [(JSString, JSONValue)] = [
     ("status", Schema.status),
+    ("priority", Schema.priority(ToolText.listPriority, includingNone: true)),
     ("tag", Schema.string(ToolText.listTag)),
     ("query", Schema.string(ToolText.listQuery)),
     ("source", Schema.string(ToolText.listSource)),
@@ -157,10 +160,12 @@ extension ToolName {
   {
     switch self {
     case .listTasks:
-      // Order is observable (fixture 46): status type, status membership, due_by type, tag, query,
-      // source, source_prefix, overdue type, due_by parse, THEN read the board.
+      // Order is observable (fixture 46): status type, status membership, [priority type, priority membership: D20],
+      // due_by type, tag, query, source, source_prefix, overdue type, due_by parse, THEN read the board.
       let status = try args.optString("status")
       if let status, Status(id: status) == nil { throw .invalidStatus(status) }
+      var priority: PriorityMatch?
+      if let raw = try args.optString("priority") { priority = try PriorityMatch.parse(raw) }
       let dueByRaw = try args.optString("due_by")
       let tag = try args.optString("tag")
       let query = try args.optString("query")
@@ -170,12 +175,13 @@ extension ToolName {
       var dueBy: DueDate?
       if let dueByRaw, !dueByRaw.isEmpty { dueBy = try DueDate.parse(dueByRaw) }
       let filter = TaskFilter(
-        status: status.flatMap { Status(id: $0) }, tag: tag, query: query, source: source,
+        status: status.flatMap { Status(id: $0) }, priority: priority, tag: tag, query: query, source: source,
         sourcePrefix: sourcePrefix, overdue: overdue, dueBy: dueBy)
       let board = try await store.readBoard()
       let tasks = board.tasks(matching: filter, now: store.localNow())
+      // The reference's four statuses always; the other three only when a listed task holds one (D19).
       var counts = JSObject()
-      for status in Status.allCases { counts[status.id] = .number(Double(tasks.filter { $0.status == status }.count)) }
+      for (status, count) in tasks.statusCounts() { counts[status.id] = .number(Double(count)) }
       var result = JSObject()
       // A context file that cannot be read (not just a corrupt one) must not take the board with it.
       if !ToolName.listFilters.contains(where: { args.object[$0.0] != nil }),
@@ -195,14 +201,16 @@ extension ToolName {
       // All type checks first, in key order; domain checks happen in the store, under the lock.
       let input = NewTask(
         title: try args.requireString("title"), description: try args.optString("description"),
-        status: try args.optString("status"), tags: try args.optStrings("tags"), links: try args.optStrings("links"),
+        status: try args.optString("status"), priority: try args.optString("priority"),
+        tags: try args.optStrings("tags"), links: try args.optStrings("links"),
         due: try args.optString("due"), source: try args.optString("source"))
       return .value(try await store.apply(.addTask(input)).requireTask().jsonValue)
     case .updateTask:
       let id = try args.requireString("id")
       let patch = TaskPatch(
         title: try args.optString("title"), description: try args.optString("description"),
-        status: try args.optString("status"), due: try args.nullableString("due"),
+        status: try args.optString("status"), priority: try args.nullableString("priority"),
+        due: try args.nullableString("due"),
         source: try args.nullableString("source"), tags: try args.optStrings("tags"),
         addTags: try args.optStrings("add_tags"), removeTags: try args.optStrings("remove_tags"),
         addLinks: try args.optStrings("add_links"), removeLinks: try args.optStrings("remove_links"))
@@ -257,13 +265,14 @@ extension ToolName {
 }
 
 extension ToolName {
-  /// The `list_tasks` summary: `id, title, status, tags, links [{url, title}], due, source, description, updatedAt`
-  /// (no link kind/state/error, no timeline, no parent, no createdAt).
+  /// The `list_tasks` summary: `id, title, status[, priority], tags, links [{url, title}], due, source, description,
+  /// updatedAt` (no link kind/state/error, no timeline, no parent, no createdAt; `priority` only when set: D20).
   static func summary(_ task: BoardTask) -> JSONValue {
     var object = JSObject()
     object["id"] = .string(task.id.raw)
     object["title"] = .string(task.title.value)
     object["status"] = .string(task.status.id)
+    if let priority = task.priority { object["priority"] = .string(priority.id) }
     object["tags"] = .array(task.tags.map { .string($0) })
     object["links"] = .array(
       task.links.map { link in
@@ -308,6 +317,13 @@ private enum Schema {
 
   static func stringArray(_ description: JSString) -> JSONValue {
     ["type": "array", "items": ["type": "string"], "description": .string(description)]
+  }
+
+  /// `priority` of `add_task` (the four ids) and `list_tasks` (the four ids and `none`), derived from
+  /// `Priority.allCases` (D20). `update_task` takes a nullable string instead (null, "" and "none" clear it).
+  static func priority(_ description: JSString, includingNone: Bool = false) -> JSONValue {
+    let ids = Priority.allCases.map(\.id) + (includingNone ? [Priority.noneID] : [])
+    return ["type": "string", "enum": .array(ids.map { .string($0) }), "description": .string(description)]
   }
 
   /// Derived from Status.allCases, never a hand-written list.

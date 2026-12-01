@@ -1,9 +1,9 @@
-// Rule `single-source`: the four status names exist as string literals in exactly one place, the file that
-// defines `Status`. Everything else derives them from `Status.allCases`.
+// Rule `single-source`: the seven status names (the reference's four and the three Gnome added, D19) exist as string
+// literals in exactly one place, the file that defines `Status`. Everything else derives them from `Status.allCases`.
 
 enum SingleSourceRule {
   static let statusFile = "packages/TaskboardCore/Sources/Model.swift"
-  static let pattern = #""(backlog|todo|in_progress|done)""#
+  static let pattern = #""(backlog|todo|in_progress|in_review|done|canceled|duplicate)""#
 
   /// This tool names the status literals in its own rule and fixtures, so it is the one non-test target the
   /// rule does not scan.
