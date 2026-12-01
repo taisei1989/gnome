@@ -44,8 +44,8 @@ extension GnomeUISuite {
         Expect.pixel(shot, x: 4, y: 700, is: .bg, "inspector background")
         // the run row's `T3 Code で開く` inline link is accent text; the In Progress glyph is --warn
         Expect.contains(
-          shot, .accent, in: CGRect(x: 280, y: 708, width: 200, height: 50), tolerance: 0.15, "T3 Code link")
-        Expect.contains(shot, .warn, in: CGRect(x: 20, y: 300, width: 400, height: 220), tolerance: 0.1, "status glyph")
+          shot, .accent, in: CGRect(x: 280, y: 865, width: 200, height: 30), tolerance: 0.15, "T3 Code link")
+        Expect.contains(shot, .warn, in: CGRect(x: 20, y: 450, width: 400, height: 40), tolerance: 0.1, "status glyph")
       }
     }
 

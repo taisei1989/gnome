@@ -34,8 +34,8 @@ struct IssueInspector: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         TitleField(issue: issue)
-        DescriptionSection(issue: issue).padding(.top, 8)
-        PropertiesSection(issue: issue).padding(.top, 16)
+        DescriptionSection(issue: issue).padding(.top, Metric.descriptionTopSpacing)
+        PropertiesSection(issue: issue).padding(.top, Metric.sectionSpacing)
         SubIssuesSection(issue: issue).padding(.top, Metric.sectionSpacing)
         ActivitySection(issue: issue).padding(.top, Metric.sectionSpacing)
       }
@@ -130,7 +130,7 @@ struct DescriptionSection: View {
       )
       .focus(request)
       .onEndEditing { editing = nil }
-      .textRole(.prose)
+      .textRole(.description)
     } else {
       DescriptionReadView(issue: issue, pending: $pending) { caret in
         editing = .init(token: (editing?.token ?? 0) + 1, caret: caret)
@@ -148,7 +148,7 @@ struct DescriptionReadView: View {
 
   var body: some View {
     let l10n = gnome.l10n
-    VStack(alignment: .leading, spacing: 0) {
+    VStack(alignment: .leading, spacing: TextRole.description.paragraphSpacing) {
       if issue.descriptionIsBlank {
         Text(verbatim: l10n.addDescription).foregroundStyle(GnomeColor.tertiary.color)
           .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
@@ -173,7 +173,7 @@ struct DescriptionReadView: View {
         }
       }
     }
-    .textRole(.prose).foregroundStyle(GnomeColor.muted.color)
+    .textRole(.description).foregroundStyle(GnomeColor.muted.color)
     .focusable()
     .onKeyPress(.return) {  // reference: Enter on the focused view edits at the end
       edit(nil)

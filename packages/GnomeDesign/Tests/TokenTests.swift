@@ -48,10 +48,11 @@ struct TokenTests {
     (.chip, 11.5, .regular, 1.45, 16.675),
     (.cardTitle, 13.5, .medium, 1.4, 18.9),
     (.prose, 13, .regular, 1.55, 20.15),
+    (.description, 16, .regular, 1.8, 28.8),
     (.runError, 12.5, .regular, 1.45, 18.125),
     (.sheetTitle, 15, .semibold, 1.45, 21.75),
     (.newIssueTitle, 17, .semibold, 1.3, 22.1),
-    (.panelTitle, 20, .semibold, 1.3, 26),
+    (.panelTitle, 24, .semibold, 1.3, 31.2),
     (.mono, 12, .regular, 1.55, 18.6),
     (.monoHint, 12, .regular, 1.4, 16.8),
     (.monogram, 10.5, .semibold, 1.0, 10.5),
@@ -72,6 +73,14 @@ struct TokenTests {
       #expect(role.paragraphStyle.minimumLineHeight == role.lineHeightPoints)
       #expect(role.paragraphStyle.maximumLineHeight == role.lineHeightPoints)
       #expect(role.lineHeight == .exact(points: role.lineHeightPoints), "\(role) is an EXACT line box (D5)")
+    }
+  }
+
+  @Test func onlyTheDescriptionRoleSpacesItsParagraphs() {
+    for role in TextRole.allCases {
+      let expected: CGFloat = role == .description ? 8 : 0
+      #expect(role.paragraphSpacing == expected, "\(role) paragraph gap")
+      #expect(role.paragraphStyle.paragraphSpacing == expected, "\(role) paragraph style gap")
     }
   }
 

@@ -662,6 +662,19 @@ struct GrowingTextViewTests {
     #expect(try #require(harness.scrollView).hasVerticalScroller == false)
   }
 
+  @Test func descriptionRoleGrowsByLineBoxesPlusTheParagraphGap() throws {
+    let role = TextRole.description
+    let harness = EditorHarness(.draft(""))
+    harness.role = role
+    harness.render()
+    harness.focus()
+    harness.type("a\nb")
+    harness.settle()
+    let expected = 2 * role.lineHeightPoints + role.paragraphSpacing
+    let height = try #require(harness.scrollView).frame.height
+    #expect(abs(height - expected) <= 2, "two paragraphs: \(height) vs \(expected)")
+  }
+
   @Test func minHeightIsTheFloor() throws {
     let harness = EditorHarness(.draft(""), minHeight: 88)
     #expect(try #require(harness.scrollView).frame.height == 88)
@@ -718,7 +731,7 @@ struct GrowingTextViewTests {
   /// The description read view is SwiftUI `Text` and its edit mode is this view: with the same role they put the
   /// glyphs at the same place (the exact line box adds its extra above the glyphs in AppKit, at the bottom in
   /// SwiftUI; `baselineOffset` reconciles them), so entering edit mode does not make the text jump.
-  @Test(arguments: [TextRole.body, .prose, .sheetTitle, .newIssueTitle, .panelTitle, .cardTitle])
+  @Test(arguments: [TextRole.body, .prose, .description, .sheetTitle, .newIssueTitle, .panelTitle, .cardTitle])
   func editorGlyphsSitWhereSwiftUITextGlyphsDo(role: TextRole) throws {
     let text = "HEHE"
     let swiftUI = Text(verbatim: text).textRole(role).foregroundStyle(Color.black).frame(
