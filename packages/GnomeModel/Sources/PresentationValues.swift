@@ -22,27 +22,33 @@ internal import TaskboardCore
 
 // MARK: - Identity
 
-/// The four columns. A presentation mirror of the core `Status`: the same cases in the same order, derived from it
+/// The columns. A presentation mirror of the core `Status`: the same cases in the same order, derived from it
 /// (`init(_:)` and `core` are exhaustive switches, a test asserts `allCases` agrees with `Status.allCases`), never a
 /// second list of status names.
 nonisolated public enum StatusID: CaseIterable, Hashable, Sendable, Identifiable {
-  case backlog, todo, inProgress, done
+  case backlog, todo, inProgress, inReview, done, canceled, duplicate
 
   public var id: Self { self }
   public static let `default`: StatusID = .todo
 
-  /// "Backlog", "Todo", "In Progress", "Done" (verbatim reference labels).
+  /// "Backlog", "Todo", "In Progress", "In Review", "Done", "Canceled", "Duplicate" (the core's labels).
   public var label: String { core.label.string }
 
   /// Backlog or Todo (`Status.isUnstarted`): the cards that offer a hand-off to an agent.
   public var isUnstarted: Bool { core.isUnstarted }
+
+  /// Done, Canceled or Duplicate (`Status.isClosed`): never overdue.
+  public var isClosed: Bool { core.isClosed }
 
   init(_ status: Status) {
     switch status {
     case .backlog: self = .backlog
     case .todo: self = .todo
     case .inProgress: self = .inProgress
+    case .inReview: self = .inReview
     case .done: self = .done
+    case .canceled: self = .canceled
+    case .duplicate: self = .duplicate
     }
   }
 
@@ -51,7 +57,10 @@ nonisolated public enum StatusID: CaseIterable, Hashable, Sendable, Identifiable
     case .backlog: .backlog
     case .todo: .todo
     case .inProgress: .inProgress
+    case .inReview: .inReview
     case .done: .done
+    case .canceled: .canceled
+    case .duplicate: .duplicate
     }
   }
 
@@ -176,10 +185,10 @@ nonisolated public struct DueValue: Hashable, Sendable {
     raw = JSString(text)
   }
 
-  /// `DueDate.isOverdue`, restated on the presentation value so a view-facing mark needs no core object: not done and
+  /// `DueDate.isOverdue`, restated on the presentation value so a view-facing mark needs no core object: not closed and
   /// the due's end (a date-only due ends at 23:59) is before `now`, by `YYYY-MM-DDTHH:MM` string order.
   func isOverdue(status: StatusID, now: LocalMinute) -> Bool {
-    status != .done && (time == nil ? raw + "T23:59" : raw) < now.stamp.raw
+    !status.isClosed && (time == nil ? raw + "T23:59" : raw) < now.stamp.raw
   }
 }
 

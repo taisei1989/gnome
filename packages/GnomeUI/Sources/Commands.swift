@@ -185,22 +185,23 @@ extension Shortcut.Modifiers {
 }
 
 extension StatusID {
-  /// Which reference glyph draws a status (GnomeDesign knows no domain, so the mapping lives here).
+  /// Which reference glyph draws a status (GnomeDesign knows no domain, so the mapping lives here). In Review,
+  /// Canceled and Duplicate have no glyph of their own yet: they borrow the nearest reference one.
   var glyph: GnomeGlyph {
     switch self {
-    case .backlog: .statusBacklog
+    case .backlog, .canceled, .duplicate: .statusBacklog
     case .todo: .statusTodo
-    case .inProgress: .statusInProgress
+    case .inProgress, .inReview: .statusInProgress
     case .done: .statusDone
     }
   }
 
   /// The reference's `.si` colour classes: Backlog and Todo secondary, In Progress warn; Done has fixed fills (its glyph
-  /// is not a template, so the tint never reaches it).
+  /// is not a template, so the tint never reaches it). The three added statuses follow the glyph they borrow.
   var glyphTint: Color {
     switch self {
-    case .backlog, .todo: GnomeColor.secondary.color
-    case .inProgress: GnomeColor.warn.color
+    case .backlog, .todo, .canceled, .duplicate: GnomeColor.secondary.color
+    case .inProgress, .inReview: GnomeColor.warn.color
     case .done: GnomeColor.text.color
     }
   }

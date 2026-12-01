@@ -90,7 +90,10 @@ nonisolated public struct L10n: Hashable, Sendable {
     case .backlog: pick(ja: "バックログ", en: "Backlog")
     case .todo: pick(ja: "未着手", en: "Todo")
     case .inProgress: pick(ja: "進行中", en: "In Progress")
+    case .inReview: pick(ja: "レビュー中", en: "In Review")
     case .done: pick(ja: "完了", en: "Done")
+    case .canceled: pick(ja: "キャンセル", en: "Canceled")
+    case .duplicate: pick(ja: "重複", en: "Duplicate")
     }
   }
 
@@ -570,7 +573,7 @@ nonisolated public struct L10n: Hashable, Sendable {
         ja: "context.json は使えません。ボードのファイルと同じパスか、通常のファイルではありません。",
         en: "context.json cannot be used: it is the board file or not a regular file.")
     case .argumentRequired, .argumentNotString, .argumentNotStringOrNull, .argumentNotBoolean, .argumentNotStringArray,
-      .invalidStatus, .sourceTooLong, .noticeNotString, .noticeEmpty, .noticeTooLong:
+      .invalidStatus, .invalidPriority, .sourceTooLong, .noticeNotString, .noticeEmpty, .noticeTooLong:
       error.message.string
     }
   }

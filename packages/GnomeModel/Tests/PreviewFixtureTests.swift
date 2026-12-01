@@ -42,11 +42,15 @@ struct PreviewFixtureTests {
     #expect(DueValue(year: 2026, month: 1, day: 1, hour: 9, minute: nil) == nil)
   }
 
-  @Test func theSeedBoardHasAllFourColumnsAndTheReferenceCards() {
+  @Test func theSeedBoardHasTheReferenceFourColumnsAndTheReferenceCards() {
     let gnome = Gnome.preview()
     #expect(gnome.index.total == PreviewBoard.seed.cards.count)
-    for status in StatusID.allCases {
+    // the seed is the reference board: the three statuses added later (D19) start empty
+    for status: StatusID in [.backlog, .todo, .inProgress, .done] {
       #expect(!gnome.index.column(status, matching: gnome.filter).cards.isEmpty, "\(status)")
+    }
+    for status: StatusID in [.inReview, .canceled, .duplicate] {
+      #expect(gnome.index.column(status, matching: gnome.filter).cards.isEmpty, "\(status)")
     }
     #expect(gnome.index.card(IssueID(text: "TB-5"))?.checklist == ChecklistFraction(done: 2, total: 5))
     #expect(gnome.index.sidebarTags.first?.count ?? 0 >= 2)  // count descending

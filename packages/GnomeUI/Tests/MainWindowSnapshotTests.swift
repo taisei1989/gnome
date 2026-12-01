@@ -90,13 +90,23 @@ extension GnomeUISuite {
         for (name, size) in [("main-928-inspector-closed", Self.narrow), ("main-1280-inspector-closed", Self.wide)] {
           let shot = realWindow(name, size: size, mode: mode)
           Expect.rendered([shot], width: Int(size.width), height: Int(size.height), minInk: 0.02)
-          // the board background below the cards, and the four column headers' glyph colours at 1280
+          // the board background below the cards, and the In Progress and Done column headers' glyph colours at 1280: the
+          // columns sit at their shared width, which is the minimum once there are seven (the board then scrolls)
           Expect.pixel(shot, x: Int(size.width) - 40, y: Int(size.height) - 20, is: .bg, "board background")
           if size == Self.wide {
+            let viewport =
+              size.width - Metric.sidebarWidth.ideal - Metric.boardPadding.leading - Metric.boardPadding.trailing
+            let width = Metric.expandedColumnWidth(viewport: viewport, columns: StatusID.allCases.count, collapsed: 0)
+            func columnX(_ status: StatusID) -> CGFloat {
+              let index = StatusID.allCases.firstIndex(of: status) ?? 0
+              return Metric.sidebarWidth.ideal + Metric.boardPadding.leading + CGFloat(index)
+                * (width + Metric.columnGap)
+            }
             Expect.contains(
-              shot, .warn, in: CGRect(x: 760, y: 60, width: 40, height: 40), tolerance: 0.1, "In Progress glyph")
+              shot, .warn, in: CGRect(x: columnX(.inProgress), y: 60, width: 40, height: 40), tolerance: 0.1,
+              "In Progress glyph")
             Expect.contains(
-              shot, .accent, in: CGRect(x: 1020, y: 60, width: 40, height: 40), tolerance: 0.1, "Done glyph")
+              shot, .accent, in: CGRect(x: columnX(.done), y: 60, width: 40, height: 40), tolerance: 0.1, "Done glyph")
           }
         }
       }
@@ -147,18 +157,21 @@ extension GnomeUISuite {
             "main-composed-\(width)-done-folded", size: size, mode: mode, inspectorOpen: false, titleStrip: strip,
             gnome: gnome)
           Expect.rendered([shot], width: Int(size.width), height: Int(size.height), minInk: 0.02)
-          // The first row of the board is the column headers. The three open columns share what the strip leaves, never
-          // below the minimum, so In Progress starts at the arithmetic's x and the Done strip is the last item.
+          // The first row of the board is the column headers. The open columns share what the strip leaves, never
+          // below the minimum, so In Progress starts at the arithmetic's x and the Done strip follows the open columns
+          // before it (with seven columns the board scrolls, and the strip is still inside the 1280 window).
           let board = size.width - Metric.sidebarWidth.ideal
           let viewport = board - Metric.boardPadding.leading - Metric.boardPadding.trailing
-          let open = Metric.expandedColumnWidth(viewport: viewport, columns: 4, collapsed: 1)
+          let open = Metric.expandedColumnWidth(viewport: viewport, columns: StatusID.allCases.count, collapsed: 1)
+          let doneIndex = StatusID.allCases.firstIndex(of: .done) ?? 0
           let headerY = Self.titleBar + Metric.boardPadding.top + Metric.columnHeaderHeight / 2
           let inProgressX = Metric.sidebarWidth.ideal + Metric.boardPadding.leading + 2 * (open + Metric.columnGap)
           Expect.contains(
             shot, .warn, in: CGRect(x: inProgressX, y: headerY - 12, width: 30, height: 24), tolerance: 0.1,
             "In Progress glyph at the first of the open columns' shared width")
           if size == Self.wide {
-            let stripX = Metric.sidebarWidth.ideal + Metric.boardPadding.leading + 3 * (open + Metric.columnGap)
+            let stripX =
+              Metric.sidebarWidth.ideal + Metric.boardPadding.leading + CGFloat(doneIndex) * (open + Metric.columnGap)
             Expect.contains(
               shot, .accent,
               in: CGRect(x: stripX, y: headerY + 4, width: Metric.columnCollapsedWidth, height: 30), tolerance: 0.1,

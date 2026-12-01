@@ -24,7 +24,10 @@ struct CommandSurfaceTests {
   }
 
   @Test func everyStatusHasAGlyph() {
-    #expect(Set(StatusID.allCases.map(\.glyph)).count == StatusID.allCases.count)
+    // the reference's four are all different; In Review, Canceled and Duplicate borrow one until they get their own
+    let reference: [StatusID] = [.backlog, .todo, .inProgress, .done]
+    #expect(Set(reference.map(\.glyph)).count == reference.count)
+    #expect(StatusID.allCases.allSatisfy { Set(reference.map(\.glyph)).contains($0.glyph) })
   }
 
   @Test func noMenuShortcutIsBareOrCommandDelete() {

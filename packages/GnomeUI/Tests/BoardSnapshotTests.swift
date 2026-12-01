@@ -123,10 +123,12 @@ extension GnomeUISuite {
 
     @Test func columnHeadersShowGlyphNameCountAndPlus() {
       let gnome = Fixture.gnome()
+      // the reference's four columns: the glyph rows below are checked by position
+      let statuses: [StatusID] = [.backlog, .todo, .inProgress, .done]
       let shots = Snapshot.captureAll("column-headers", size: CGSize(width: 264, height: 4 * 36 + 32)) {
         OnBoard(gnome) {
           VStack(spacing: 0) {
-            ForEach(StatusID.allCases) { status in
+            ForEach(statuses) { status in
               ColumnHeader(status: status, count: gnome.index.column(status, matching: gnome.filter).count)
                 .frame(width: Metric.columnMinWidth)
             }
@@ -179,7 +181,9 @@ extension GnomeUISuite {
         ) {
           OnBoard(gnome) { ColumnView(status: status).frame(width: Metric.columnMinWidth, height: 488) }
         }
-        Expect.rendered(shots, width: 264, height: 520, minInk: 0.01)
+        // the seed has no card in the statuses added later (D19): their columns are a header and an empty body
+        let empty = gnome.index.column(status, matching: gnome.filter).cards.isEmpty
+        Expect.rendered(shots, width: 264, height: 520, minInk: empty ? 0.003 : 0.01)
       }
     }
 

@@ -182,14 +182,18 @@ extension GnomeUISuite {
           .frame(width: size.width, height: size.height),
         size: size, mode: .light, wait: .fixed(0.5))
       defer { host.close() }
-      // 3 open columns and the Done strip: (1016 - 40 - 30) / 3 wide, the strip right of the last gap
-      let strip = size.width - Metric.boardPadding.trailing - Metric.columnCollapsedWidth / 2
+      // The board holds every status and scrolls once they no longer fit: the open columns are never narrower than the
+      // minimum, and the Done strip follows the open columns before it
+      let columns = StatusID.allCases.count
+      let viewport = size.width - Metric.boardPadding.leading - Metric.boardPadding.trailing
+      let open = Metric.expandedColumnWidth(viewport: viewport, columns: columns, collapsed: 1)
+      let doneIndex = CGFloat(StatusID.allCases.firstIndex(of: .done) ?? 0)
+      let strip = Metric.boardPadding.leading + doneIndex * (open + Metric.columnGap) + Metric.columnCollapsedWidth / 2
       click(CGPoint(x: strip, y: 250), in: host)
       #expect(gnome.collapsedColumns.isEmpty, "a click anywhere on the strip opens the column")
 
-      // 4 open columns now: the first header's chevron sits left of its "+"
-      let viewport = size.width - Metric.boardPadding.leading - Metric.boardPadding.trailing
-      let column = Metric.expandedColumnWidth(viewport: viewport, columns: 4, collapsed: 0)
+      // every column open now: the first header's chevron sits left of its "+"
+      let column = Metric.expandedColumnWidth(viewport: viewport, columns: columns, collapsed: 0)
       let chevron = Metric.boardPadding.leading + column - 4 - Metric.iconButton - Metric.iconButton / 2
       click(CGPoint(x: chevron, y: Metric.boardPadding.top + Metric.columnHeaderHeight / 2), in: host)
       #expect(gnome.collapsedColumns == [.backlog], "the header chevron folds its own column")

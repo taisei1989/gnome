@@ -83,8 +83,11 @@ struct PresentationTests {
     let ja = L10n(.ja)
     let en = L10n(.en)
 
-    #expect(StatusID.allCases.map(en.status) == ["Backlog", "Todo", "In Progress", "Done"])
-    #expect(StatusID.allCases.map(ja.status) == ["バックログ", "未着手", "進行中", "完了"])
+    #expect(
+      StatusID.allCases.map(en.status)
+        == ["Backlog", "Todo", "In Progress", "In Review", "Done", "Canceled", "Duplicate"])
+    #expect(
+      StatusID.allCases.map(ja.status) == ["バックログ", "未着手", "進行中", "レビュー中", "完了", "キャンセル", "重複"])
 
     #expect(en.quitApp == "Quit Gnome")
     #expect(ja.quitApp == "Gnome を終了")
