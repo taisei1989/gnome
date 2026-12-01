@@ -15,6 +15,10 @@ struct APISurfaceTests {
     "BridgeError", "T3Bridging", "URLOpening", "T3Bridge", "T3BridgeCLI", "Result", "CommandURLOpener",
     // processes
     "ProcessRunner", "Outcome",
+    // schedulers (docs/AUTOMATIONS.md), read-only
+    "AutomationPrompt", "AutomationManifest", "AutomationBroken", "AutomationTouch", "AutomationRunRecord",
+    "AutomationLaunchd", "AutomationFileInfo", "AutomationText", "AutomationScheduler", "AutomationSnapshot",
+    "AutomationReader", "Launchctl", "State", "Role", "Reason", "Status",
     // links
     "LinkErrorCode", "NotionTitleResolver", "SlackTitleResolver", "GoogleTitleResolver",
     "LinkSource", "LinkEnricher", "FaviconKey",

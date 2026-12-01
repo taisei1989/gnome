@@ -45,6 +45,10 @@ struct BoardScreen: View {
       }
       ToolbarSpacer(.flexible)
       DefaultToolbarItem(kind: .search, placement: .primaryAction)
+      // 定期実行, from the command table (the View menu binds its shortcut, so the toolbar button does not).
+      ToolbarItem(placement: .primaryAction) {
+        CommandButton(gnome: gnome, command: .showAutomations, bindsShortcut: false).labelStyle(.iconOnly)
+      }
       ToolbarItem(placement: .primaryAction) {
         // The one tinted control in the toolbar (docs/spec/05 section 1.1: tint only the primary action). Derived from
         // the command table; the menu already binds Cmd N, so the toolbar button does not.

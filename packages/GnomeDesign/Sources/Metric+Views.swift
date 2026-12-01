@@ -75,6 +75,17 @@ nonisolated extension Metric {
   public static let contextPromptHeight: CGFloat = 150
   public static let contextPasteHeight: (min: CGFloat, max: CGFloat) = (96, 220)
   public static let contextValueMaxHeight: CGFloat = 160
+  // MARK: 定期実行 (NEW, Gnome only, no reference rule: the large sheet that lists the owner's schedulers)
+
+  /// The sheet: large enough to read a 12 KB prompt file beside the scheduler list (a screen of 1440 x 900 still has room).
+  public static let automationsSheet = CGSize(width: 1040, height: 700)
+  public static let automationsListWidth: CGFloat = 270
+  public static let automationsPromptListWidth: CGFloat = 300
+  /// The time column of a run row (`10:31`, tabular digits).
+  public static let automationsTimeColumn: CGFloat = 44
+  /// A scheduler's own status dot is `statusDot`; this is the run-row highlight's ring width.
+  public static let automationsHighlightRing: CGFloat = 1.5
+
   /// Sidebar footer (設定): 16 / 8 (A.4, `.side-foot`).
   public static let sidebarFooterInsets = EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)
 }

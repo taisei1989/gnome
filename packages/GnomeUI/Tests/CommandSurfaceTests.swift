@@ -44,7 +44,7 @@ struct CommandSurfaceTests {
     #expect(bar.edit == [.focusSearch])
     #expect(bar.issue == IssueMenuRows(surface: .menuBar))
     // every command with a menu placement is drawn by exactly one menu group
-    let drawn = bar.app + bar.file + bar.edit + bar.issue.all
+    let drawn = bar.app + bar.file + bar.edit + bar.view + bar.issue.all
     for command in AppCommand.all where command.spec.placement != nil {
       #expect(drawn.filter { $0 == command }.count == 1, "\(command)")
     }

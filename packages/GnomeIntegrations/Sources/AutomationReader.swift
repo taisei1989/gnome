@@ -20,7 +20,7 @@ public import Foundation
 
 // MARK: - Manifest
 
-nonisolated public struct AutomationPrompt: Equatable, Sendable {
+public struct AutomationPrompt: Equatable, Sendable {
   /// `system` is appended to the system prompt, `user` is the prompt, `settings` are permissions and tool settings.
   public enum Role: String, Equatable, Sendable, CaseIterable {
     case system, user, settings
@@ -38,7 +38,7 @@ nonisolated public struct AutomationPrompt: Equatable, Sendable {
   }
 }
 
-nonisolated public struct AutomationManifest: Equatable, Sendable {
+public struct AutomationManifest: Equatable, Sendable {
   /// The manifest file this was read from.
   public let file: String
   public let id: String
@@ -70,7 +70,7 @@ nonisolated public struct AutomationManifest: Equatable, Sendable {
 }
 
 /// A manifest file that could not be used, and why. The model words the reason in the owner's language.
-nonisolated public struct AutomationBroken: Equatable, Sendable {
+public struct AutomationBroken: Equatable, Sendable {
   public enum Reason: Error, Equatable, Sendable {
     case unreadable
     case notJSON
@@ -93,7 +93,7 @@ nonisolated public struct AutomationBroken: Equatable, Sendable {
 
 // MARK: - Runs
 
-nonisolated public struct AutomationTouch: Equatable, Sendable {
+public struct AutomationTouch: Equatable, Sendable {
   /// `added`, `updated`, `completed`; any other word is kept as written.
   public let id: String
   public let title: String?
@@ -108,7 +108,7 @@ nonisolated public struct AutomationTouch: Equatable, Sendable {
   }
 }
 
-nonisolated public struct AutomationRunRecord: Equatable, Sendable {
+public struct AutomationRunRecord: Equatable, Sendable {
   public enum Status: String, Equatable, Sendable { case ok, failed }
 
   /// ISO 8601 with an offset, as written.
@@ -138,7 +138,7 @@ nonisolated public struct AutomationRunRecord: Equatable, Sendable {
 
 // MARK: - launchd
 
-nonisolated public struct AutomationLaunchd: Equatable, Sendable {
+public struct AutomationLaunchd: Equatable, Sendable {
   public enum State: Equatable, Sendable {
     case loaded
     case running(pid: Int?)
@@ -198,7 +198,7 @@ nonisolated public struct AutomationLaunchd: Equatable, Sendable {
 
 // MARK: - Files
 
-nonisolated public struct AutomationFileInfo: Equatable, Sendable {
+public struct AutomationFileInfo: Equatable, Sendable {
   public let size: Int
   public let modified: Date
 
@@ -208,7 +208,7 @@ nonisolated public struct AutomationFileInfo: Equatable, Sendable {
   }
 }
 
-nonisolated public struct AutomationText: Equatable, Sendable {
+public struct AutomationText: Equatable, Sendable {
   public enum Outcome: Equatable, Sendable {
     case text
     case missing
@@ -230,7 +230,7 @@ nonisolated public struct AutomationText: Equatable, Sendable {
   }
 }
 
-nonisolated public struct AutomationScheduler: Equatable, Sendable {
+public struct AutomationScheduler: Equatable, Sendable {
   public let manifest: AutomationManifest
   /// nil: the manifest names no launchd label.
   public let launchd: AutomationLaunchd?
@@ -256,7 +256,7 @@ nonisolated public struct AutomationScheduler: Equatable, Sendable {
   }
 }
 
-nonisolated public struct AutomationSnapshot: Equatable, Sendable {
+public struct AutomationSnapshot: Equatable, Sendable {
   /// `<board dir>/automations`.
   public let directory: String
   /// Sorted by name (then id).
@@ -272,7 +272,7 @@ nonisolated public struct AutomationSnapshot: Equatable, Sendable {
 
 // MARK: - Reader
 
-nonisolated public struct AutomationReader: Sendable {
+public struct AutomationReader: Sendable {
   /// What a launchctl call returns; `ProcessRunner.run` in the app, a canned outcome in tests.
   public typealias Launchctl = @Sendable ([String]) async -> ProcessRunner.Outcome
 

@@ -59,6 +59,11 @@ struct Sidebar: View {
           .frame(maxWidth: .infinity, alignment: .leading)
           .accessibilityHint(Text(verbatim: l10n.updateReleaseNotes))
         }
+        // 定期実行 sits next to 設定: the same command as the menu and the toolbar.
+        CommandButton(gnome: gnome, command: .showAutomations, bindsShortcut: false)
+          .buttonStyle(.borderless)
+          .padding(Metric.sidebarFooterInsets)
+          .frame(maxWidth: .infinity, alignment: .leading)
         SettingsLink { Label(l10n.settings, systemImage: "gearshape") }
           .buttonStyle(.borderless)
           .padding(Metric.sidebarFooterInsets)

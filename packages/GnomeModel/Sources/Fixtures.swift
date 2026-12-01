@@ -399,3 +399,163 @@ nonisolated extension PreviewBoard {
     return board
   }
 }
+
+// MARK: - The seed with schedulers (定期実行)
+
+nonisolated extension AutomationsFacts {
+  /// The two schedulers of docs/AUTOMATIONS.md as the sheet draws them: meeting-to-gnome with the 12/1 10:31 run that
+  /// updated TB-13 (not on the seed board: its chip is disabled) and TB-3, a failed run and a run that registered nothing;
+  /// the prompts of its manifest. `tab` picks what the right side shows.
+  public static func sample(
+    language: AppLanguage = .ja, tab: AutomationsTab = .runs, highlighted: Bool = false
+  ) -> AutomationsFacts {
+    let l10n = L10n(language)
+    let directory = "/Users/me/.taskboard/automations"
+    func chip(_ id: String, _ title: String, _ action: String, onBoard: Bool) -> TaskChip {
+      TaskChip(
+        id: id, issue: onBoard ? IssueID(text: id) : nil, label: "\(id) \(title) · \(l10n.automationsAction(action))",
+        help: onBoard ? l10n.automationsChipHelp(id) : l10n.automationsChipNotOnBoard)
+    }
+    let wg = "実証実験WG定例"
+    let runs = [
+      DayGroup(
+        title: "12/1",
+        runs: [
+          RunRow(
+            id: "2026-12-01T11:00:12+09:00", runID: "2026-12-01T11:00:12+09:00", time: "11:00",
+            badge: l10n.automationsFailed, isFailure: true, trigger: "mail", summary: "Gemini メモの取得に失敗した",
+            tasks: [], skippedLabel: nil, skipped: [], error: "gws: 401 invalid_grant (トークンの期限切れ)", cost: nil,
+            isHighlighted: false),
+          RunRow(
+            id: "2026-12-01T10:31:40+09:00", runID: "2026-12-01T10:31:40+09:00", time: "10:31",
+            badge: l10n.automationsUpdated(2), isFailure: false, trigger: "schedule",
+            summary: "『\(wg)』から2件を更新",
+            tasks: [
+              chip("TB-13", "命題評価の検証の土台を仕上げてハジメさんと合意する", "updated", onBoard: false),
+              chip("TB-3", "ドロップ後にスクロール位置が戻らない", "updated", onBoard: true),
+            ], skippedLabel: l10n.automationsSkipped(1), skipped: ["正解データ生成のスキルを作る: 共有の場のため新規登録しない"], error: nil,
+            cost: l10n.automationsCost(1.13), isHighlighted: highlighted),
+          RunRow(
+            id: "2026-12-01T09:10:05+09:00", runID: "2026-12-01T09:10:05+09:00", time: "09:10",
+            badge: l10n.automationsNothingRegistered, isFailure: false, trigger: "schedule",
+            summary: "『朝会』に自分の担当はなかった", tasks: [], skippedLabel: nil, skipped: [], error: nil,
+            cost: l10n.automationsCost(0.42), isHighlighted: false),
+        ]),
+      DayGroup(
+        title: "11/30",
+        runs: [
+          RunRow(
+            id: "2026-11-30T17:02:00+09:00", runID: "2026-11-30T17:02:00+09:00", time: "17:02",
+            badge: l10n.automationsAdded(1), isFailure: false, trigger: "mail", summary: "『リリース準備』から1件を追加",
+            tasks: [chip("TB-5", "リンクのタイトルをGitHub・Notion・Slackから取得する", "added", onBoard: true)],
+            skippedLabel: nil, skipped: [], error: nil, cost: l10n.automationsCost(0.9), isHighlighted: false)
+        ]),
+    ]
+    let skillPath = "/Users/me/.agents/skills/meeting-to-gnome/SKILL.md"
+    func entry(_ label: String, _ path: String, _ size: String, selected: Bool = false, missing: Bool = false)
+      -> PromptEntry
+    {
+      PromptEntry(
+        label: label, path: path, sizeLabel: missing ? "" : size, modifiedLabel: missing ? "" : "11/28 20:15",
+        isMissing: missing, isSelected: selected)
+    }
+    let skill = entry("skill: meeting-to-gnome", skillPath, "12 KB", selected: true)
+    let groups = [
+      PromptGroup(
+        role: .system, title: l10n.automationsRole(.system),
+        entries: [skill, entry("分類方針", "/Users/me/.agents/skills/meeting-to-gnome/policy.md", "3 KB")]),
+      PromptGroup(
+        role: .user, title: l10n.automationsRole(.user),
+        entries: [
+          entry(
+            "判断役への指示", "/Users/me/.claude/scheduled-tasks/meeting-to-gnome/lib/judge_prompt.md", "1 KB",
+            missing: false)
+        ]),
+      PromptGroup(
+        role: .settings, title: l10n.automationsRole(.settings),
+        entries: [
+          entry("権限", "/Users/me/.claude/scheduled-tasks/meeting-to-gnome/headless-settings.json", "1 KB")
+        ]),
+    ]
+    let promptText = """
+      ---
+      name: meeting-to-gnome
+      description: Google Meet の Gemini メモから、自分の担当をカードにする。
+      ---
+
+      # meeting-to-gnome
+
+      ## 手順
+      1. メールから議事録の本文を取得する。
+      2. 自分の担当だけを候補にする。共有の場の発言は新規登録しない。
+      3. `list_tasks` で同じ source のカードを探し、あれば `update_task`、なければ `add_task`。
+
+      ## 注意
+      - **これは Markdown の原文**として表示される。
+      """
+    let log = """
+      2026-12-01 10:30:02 start trigger=schedule
+      2026-12-01 10:30:41 fetched 1 mail
+      2026-12-01 10:31:40 judged 4 candidates: 2 update, 1 skip
+      2026-12-01 10:31:40 done cost=1.13
+      """
+    let detail = Detail(
+      id: "meeting-to-gnome", name: "会議 → タスク", description: "Google Meet の Gemini メモから自分の担当をカードにする。",
+      launchdLine: l10n.automationsLaunchd(.loaded) + " · " + l10n.automationsExitCode(0), launchdTone: .ok,
+      heartbeatLine: l10n.automationsHeartbeat("12/1 11:10"), days: runs,
+      unreadableNote: l10n.automationsUnreadable(2), promptGroups: groups, selectedPrompt: skill,
+      promptText: TextPane(text: promptText), log: TextPane(text: log, message: l10n.automationsLogNote(300)))
+    let list = [
+      SchedulerRow(
+        id: "meeting-to-gnome", name: "会議 → タスク", schedule: "10分ごと(8時〜)。Gemini メモのメールが届いたときも起動",
+        tone: .bad, statusLabel: l10n.automationsFailed, lastActivity: "12/1 11:00", isSelected: true),
+      SchedulerRow(
+        id: "weekly-review", name: "週次レビュー", schedule: "毎週金曜 17:00", tone: .warn,
+        statusLabel: l10n.automationsLaunchd(.notLoaded), lastActivity: l10n.automationsNoActivity, isSelected: false),
+    ]
+    return AutomationsFacts(
+      load: .loaded, directory: directory, schedulers: list,
+      broken: [
+        BrokenRow(
+          path: directory + "/old.json", reason: l10n.automationsBrokenReason(.unsupportedVersion))
+      ], tab: tab, detail: detail)
+  }
+
+  /// No manifest at all: the explanation with the directory to put them in, and one broken file.
+  public static func empty(language: AppLanguage = .ja, broken: Bool = false) -> AutomationsFacts {
+    let l10n = L10n(language)
+    let directory = "/Users/me/.taskboard/automations"
+    return AutomationsFacts(
+      load: .loaded, directory: directory,
+      broken: broken
+        ? [BrokenRow(path: directory + "/meeting.json", reason: l10n.automationsBrokenReason(.missingField("id")))] : []
+    )
+  }
+
+  /// The same facts with the log tab's pane or another tab showing.
+  public func showing(_ tab: AutomationsTab) -> AutomationsFacts {
+    var copy = self
+    copy.tab = tab
+    return copy
+  }
+}
+
+nonisolated extension PreviewBoard {
+  /// The seed with the 定期実行 sheet showing `automations`, and TB-3's timeline carrying the scheduler row that opens it.
+  public static func withAutomations(_ automations: AutomationsFacts, language: AppLanguage = .ja) -> PreviewBoard {
+    var board = seed(language: language)
+    board.automations = automations
+    if let card = board.cards.first(where: { $0.idText == "TB-3" }) {
+      let base = board.inspector(for: card.id) ?? basicInspector(for: card)
+      board.inspectors[card.id] = base.with(
+        status: base.status,
+        timeline: base.timeline + [
+          .automation(
+            id: "automation-1", time: "12/1 10:31",
+            label: L10n(language).automationsTimeline(name: "会議 → タスク", action: "updated"), source: "実証実験WG定例",
+            schedulerID: "meeting-to-gnome", runID: "2026-12-01T10:31:40+09:00")
+        ])
+    }
+    return board
+  }
+}

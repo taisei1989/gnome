@@ -121,6 +121,7 @@ struct MenuBarRows: Equatable {
   let app = AppCommand.menuItems(in: .app)
   let file = AppCommand.menuItems(in: .file)
   let edit = AppCommand.menuItems(in: .edit)
+  let view = AppCommand.menuItems(in: .view)
   let issue = IssueMenuRows(surface: .menuBar)
 }
 
@@ -151,6 +152,12 @@ struct GnomeCommands: Commands {
       }
     }
     SidebarCommands()
+    // View > 定期実行: derived like the rest; it opens a sheet of the board window.
+    CommandGroup(after: .sidebar) {
+      ForEach(rows.view, id: \.self) { command in
+        CommandButton(gnome: gnome, command: command, isAvailable: boardWindow != nil)
+      }
+    }
     TextEditingCommands()
     // NEW menu; every item re-exposes an existing action (docs/spec/05 section 2.3)
     CommandMenu(gnome.l10n.issueMenu) {
