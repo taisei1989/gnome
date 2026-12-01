@@ -423,12 +423,13 @@ nonisolated extension AutomationsFacts {
         runs: [
           RunRow(
             id: "2026-12-01T11:00:12+09:00", runID: "2026-12-01T11:00:12+09:00", time: "11:00",
-            badge: l10n.automationsFailed, isFailure: true, trigger: "mail", summary: "Gemini メモの取得に失敗した",
+            badge: l10n.automationsFailed, isFailure: true, trigger: l10n.automationsTrigger("mail"),
+            summary: "Gemini メモの取得に失敗した",
             tasks: [], skippedLabel: nil, skipped: [], error: "gws: 401 invalid_grant (トークンの期限切れ)", cost: nil,
             isHighlighted: false),
           RunRow(
             id: "2026-12-01T10:31:40+09:00", runID: "2026-12-01T10:31:40+09:00", time: "10:31",
-            badge: l10n.automationsUpdated(2), isFailure: false, trigger: "schedule",
+            badge: l10n.automationsUpdated(2), isFailure: false, trigger: l10n.automationsTrigger("schedule"),
             summary: "『\(wg)』から2件を更新",
             tasks: [
               chip("TB-13", "命題評価の検証の土台を仕上げてハジメさんと合意する", "updated", onBoard: false),
@@ -437,7 +438,7 @@ nonisolated extension AutomationsFacts {
             cost: l10n.automationsCost(1.13), isHighlighted: highlighted),
           RunRow(
             id: "2026-12-01T09:10:05+09:00", runID: "2026-12-01T09:10:05+09:00", time: "09:10",
-            badge: l10n.automationsNothingRegistered, isFailure: false, trigger: "schedule",
+            badge: l10n.automationsNothingRegistered, isFailure: false, trigger: l10n.automationsTrigger("schedule"),
             summary: "『朝会』に自分の担当はなかった", tasks: [], skippedLabel: nil, skipped: [], error: nil,
             cost: l10n.automationsCost(0.42), isHighlighted: false),
         ]),
@@ -446,7 +447,8 @@ nonisolated extension AutomationsFacts {
         runs: [
           RunRow(
             id: "2026-11-30T17:02:00+09:00", runID: "2026-11-30T17:02:00+09:00", time: "17:02",
-            badge: l10n.automationsAdded(1), isFailure: false, trigger: "mail", summary: "『リリース準備』から1件を追加",
+            badge: l10n.automationsAdded(1), isFailure: false, trigger: l10n.automationsTrigger("mail"),
+            summary: "『リリース準備』から1件を追加",
             tasks: [chip("TB-5", "リンクのタイトルをGitHub・Notion・Slackから取得する", "added", onBoard: true)],
             skippedLabel: nil, skipped: [], error: nil, cost: l10n.automationsCost(0.9), isHighlighted: false)
         ]),

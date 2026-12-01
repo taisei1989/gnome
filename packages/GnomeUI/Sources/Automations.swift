@@ -15,25 +15,25 @@ struct AutomationsPane: View {
 
   var body: some View {
     let facts = gnome.automationsFacts
-    Group {
-      if facts.load == .loading {
-        ProgressView { Text(verbatim: gnome.l10n.automationsLoading) }.frame(maxWidth: .infinity, maxHeight: .infinity)
-      } else if facts.schedulers.isEmpty {
-        AutomationsEmpty(facts: facts)
-      } else if let detail = facts.detail {
-        ScrollViewReader { proxy in
-          ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-              SchedulerSelector(facts: facts)
-              SchedulerDetail(detail: detail, tab: facts.tab)
-              BrokenList(facts: facts)
-            }
-            .padding(Metric.sheetHeaderInsets)
-            .frame(maxWidth: .infinity, alignment: .leading)
+    if facts.load == .loading {
+      ProgressView { Text(verbatim: gnome.l10n.automationsLoading) }.frame(maxWidth: .infinity, maxHeight: .infinity)
+    } else if facts.schedulers.isEmpty {
+      Form { AutomationsEmpty(facts: facts) }.formStyle(.grouped)
+    } else if let detail = facts.detail {
+      ScrollViewReader { proxy in
+        Form {
+          SchedulerSelector(facts: facts, detail: detail)
+          SchedulerTabs(tab: facts.tab)
+          switch facts.tab {
+          case .runs: RunsTab(detail: detail)
+          case .prompts: PromptsTab(detail: detail)
+          case .log: Section { TextPaneView(pane: detail.log, emptyHint: nil) }
           }
-          .onAppear { reveal(proxy, detail) }
-          .onChange(of: highlightedID(detail)) { reveal(proxy, detail) }
+          BrokenList(facts: facts)
         }
+        .formStyle(.grouped)
+        .onAppear { reveal(proxy, detail) }
+        .onChange(of: highlightedID(detail)) { reveal(proxy, detail) }
       }
     }
   }
@@ -73,17 +73,13 @@ private struct AutomationsEmpty: View {
 
   var body: some View {
     let l10n = gnome.l10n
-    ScrollView {
-      VStack(alignment: .leading, spacing: 12) {
-        Text(verbatim: l10n.automationsEmptyTitle).textRole(.bodySemibold)
-        Text(verbatim: l10n.automationsEmptyBody).textRole(.body).foregroundStyle(GnomeColor.muted.color)
-        CopyBox(text: facts.directory, l10n: l10n)
-        Text(verbatim: l10n.automationsEmptyDocs).textRole(.meta).foregroundStyle(GnomeColor.secondary.color)
-        BrokenList(facts: facts)
-      }
-      .padding(Metric.sheetHeaderInsets)
-      .frame(maxWidth: .infinity, alignment: .leading)
+    Section {
+      Text(verbatim: l10n.automationsEmptyTitle).textRole(.bodySemibold)
+      Text(verbatim: l10n.automationsEmptyBody).textRole(.body).foregroundStyle(GnomeColor.muted.color)
+      CopyBox(text: facts.directory, l10n: l10n)
+      Text(verbatim: l10n.automationsEmptyDocs).textRole(.meta).foregroundStyle(GnomeColor.secondary.color)
     }
+    BrokenList(facts: facts)
   }
 }
 
@@ -94,8 +90,7 @@ private struct BrokenList: View {
 
   var body: some View {
     if !facts.broken.isEmpty {
-      VStack(alignment: .leading, spacing: 6) {
-        Text(verbatim: gnome.l10n.automationsBrokenTitle).textRole(.bodyMedium).foregroundStyle(GnomeColor.warn.color)
+      Section {
         ForEach(facts.broken) { row in
           VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: row.path).textRole(.mono).foregroundStyle(GnomeColor.muted.color).textSelection(.enabled)
@@ -103,6 +98,8 @@ private struct BrokenList: View {
           }
           .accessibilityElement(children: .combine)
         }
+      } header: {
+        Text(verbatim: gnome.l10n.automationsBrokenTitle).foregroundStyle(GnomeColor.warn.color)
       }
     }
   }
@@ -110,43 +107,27 @@ private struct BrokenList: View {
 
 // MARK: - The selector
 
-/// The scheduler picker: each option names the scheduler with its status and its last activity.
+/// The scheduler picker, then the selected scheduler's header: each option names the scheduler with its status and
+/// its last activity.
 private struct SchedulerSelector: View {
   @Environment(Gnome.self) private var gnome
   let facts: AutomationsFacts
-
-  var body: some View {
-    let l10n = gnome.l10n
-    HStack(spacing: 8) {
-      if let row = facts.schedulers.first(where: \.isSelected) { ToneDot(tone: row.tone) }
-      Picker(selection: selection) {
-        ForEach(facts.schedulers) { row in
-          Text(verbatim: "\(row.name)  ·  \(row.statusLabel)  ·  \(row.lastActivity)").tag(row.id)
-        }
-      } label: {
-        Text(verbatim: l10n.automationsSchedulers)
-      }
-      .pickerStyle(.menu).labelsHidden()
-    }
-  }
-
-  private var selection: Binding<String> {
-    Binding(
-      get: { facts.schedulers.first(where: \.isSelected)?.id ?? "" },
-      set: { gnome.automations.select($0) })
-  }
-}
-
-// MARK: - The selected scheduler
-
-private struct SchedulerDetail: View {
-  @Environment(Gnome.self) private var gnome
   let detail: AutomationsFacts.Detail
-  let tab: AutomationsTab
 
   var body: some View {
     let l10n = gnome.l10n
-    VStack(alignment: .leading, spacing: 8) {
+    Section {
+      HStack(spacing: 8) {
+        if let row = facts.schedulers.first(where: \.isSelected) { ToneDot(tone: row.tone) }
+        Picker(selection: selection) {
+          ForEach(facts.schedulers) { row in
+            Text(verbatim: "\(row.name)  ·  \(row.statusLabel)  ·  \(row.lastActivity)").tag(row.id)
+          }
+        } label: {
+          Text(verbatim: l10n.automationsSchedulers)
+        }
+        .pickerStyle(.menu)
+      }
       if !detail.description.isEmpty {
         Text(verbatim: detail.description).textRole(.body).foregroundStyle(GnomeColor.muted.color)
           .fixedSize(horizontal: false, vertical: true)
@@ -166,19 +147,31 @@ private struct SchedulerDetail: View {
         }
       }
       .accessibilityElement(children: .combine)
+    }
+  }
+
+  private var selection: Binding<String> {
+    Binding(
+      get: { facts.schedulers.first(where: \.isSelected)?.id ?? "" },
+      set: { gnome.automations.select($0) })
+  }
+}
+
+/// The segmented 実行履歴 / プロンプト / ログ, in a section of its own.
+private struct SchedulerTabs: View {
+  @Environment(Gnome.self) private var gnome
+  let tab: AutomationsTab
+
+  var body: some View {
+    Section {
       Picker(selection: tabBinding) {
-        Text(verbatim: l10n.automationsTabRuns).tag(AutomationsTab.runs)
-        Text(verbatim: l10n.automationsTabPrompts).tag(AutomationsTab.prompts)
-        Text(verbatim: l10n.automationsTabLog).tag(AutomationsTab.log)
+        Text(verbatim: gnome.l10n.automationsTabRuns).tag(AutomationsTab.runs)
+        Text(verbatim: gnome.l10n.automationsTabPrompts).tag(AutomationsTab.prompts)
+        Text(verbatim: gnome.l10n.automationsTabLog).tag(AutomationsTab.log)
       } label: {
-        Text(verbatim: l10n.automationsTabs)
+        Text(verbatim: gnome.l10n.automationsTabs)
       }
-      .pickerStyle(.segmented).labelsHidden().padding(.vertical, 4)
-      switch tab {
-      case .runs: RunsTab(detail: detail)
-      case .prompts: PromptsTab(detail: detail)
-      case .log: TextPaneView(pane: detail.log, emptyHint: nil)
-      }
+      .pickerStyle(.segmented).labelsHidden()
     }
   }
 
@@ -195,23 +188,25 @@ private struct RunsTab: View {
 
   var body: some View {
     let l10n = gnome.l10n
-    VStack(alignment: .leading, spacing: 0) {
-      if let note = detail.unreadableNote {
-        Text(verbatim: note).textRole(.meta).foregroundStyle(GnomeColor.warn.color).padding(.bottom, 8)
-      }
-      if detail.days.isEmpty {
-        Text(verbatim: l10n.automationsNoRuns).textRole(.body).foregroundStyle(GnomeColor.secondary.color)
-      }
-      ForEach(detail.days) { day in
-        Text(verbatim: day.title).textRole(.bodySemibold).foregroundStyle(GnomeColor.text.color)
-          .padding(.top, 8).padding(.bottom, 4)
-          .accessibilityAddTraits(.isHeader)
-        ForEach(day.runs) { run in
-          RunRowView(run: run).id(run.id)
+    if detail.unreadableNote != nil || detail.days.isEmpty {
+      Section {
+        if let note = detail.unreadableNote {
+          Text(verbatim: note).textRole(.meta).foregroundStyle(GnomeColor.warn.color)
+        }
+        if detail.days.isEmpty {
+          Text(verbatim: l10n.automationsNoRuns).textRole(.body).foregroundStyle(GnomeColor.secondary.color)
         }
       }
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
+    ForEach(detail.days) { day in
+      Section {
+        ForEach(day.runs) { run in
+          RunRowView(run: run).id(run.id)
+        }
+      } header: {
+        Text(verbatim: day.title).accessibilityAddTraits(.isHeader)
+      }
+    }
   }
 }
 
@@ -294,16 +289,18 @@ private struct PromptsTab: View {
   var body: some View {
     let l10n = gnome.l10n
     if detail.promptGroups.isEmpty {
-      Text(verbatim: l10n.automationsNoPrompts).textRole(.body).foregroundStyle(GnomeColor.secondary.color)
+      Section {
+        Text(verbatim: l10n.automationsNoPrompts).textRole(.body).foregroundStyle(GnomeColor.secondary.color)
+      }
     } else {
-      VStack(alignment: .leading, spacing: 12) {
-        ForEach(detail.promptGroups) { group in
-          VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: group.title).textRole(.bodySemibold).foregroundStyle(GnomeColor.text.color)
-              .accessibilityAddTraits(.isHeader)
-            ForEach(group.entries) { entry in PromptEntryView(entry: entry) }
-          }
+      ForEach(detail.promptGroups) { group in
+        Section {
+          ForEach(group.entries) { entry in PromptEntryView(entry: entry) }
+        } header: {
+          Text(verbatim: group.title).accessibilityAddTraits(.isHeader)
         }
+      }
+      Section {
         TextPaneView(
           pane: detail.promptText, emptyHint: detail.selectedPrompt == nil ? l10n.automationsPickPrompt : nil)
       }
@@ -368,7 +365,7 @@ private struct TextPaneView: View {
           Text(verbatim: pane.text).textRole(.mono).foregroundStyle(GnomeColor.muted.color)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Metric.timelineCardPadding)
+            .padding(.horizontal, 10).padding(.vertical, 6)
         }
         .frame(height: Metric.automationsTextHeight)
         .contentBox(radius: Radius.control)

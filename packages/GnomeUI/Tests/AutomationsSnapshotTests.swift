@@ -14,7 +14,7 @@ extension GnomeUISuite {
   @Suite("Automations")
   struct AutomationsSnapshots {
     private var width: Int { Int(Metric.settingsWidth) }
-    private var height: Int { Int(Metric.settingsAutomationsMinHeight) }
+    private var height: Int { 1000 }  // taller than the window: the Form scrolls there, the snapshot shows it whole
 
     private func tab(
       _ name: String, _ facts: AutomationsFacts, language: AppLanguage = .ja,
