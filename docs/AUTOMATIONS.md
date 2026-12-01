@@ -72,4 +72,4 @@ do writes no line: "did it run" is answered by launchd and the heartbeat.
 
 Gnome reads the last 500 lines, skips lines that are not valid version-1 records (and counts them), and shows the newest
 first. Every `tasks[]` entry also appears on that card's timeline in the inspector as a read-only row
-(「会議 → タスク が更新 · 12/1 10:31 · 実証実験WG定例」) that opens the run in the 定期実行 sheet.
+(「会議 → タスク が更新 · 12/1 10:31 · 実証実験WG定例」) that opens the run in the 定期実行 tab of Settings.
