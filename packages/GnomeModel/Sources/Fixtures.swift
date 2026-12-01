@@ -38,6 +38,8 @@ nonisolated public struct PreviewBoard: Sendable {
   public var notifications: NotificationAuthorization = .prompt
   /// What Settings > コンテキスト shows.
   public var context = ContextFacts(load: .empty)
+  /// What the 定期実行 sheet shows.
+  public var automations = AutomationsFacts(load: .loaded, directory: "~/.taskboard/automations")
   /// The update flow the fixture window shows (Settings > 一般 > アップデート, the sidebar row).
   public var update: UpdateState = .upToDate(ProductVersion.text)
   /// Why the fixture cannot install an update (L10n text); nil = it can.

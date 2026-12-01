@@ -15,6 +15,7 @@ struct SheetHost: View {
     case .newIssue(let state): NewIssueSheetView(state: state)
     case .run(let session): RunSheetView(session: session)
     case .update: UpdatePromptView()
+    case .automations: EmptyView()
     }
   }
 }

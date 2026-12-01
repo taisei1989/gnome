@@ -347,11 +347,14 @@ nonisolated public enum TimelineRow: Identifiable, Hashable, Sendable {
   case completed(id: String, time: String, report: [DescriptionRow])
   case reopened(id: String, time: String)
   case comment(id: String, time: String, body: [DescriptionRow])
+  /// A scheduler changed this card (docs/AUTOMATIONS.md): `<name> が更新`, when, and what it came from. Opens that run in the
+  /// 定期実行 sheet (`Gnome.presentAutomations(scheduler:run:)`). Read-only: it is not on the stored timeline.
+  case automation(id: String, time: String, label: String, source: String, schedulerID: String, runID: String)
 
   public var id: String {
     switch self {
     case .created(let id, _), .run(let id, _, _, _, _, _), .completed(let id, _, _), .reopened(let id, _),
-      .comment(let id, _, _):
+      .comment(let id, _, _), .automation(let id, _, _, _, _, _):
       id
     }
   }
@@ -380,7 +383,8 @@ nonisolated public struct InspectorFacts: Identifiable, Hashable, Sendable {
   /// Built from the index (O(1) lookups; sub-issues from the children map) and the cached T3 catalog (run labels).
   /// `zone` formats the timeline's `M/d HH:mm` times (the process zone in the app, injected in tests).
   init(
-    task: BoardTask, index: BoardIndex, catalog: T3CatalogNames?, zone: any JSTimeZone, language: AppLanguage = .ja
+    task: BoardTask, index: BoardIndex, catalog: T3CatalogNames?, zone: any JSTimeZone, language: AppLanguage = .ja,
+    automation: [AutomationTouchEntry] = []
   ) {
     let issue = IssueID(task.id)
     let subs = index.subIssues(of: issue)
@@ -400,13 +404,26 @@ nonisolated public struct InspectorFacts: Identifiable, Hashable, Sendable {
     subIssues = subs.map { SubIssueRow($0, language: language) }
     subIssueProgress =
       subs.isEmpty ? nil : ChecklistFraction(done: subs.filter { $0.status == .done }.count, total: subs.count)
-    timeline = InspectorFacts.timeline(of: task, catalog: catalog, zone: zone)
+    timeline = InspectorFacts.timeline(
+      of: task, catalog: catalog, zone: zone, automation: automation, l10n: L10n(language))
   }
 
   /// `作成` first (synthetic, never stored), then the stored timeline in its sorted order (reference `syncPanel`).
-  private static func timeline(of task: BoardTask, catalog: T3CatalogNames?, zone: any JSTimeZone) -> [TimelineRow] {
+  private static func timeline(
+    of task: BoardTask, catalog: T3CatalogNames?, zone: any JSTimeZone, automation: [AutomationTouchEntry],
+    l10n: L10n
+  ) -> [TimelineRow] {
     var rows: [TimelineRow] = [.created(id: "created", time: Presentation.shortTime(task.createdAt, in: zone))]
+    // Stored rows and scheduler rows merge by time (`Date.parse`); on a tie the stored row comes first.
+    var extra = automation.sorted { $0.at.epochMilliseconds(in: zone) < $1.at.epochMilliseconds(in: zone) }
+    func flush(before limit: Double) {
+      while let next = extra.first, next.at.epochMilliseconds(in: zone) < limit {
+        extra.removeFirst()
+        rows.append(automationRow(next, position: rows.count, zone: zone, l10n: l10n))
+      }
+    }
     for (position, item) in task.timeline.enumerated() {
+      flush(before: item.at.epochMilliseconds(in: zone))
       let time = Presentation.shortTime(item.at, in: zone)
       switch item {
       case .run(let run):
@@ -431,7 +448,17 @@ nonisolated public struct InspectorFacts: Identifiable, Hashable, Sendable {
         rows.append(.comment(id: "comment-\(position)", time: time, body: Presentation.descriptionRows(body)))
       }
     }
+    flush(before: .infinity)
     return rows
+  }
+
+  private static func automationRow(
+    _ touch: AutomationTouchEntry, position: Int, zone: any JSTimeZone, l10n: L10n
+  ) -> TimelineRow {
+    .automation(
+      id: "automation-\(position)", time: Presentation.shortTime(touch.at, in: zone),
+      label: l10n.automationsTimeline(name: touch.schedulerName, action: touch.action), source: touch.source ?? "",
+      schedulerID: touch.schedulerID, runID: touch.runAt)
   }
 }
 

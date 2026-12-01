@@ -553,6 +553,7 @@ struct ActivityRow: View {
         Text(verbatim: time).foregroundStyle(GnomeColor.tertiary.color)
       }
       .textRole(.meta).foregroundStyle(GnomeColor.secondary.color).frame(minHeight: Metric.timelineRowHeight)
+    case .automation: EmptyView()
     case .comment(_, let time, let body):
       VStack(alignment: .leading, spacing: 4) {
         Text(verbatim: time).textRole(.meta).foregroundStyle(GnomeColor.tertiary.color)

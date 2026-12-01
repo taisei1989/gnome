@@ -13,7 +13,7 @@
 //                      expandColumn only.
 //   favicons        <- the enricher's favicon stream only
 //   mcpEnabled      <- refreshConfig() only (config.json is not on the event stream)
-//   attention / clock / preferences / integrations / context  <- their own objects, owned here for the app's lifetime
+//   attention / clock / preferences / integrations / context / automations  <- their own objects, owned here for the app's lifetime
 //   update, pendingOffer, checkInFlight  <- the update intents (Update.swift) only
 //
 // Derived, never stored (derive, do not sync):
@@ -137,7 +137,9 @@ public final class Gnome {
     guard let selection else { return nil }
     if let preview { return preview.inspector(for: selection) }  // fixture model (Fixtures.swift): no core involved
     guard let task = index.task(selection) else { return nil }
-    return InspectorFacts(task: task, index: index, catalog: catalogNames, zone: zone, language: language)
+    return InspectorFacts(
+      task: task, index: index, catalog: catalogNames, zone: zone, language: language,
+      automation: automations.touches(of: task.id.raw.string))
   }
   /// Whether an issue is open: `inspector != nil`, without building the facts. It still observes the selection and the
   /// index, so a view that only needs the Bool reads it in a tiny body of its own (`InspectorGate`), never in one that
@@ -157,6 +159,10 @@ public final class Gnome {
     if showsAllCompleted { return .showingAll }
     return column.hiddenCount > 0 ? .hidden(count: column.hiddenCount) : nil
   }
+  /// What the 定期実行 sheet shows (the chips resolve their cards in the current index).
+  public var automationsFacts: AutomationsFacts {
+    automations.facts { index.card(IssueID(text: $0)) }
+  }
   public var sidebarSelection: SidebarItem { tagFilter.map(SidebarItem.tag) ?? .issues }
 
   // MARK: Owned sub-models (app lifetime)
@@ -166,6 +172,7 @@ public final class Gnome {
   public let preferences: Preferences
   public let integrations: IntegrationsModel
   public let context: ContextModel
+  public let automations: AutomationsModel
 
   // MARK: Private
 
@@ -214,6 +221,9 @@ public final class Gnome {
       notifier: notifier ?? services?.notifier ?? UnavailableNotifier(), timing: timing, spawn: { Gnome.spawn($0) })
     integrations = IntegrationsModel(services: services, preferences: preferences, spawn: { Gnome.spawn($0) })
     context = ContextModel(services: services, preferences: preferences, spawn: { Gnome.spawn($0) })
+    automations = AutomationsModel(
+      services: services, preferences: preferences, zone: zone ?? services?.zone ?? SystemTimeZone(),
+      spawn: { Gnome.spawn($0) })
     context.showError = { [weak self] error in self?.showContextError(error) }
   }
 
@@ -237,6 +247,7 @@ public final class Gnome {
     gnome.mcpEnabled = initial.mcpEnabled
     gnome.integrations.applyPreview(boards, notifications: initial.notifications)
     gnome.context.applyPreview(Dictionary(uniqueKeysWithValues: boards.map { ($0.key, $0.value.context) }))
+    gnome.automations.applyPreview(Dictionary(uniqueKeysWithValues: boards.map { ($0.key, $0.value.automations) }))
     gnome.update = initial.update
     return gnome
   }
@@ -298,6 +309,7 @@ public final class Gnome {
     spawn { await self.probeBoard() }
     spawn { await self.deliverNotices() }
     refreshConfig()
+    automations.refresh()
     integrations.launch()
     installHelper()
   }
@@ -464,6 +476,26 @@ public final class Gnome {
     session.refreshCatalog()
   }
 
+  /// 定期実行: the large sheet (`AppCommand.showAutomations`, the timeline rows of the inspector). `scheduler` and `run`
+  /// select that scheduler's run list with the run highlighted; with neither, the sheet opens where it was left.
+  public func presentAutomations(scheduler: String? = nil, run: String? = nil) {
+    guard sheet == nil else { return }
+    if let scheduler { automations.show(scheduler: scheduler, run: run) }
+    sheet = .automations(AutomationsSheet())
+    automations.refresh(loadVisible: true)
+    automations.loadVisible()
+  }
+
+  /// A run's task chip: closes the sheet and selects the card (the same intent as a click on the board).
+  public func openFromAutomations(_ id: IssueID) {
+    dismissSheet()
+    open(id)
+  }
+
+  var isAutomationsOpen: Bool {
+    if case .automations = sheet { true } else { false }
+  }
+
   /// The sidebar row: the release notes and 「アップデートして再起動」 in a sheet (ADR 0003). Only for an offer, and never over
   /// another sheet; the sheet's content is derived from `update`, so it closes itself when the offer goes away.
   public func presentUpdatePrompt() {
@@ -531,7 +563,10 @@ public final class Gnome {
 
   public func windowActivityChanged(_ active: Bool) {
     attention.windowActivityChanged(active)
-    if active { context.refresh() }  // an agent may have written the context while the app was in the background
+    if active {
+      context.refresh()  // an agent may have written the context while the app was in the background
+      automations.refresh(loadVisible: isAutomationsOpen)  // a scheduler may have run: the card timelines read it too
+    }
   }
 
   private func showContextError(_ error: TaskboardError) { attention.show(l10n.taskboardError(error)) }
@@ -639,12 +674,15 @@ public enum Sheet: Identifiable {
   case run(RunSession)
   /// The release notes of an available update with 「アップデートして再起動」 (`Gnome.presentUpdatePrompt`).
   case update(UpdatePrompt)
+  /// 定期実行: the owner's schedulers (`Gnome.presentAutomations`). The content is `Gnome.automationsFacts`.
+  case automations(AutomationsSheet)
 
   public var id: ObjectIdentifier {
     switch self {
     case .newIssue(let sheet): ObjectIdentifier(sheet)
     case .run(let session): ObjectIdentifier(session)
     case .update(let prompt): ObjectIdentifier(prompt)
+    case .automations(let sheet): ObjectIdentifier(sheet)
     }
   }
 }

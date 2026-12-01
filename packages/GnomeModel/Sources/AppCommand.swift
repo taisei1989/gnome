@@ -55,6 +55,8 @@ nonisolated public enum AppCommand: Hashable, Sendable {
   /// 「アップデートして再起動」: the Settings button and the release-notes sheet. Enabled only for an `.available` offer on a
   /// bundle that can install it; the sidebar row only opens the sheet that holds this button.
   case installUpdate
+  /// View > 定期実行 (Cmd Option A), the toolbar button and the sidebar footer button: the large 定期実行 sheet.
+  case showAutomations
 }
 
 nonisolated public struct Shortcut: Hashable, Sendable {
@@ -91,6 +93,8 @@ nonisolated public struct CommandSpec: Sendable {
     case issueStatus
     /// The application menu (Gnome), after "About".
     case app
+    /// The View menu, after the sidebar items.
+    case view
   }
 
   public struct Surfaces: OptionSet, Hashable, Sendable {
@@ -106,6 +110,8 @@ nonisolated public struct CommandSpec: Sendable {
     public static let update = Surfaces(rawValue: 1 << 5)
     /// The row at the end of a column body (the Done column's hidden count).
     public static let columnFooter = Surfaces(rawValue: 1 << 6)
+    /// The button next to 設定 at the foot of the sidebar.
+    public static let sidebarFooter = Surfaces(rawValue: 1 << 7)
   }
 
   /// From `L10n`, verbatim.
@@ -182,6 +188,11 @@ extension AppCommand {
         surfaces: [.menuBar, .update])
     case .installUpdate:
       CommandSpec(title: l10n.installUpdate, systemImage: "arrow.down.circle", surfaces: .update)
+    case .showAutomations:
+      CommandSpec(
+        title: l10n.automations, systemImage: "clock.arrow.2.circlepath",
+        menuShortcut: Shortcut("a", [.command, .option]), placement: .view,
+        surfaces: [.menuBar, .toolbar, .sidebarFooter])
     }
   }
 
@@ -197,7 +208,7 @@ extension AppCommand {
       + [.showAllCompleted, .showRecentCompleted]
       + [.focusSearch, .closeInspector]
       + StatusID.allCases.map { AppCommand.setStatus($0) }
-      + [.runWithAgent, .deleteIssue, .clearTagFilter, .checkForUpdates, .installUpdate]
+      + [.runWithAgent, .deleteIssue, .clearTagFilter, .checkForUpdates, .installUpdate, .showAutomations]
   }
 
   public static func menuItems(in placement: CommandSpec.Placement) -> [AppCommand] {
@@ -235,6 +246,7 @@ extension Gnome {
     case .clearTagFilter: return tagFilter != nil
     case .checkForUpdates: return canCheck
     case .installUpdate: return canInstall
+    case .showAutomations: return sheet == nil
     }
   }
 
@@ -258,6 +270,7 @@ extension Gnome {
     case .clearTagFilter: clearTagFilter()
     case .checkForUpdates: checkForUpdates(userInitiated: true)
     case .installUpdate: installUpdate()
+    case .showAutomations: presentAutomations()
     }
   }
 }
