@@ -6,11 +6,13 @@ table), `BoardIndex` (derived once per snapshot), the presentation values and fu
 store, the integrations and the installer, and it hides all of them. Root rules ([AGENTS.md](../../AGENTS.md), A-rules)
 apply; these add to them.
 
-- **M1** `Gnome` state is `public private(set)`, except `query`, which `.searchable` binds. A new piece of state names
-  its single writer in its doc comment. **[build]** (`private(set)`) + **[prose]**
+- **M1** `Gnome` state is `public private(set)`, except `query`, which `.searchable` binds, and the state of the
+  files that own a feature (`filterSelection`, `picker`, `expandedHiddenRows`, `listGroupOverrides`, `update`:
+  `public internal(set)`, written only by `Filters.swift`, `Pickers.swift`, `Columns.swift`, `Update.swift`). A new piece
+  of state names its single writer in its doc comment. **[build]** (`private(set)`) + **[prose]**
 - **M2** Prefer derived over stored. Before adding a stored property that mirrors other state, write the derivation;
-  store it only if a transition rule is needed (`tagFilter` is cleared when the tag vanishes, because tag names recur and
-  ids do not). **[prose]**
+  store it only if a transition rule is needed (a selected label is dropped from the label facet when it vanishes,
+  because label names recur and ids do not). **[prose]**
 - **M3** Every intent is idempotent: same status writes nothing, a drag that began or ended twice changes nothing,
   connecting while connected re-authorizes, disconnecting while disconnected is a no-op. **[test]**
 - **M4** User-visible errors are mapped through `L10n` (`L10n.taskboardError`, `L10n.bridgeError`, `L10n.connectError`,
@@ -19,8 +21,8 @@ apply; these add to them.
 - **M5** `Presentation` functions are pure and covered by vectors generated from the oracle (`dueMark`, `shortTime`,
   checklist indent, line-end caret). **[test]**
 - **M6** Presentation boundary. The public API exposes only `Equatable`/`Sendable` presentation values (`StatusID`,
-  `IssueID`, `CardFacts`, `ColumnFacts`, `SidebarRow`, `InspectorFacts`, `TimelineRow`, `DueValue`, `LocalMinute`, plain
-  `String`). `JSString`, `BoardTask`, `TaskID`, `Status`, `Board` and every store, bridge and connector type stay
+  `PriorityID`, `IssueID`, `CardFacts`, `ColumnFacts`, `SidebarRow`, `InspectorFacts`, `TimelineRow`, `DueValue`,
+  `LocalMinute`, `LocalDay`, `FilterFacts`, `PickerFacts`, `HiddenPanelFacts`, `ListGroupFacts`, plain `String`). `JSString`, `BoardTask`, `TaskID`, `Status`, `Board` and every store, bridge and connector type stay
   internal: the core, store, integrations and install modules are `internal import`, never `public import` or
   `@_exported`. **[build]** (access control on imports) + **[tool]** (`banned` `presentation-boundary`)
 - **M7** One command table. `AppCommand` (closed enum) + `CommandSpec` (title, system image, menu shortcut, router key,
@@ -39,7 +41,7 @@ apply; these add to them.
 - **M11** `Fixtures.swift` is the ONLY fixture path: `Gnome.preview(_:)` builds a model from hand-made presentation values
   (`PreviewBoard.seed`: the reference seed board plus the v0.2.0 features) for UI snapshot tests and the shell's
   inspect-only `GNOME_FIXTURE=1` mode. It touches no core, store or service; on it every write is a safe no-op except
-  `setStatus`, which moves the fixture card. `Gnome.live()` never builds one, and product code never branches on
+  `setStatus` (moves the fixture card) and `setPriority` (re-marks it). `Gnome.live()` never builds one, and product code never branches on
   `preview` except to serve the fixture. **[prose]**
 - **M12** Updates ([ADR 0003](../../docs/adr/0003-app-updates.md)): `Gnome.update` (`UpdateState`) is written only by the intents in
   `Update.swift` (and the fixture initializer); `checkForUpdates(userInitiated:)` and `installUpdate()` are idempotent (a no-op while a
@@ -49,12 +51,12 @@ apply; these add to them.
   **[test]** (fake `gh`, `ManualTime`) + **[build]** (internal imports)
 - **M14** The Done age window ([UI map](../../docs/adr/0002-ui-map.md) rows 13-14): `Gnome.filter` sets `BoardFilter.completedSince`
   to `clock.recentCutoff` (the start of the local day six days back, assigned only when it changes, so a minute tick
-  re-evaluates no column) unless `showsAllCompleted` is on or the trimmed query is non-empty; the tag filter never lifts
-  it. `BoardIndex.column` applies it to `.done` only, against `CardFacts.completedAt` (the last `completed` timeline `at`,
+  re-evaluates no column) unless `showsAllCompleted` is on or the trimmed query is non-empty; no facet of the Filter menu
+  lifts it. `BoardIndex.column` applies it to `.done` only, against `CardFacts.completedAt` (the last `completed` timeline `at`,
   else `updatedAt`, parsed once per snapshot with the model's zone), and counts the rest in `ColumnFacts.hiddenCount`;
   `ColumnFacts.count` includes them. `showsAllCompleted` is transient (written only by `showAllCompleted()` /
-  `showRecentCompleted()`); the folded columns persist in `Preferences.collapsedColumns` (written only by
-  `collapseColumn` / `expandColumn`). **[test]** (`CompletedWindowTests`, `CollapsedColumnsTests`)
+  `showRecentCompleted()`); the hidden columns persist in `Preferences.hiddenColumns` (written only by `hideColumn` /
+  `showColumn`). **[test]** (`CompletedWindowTests`, `HiddenColumnsTests`)
 - **M15** 定期実行 ([docs/AUTOMATIONS.md](../../docs/AUTOMATIONS.md)): `AutomationsModel` reads through `AutomationReader` (read-only; a manifest
   or record that does not parse is a value, never a crash) at launch, on app activation, when Settings appears and when the 定期実行 tab is selected, with a generation
   counter. `Gnome.automationsFacts` is the tab's one value (chips resolve cards in the current index); the task id -> touches index
@@ -62,3 +64,19 @@ apply; these add to them.
   card through `Gnome.openFromAutomations` (`open` only: Settings is a window, not a sheet). `Gnome.settingsTab` (`SettingsTab`, five
   tabs) is transient, written only by `selectSettingsTab(_:)`; `showAutomations(scheduler:run:)` sets it and bumps `settingsRequest`. Prompt and log text load lazily (256 KB / 300 lines).
   **[test]** (`AutomationsModelTests`, `AutomationReaderTests`)
+- **M16** The Filter menu (`Filters.swift`): four facets (statuses, priorities, labels, created date) in `Gnome.filterSelection`,
+  transient like `query`; OR inside a facet, AND across facets and with the query (`BoardFilter.admits`, one set lookup or
+  comparison per card on its presentation values; the query alone goes through the core `TaskFilter`). Every intent is a
+  `set...(selected:)` / `clear...` that writes only a change. The Created facet is a preset (a rolling window ending at
+  `clock.now`: `LocalClock.cutoff(for:)`, calendar arithmetic, so only a preset reads the minute) or a custom range of
+  `LocalDay`s compared with `CardFacts.createdDay` (the day in the model's zone, both ends inclusive). `filterFacts` is the one
+  value of the menu and the active-filter bar (chips). **[test]** (`FilterTests`)
+- **M17** The palettes (`Pickers.swift`): `Gnome.picker` (`PickerRequest`: kind, target issues, search, highlight) opened by
+  `AppCommand.changeStatus` / `.changePriority`; `pickerFacts` has the rows (statuses 1-7, priorities 0-4), filtered by the
+  trimmed, lowercased search against the name in EITHER language. A pick calls `setStatus` / `setPriority` and closes it; Esc
+  closes it before the inspector; a sheet or the delete confirmation opening, or its targets being deleted, closes it.
+  **[test]** (`PickerTests`)
+- **M18** Hidden columns, the hidden panel and the List (`Columns.swift`): `visibleStatuses`, `hiddenPanel` and `listGroups` are
+  derived from `Preferences.hiddenColumns`, the status facet and `index.column(_:matching:)`; hiding a column changes no issue
+  and no count. The panel's expansion (`expandedHiddenRows`) and the list's disclosure (`listGroupOverrides`) are transient;
+  hiding or showing a column resets its own. **[test]** (`HiddenColumnsTests`)

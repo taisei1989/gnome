@@ -38,11 +38,6 @@ struct BoardScreen: View {
     .onChange(of: gnome.searchFocusRequest) { searchFocused = true }
     .toolbar(removing: .title)
     .toolbar {
-      // Crumb chip: shown only while a tag filter is active; its own capsule, no shared glass (docs/adr/0002-ui-map.md row 9).
-      if let tag = gnome.tagFilter {
-        ToolbarItem(placement: .navigation) { TagFilterChip(gnome: gnome, tag: tag) }
-          .sharedBackgroundVisibility(.hidden)
-      }
       ToolbarSpacer(.flexible)
       DefaultToolbarItem(kind: .search, placement: .primaryAction)
       ToolbarItem(placement: .primaryAction) {
@@ -75,21 +70,6 @@ struct BoardUnavailable: View {
   }
 }
 
-/// Toolbar crumb: tag dot + label + x (VoiceOver "タグの絞り込みを解除"). Content-layer chip metrics.
-struct TagFilterChip: View {
-  let gnome: Gnome
-  let tag: TagKey
-
-  var body: some View {
-    Chip(removeLabel: AppCommand.clearTagFilter.spec(in: gnome.language).title) {
-      TagDot(index: gnome.index.sidebarTags.first { $0.item == .tag(tag) }?.paletteIndex ?? 0)
-      Text(verbatim: tag.display).textRole(.bodyMedium)
-    } remove: {
-      gnome.perform(.clearTagFilter)
-    }
-  }
-}
-
 // MARK: - Board
 
 /// Drag payload: the issue id only, an exported type so the drag stays inside the app (docs/spec/05 pitfall 9).
@@ -114,24 +94,21 @@ struct BoardView: View {
   @Environment(Gnome.self) private var gnome
 
   var body: some View {
-    let collapsed = gnome.collapsedColumns
+    // The hidden columns are not drawn here; their panel is not built yet (docs/adr/0002-ui-map.md rows 14-15).
+    let statuses = gnome.visibleStatuses
     ScrollView(.horizontal) {
       HStack(alignment: .top, spacing: Metric.columnGap) {
-        ForEach(StatusID.allCases) { status in
+        ForEach(statuses) { status in
+          // The visible columns share the viewport equally, never below 232: below about 990 pt the board scrolls.
           ColumnView(status: status)
-            // A folded column is a strip; the others share the rest of the viewport equally, never below 232: below
-            // about 990 pt the board scrolls (reference). One view either way, so folding keeps a column's scroll position.
             .containerRelativeFrame(.horizontal) { viewport, _ in
-              collapsed.contains(status)
-                ? Metric.columnCollapsedWidth
-                : Metric.expandedColumnWidth(
-                  viewport: viewport, columns: StatusID.allCases.count, collapsed: collapsed.count)
+              Metric.visibleColumnWidth(viewport: viewport, columns: statuses.count, hiddenPanel: false)
             }
         }
       }
       .padding(.top, Metric.boardPadding.top).padding(.bottom, Metric.boardPadding.bottom)
       .frame(maxHeight: .infinity, alignment: .top)
-      .gnomeAnimation(Motion.columnFold, value: collapsed)
+      .gnomeAnimation(Motion.columnFold, value: statuses)
     }
     .contentMargins(.horizontal, Metric.boardPadding.leading, for: .scrollContent)
     .scrollBounceBehavior(.basedOnSize)
@@ -174,26 +151,16 @@ struct ColumnView: View {
 
   var body: some View {
     let column = gnome.index.column(status, matching: gnome.filter)
-    let collapsed = gnome.collapsedColumns.contains(status)
-    Group {
-      if collapsed {
-        CollapsedColumn(status: status, count: column.count)
-      } else {
-        openColumn(column)
+    openColumn(column)
+      .columnSurface(isDropTarget: isDropTarget)
+      .contentShape(.rect)  // header + empty area receive drops (docs/spec/05 pitfall 8)
+      .dropDestination(for: CardDragItem.self) { items, _ in
+        BoardDragRouting.drop(items, on: status, gnome: gnome)
+      } isTargeted: {
+        isDropTarget = $0
       }
-    }
-    .columnSurface(isDropTarget: isDropTarget)
-    .contentShape(.rect)  // header + empty area receive drops (docs/spec/05 pitfall 8), and so does a folded strip
-    .dropDestination(for: CardDragItem.self) { items, _ in
-      BoardDragRouting.drop(items, on: status, gnome: gnome)
-    } isTargeted: {
-      isDropTarget = $0
-    }
-    .accessibilityElement(children: .contain)
-    .accessibilityLabel(
-      Text(
-        verbatim: collapsed
-          ? gnome.l10n.collapsedColumn(status, count: column.count) : gnome.l10n.status(status)))
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel(Text(verbatim: gnome.l10n.status(status)))
   }
 
   private func openColumn(_ column: ColumnFacts) -> some View {
@@ -216,7 +183,7 @@ struct ColumnView: View {
   }
 }
 
-/// A column header: status glyph, name, the count of every issue that matches (hidden ones included), the fold chevron
+/// A column header: status glyph, name, the count of every issue that matches (hidden ones included), the hide button
 /// and the "+".
 struct ColumnHeader: View {
   @Environment(Gnome.self) private var gnome
@@ -231,7 +198,7 @@ struct ColumnHeader: View {
       Text(count, format: .number).textRole(.meta).foregroundStyle(GnomeColor.secondary.color)
       Spacer(minLength: 0)
       HStack(spacing: 0) {
-        headerButton(.collapseColumn(status))
+        headerButton(.hideColumn(status))
         headerButton(.addIssue(in: status))
       }
     }
@@ -242,31 +209,6 @@ struct ColumnHeader: View {
   private func headerButton(_ command: AppCommand) -> some View {
     CommandButton(gnome: gnome, command: command)
       .labelStyle(.iconOnly).buttonStyle(.icon).help(command.spec(in: gnome.language).title)
-  }
-}
-
-/// A folded column: the expand chevron, the status glyph, the count and the name turned a quarter turn, in a strip as wide
-/// as the header's icon button. A click anywhere on it opens the column; it stays a drop target (`ColumnView`).
-struct CollapsedColumn: View {
-  @Environment(Gnome.self) private var gnome
-  let status: StatusID
-  let count: Int
-
-  var body: some View {
-    VStack(spacing: 0) {
-      CommandButton(gnome: gnome, command: .expandColumn(status))
-        .labelStyle(.iconOnly).buttonStyle(.icon).help(AppCommand.expandColumn(status).spec(in: gnome.language).title)
-        .frame(height: Metric.columnHeaderHeight)
-      VStack(spacing: 8) {
-        status.glyphView.accessibilityHidden(true)
-        Text(count, format: .number).textRole(.meta).foregroundStyle(GnomeColor.secondary.color)
-        QuarterTurn { Text(verbatim: gnome.l10n.status(status)).textRole(.bodyMedium).lineLimit(1) }
-      }
-      Spacer(minLength: 0)
-    }
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    .contentShape(.rect)
-    .onTapGesture { gnome.perform(.expandColumn(status)) }
   }
 }
 

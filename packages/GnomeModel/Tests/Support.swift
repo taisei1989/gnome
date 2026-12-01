@@ -138,6 +138,13 @@ func freshDefaults() -> UserDefaults {
   return defaults
 }
 
+/// A fixture model on a `UserDefaults` of its own: `Gnome.preview(_:)` alone would read and WRITE the standard defaults, which
+/// every later test (and every later run) would then share.
+@MainActor
+func previewGnome(_ board: PreviewBoard = .seed, defaults: UserDefaults = freshDefaults()) -> Gnome {
+  Gnome.preview(board, preferences: Preferences(defaults: defaults, preferredLanguages: { ["ja-JP"] }))
+}
+
 let noon = LocalMinute(year: 2026, month: 11, day: 30, hour: 12, minute: 0)
 
 @MainActor

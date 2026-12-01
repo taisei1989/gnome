@@ -9,6 +9,7 @@
 // MARK: Usage
 //
 //   gnome.setStatus(card.id, .done)                                   // drag, Picker, context menu, a11y action
+//   gnome.setPriority(card.id, .high)                                 // Picker, context menu, the palette (nil clears)
 //   gnome.toggleChecklistItem(issue.id, line: row.line, text: row.text)
 //   gnome.addSubIssue(under: issue.id, title: draft) { ok in if !ok, draftWasCleared { draft = typed } }
 //   gnome.addComment(issue.id, draft) { ok in ... }                    // composer clears first, restores on failure
@@ -25,11 +26,14 @@ extension Gnome {
   /// New-issue sheet "Create issue" / Cmd Return. Success: the sheet closes and the new issue is selected (the
   /// inspector opens). Selection is set from the RESULT id before the snapshot may have arrived; that is safe because
   /// the inspector presents only once `index` contains it (derived). Failure: toast, the sheet stays.
-  public func createIssue(title: String, description: String, status: StatusID) {
+  public func createIssue(title: String, description: String, status: StatusID, priority: PriorityID? = nil) {
     guard services != nil else { return dismissSheet() }  // a fixture model creates nothing; the sheet just closes
     let sheetAtStart = sheet  // held strongly: an identity of a freed sheet could be reused by the next one
     write(
-      .addTask(NewTask(title: JSString(title), description: JSString(description), status: status.core.id)),
+      .addTask(
+        NewTask(
+          title: JSString(title), description: JSString(description), status: status.core.id,
+          priority: priority?.core.id)),
       success: { result in self.didCreate(result.task.map { IssueID($0.id) }, closing: sheetAtStart) })
   }
 
@@ -63,6 +67,14 @@ extension Gnome {
     guard let card = index.card(id), card.status != status else { return }
     if preview != nil { return movePreview(id, to: status) }  // fixture model: move the fixture card
     write(.updateTask(id.raw, .status(status.core)))
+  }
+
+  /// The single priority entry point (nil clears). Same priority = no-op (no write, no updatedAt bump). A fixture model
+  /// re-marks its card instead of writing.
+  public func setPriority(_ id: IssueID, _ priority: PriorityID?) {
+    guard let card = index.card(id), card.priority != priority else { return }
+    if preview != nil { return markPreview(id, priority: priority) }
+    write(.updateTask(id.raw, .priority(priority?.core)))
   }
 
   /// Due editor (popover). nil clears. Date-only vs date+time is the `DueValue` shape, not a flag.

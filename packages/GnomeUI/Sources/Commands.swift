@@ -63,6 +63,12 @@ struct CommandButton: View {
       } icon: {
         status.glyph.menuImage
       }
+    } else if case .setPriority(let priority) = command {
+      Label {
+        Text(verbatim: text)
+      } icon: {
+        PriorityID.glyph(of: priority).menuImage
+      }
     } else if let image = spec.systemImage {
       Label(text, systemImage: image)
     } else {
@@ -72,22 +78,24 @@ struct CommandButton: View {
 }
 
 /// The rows of the Issue menu and of a card's context menu, grouped exactly as the surfaces draw them: the `ステータス`
-/// submenu, the other non-destructive commands, a divider, the destructive ones. One value, so the views and the tests
-/// read the same derivation of `AppCommand.items(on:)`.
+/// and `優先度` submenus, the other non-destructive commands, a divider, the destructive ones. One value, so the views and
+/// the tests read the same derivation of `AppCommand.items(on:)`.
 struct IssueMenuRows: Equatable {
   let statuses: [AppCommand]
+  let priorities: [AppCommand]
   let actions: [AppCommand]
   let destructive: [AppCommand]
 
   init(surface: CommandSpec.Surfaces) {
     let items = AppCommand.items(on: surface)
     statuses = items.filter { $0.spec.placement == .issueStatus }
+    priorities = items.filter { $0.spec.placement == .issuePriority }
     actions = items.filter { $0.spec.placement == .issue && !$0.spec.isDestructive }
     destructive = items.filter { $0.spec.placement == .issue && $0.spec.isDestructive }
   }
 
   /// Every command a surface draws, in drawing order.
-  var all: [AppCommand] { statuses + actions + destructive }
+  var all: [AppCommand] { statuses + priorities + actions + destructive }
 }
 
 /// The Issue menu's contents and a card's context menu, from the same table rows. `surface` filters which rows a
@@ -102,6 +110,12 @@ struct IssueMenuItems: View {
     let rows = IssueMenuRows(surface: surface)
     Menu(gnome.l10n.statusMenu) {
       ForEach(rows.statuses, id: \.self) { command in
+        CommandButton(gnome: gnome, command: command, target: target, bindsShortcut: false, isAvailable: isAvailable)
+      }
+    }
+    .disabled(!isAvailable)
+    Menu(gnome.l10n.priorityLabel) {
+      ForEach(rows.priorities, id: \.self) { command in
         CommandButton(gnome: gnome, command: command, target: target, bindsShortcut: false, isAvailable: isAvailable)
       }
     }
@@ -185,27 +199,42 @@ extension Shortcut.Modifiers {
 }
 
 extension StatusID {
-  /// Which reference glyph draws a status (GnomeDesign knows no domain, so the mapping lives here). In Review,
-  /// Canceled and Duplicate have no glyph of their own yet: they borrow the nearest reference one.
+  /// Which glyph draws a status (GnomeDesign knows no domain, so the mapping lives here).
   var glyph: GnomeGlyph {
     switch self {
-    case .backlog, .canceled, .duplicate: .statusBacklog
+    case .backlog: .statusBacklog
     case .todo: .statusTodo
-    case .inProgress, .inReview: .statusInProgress
+    case .inProgress: .statusInProgress
+    case .inReview: .statusInReview
     case .done: .statusDone
+    case .canceled: .statusCanceled
+    case .duplicate: .statusDuplicate
     }
   }
 
-  /// The reference's `.si` colour classes: Backlog and Todo secondary, In Progress warn; Done has fixed fills (its glyph
-  /// is not a template, so the tint never reaches it). The three added statuses follow the glyph they borrow.
+  /// The reference's `.si` colour classes: Backlog and Todo secondary, In Progress warn. The glyphs with fixed fills (In
+  /// Review, Done, Canceled, Duplicate are not templates) never take the tint.
   var glyphTint: Color {
     switch self {
-    case .backlog, .todo, .canceled, .duplicate: GnomeColor.secondary.color
-    case .inProgress, .inReview: GnomeColor.warn.color
-    case .done: GnomeColor.text.color
+    case .backlog, .todo: GnomeColor.secondary.color
+    case .inProgress: GnomeColor.warn.color
+    case .inReview, .done, .canceled, .duplicate: GnomeColor.text.color
     }
   }
 
   /// The status icon in its 14 pt box, in the reference colour.
   var glyphView: some View { glyph.image(size: Metric.glyphStatus).foregroundStyle(glyphTint) }
+}
+
+extension PriorityID {
+  /// Which glyph draws a priority; `nil` is "No priority" (three dashes).
+  static func glyph(of priority: PriorityID?) -> GnomeGlyph {
+    switch priority {
+    case nil: .priorityNone
+    case .urgent: .priorityUrgent
+    case .high: .priorityHigh
+    case .medium: .priorityMedium
+    case .low: .priorityLow
+    }
+  }
 }

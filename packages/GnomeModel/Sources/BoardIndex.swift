@@ -7,12 +7,13 @@
 //                  precomputed JS-lowercased haystack through the core `TaskFilter` shared with MCP `list_tasks`:
 //                  one `includes` per task per keystroke; no sort, no lowercasing, no checklist parse on the hot path.
 //                  The Done column's age window is one `Date` comparison per card against its precomputed
-//                  `completedAt`.
+//                  `completedAt`. The Filter menu's facets (statuses, priorities, labels, created) are set lookups
+//                  and comparisons on the card's own presentation values.
 //   card render    `CardFacts` precomputed (title, run count, checklist progress, due, chips). The due LABEL and
 //                  overdue depend on the clock, so they are computed in the view from `card.due` + `clock.now`.
-//   sidebar        `sidebarTags` (count desc, then `localizedCompare`), `total`.
+//   sidebar        `total`. Filter menu: `labelOptions` (count desc, then `localizedCompare`).
 //   inspector      O(1) `task(_:)`, `parent(of:)`; `subIssues(of:)` from the children map built here.
-//   tag reconcile  `hasTag(_:)`: O(1) set lookup (Gnome.receive clears a vanished tag filter).
+//   label reconcile `hasTag(_:)`: O(1) set lookup (Gnome.receive drops a vanished label from the label facet).
 //   settings       `linkErrorCounts` (live; CHANGE: the reference recomputed it only on re-render).
 //
 // Each snapshot after the first is built on the previous index (`updated(to:)`): the card facts of every task that did not
@@ -23,7 +24,8 @@
 //
 //   let column = gnome.index.column(.inProgress, matching: gnome.filter)     // ColumnFacts
 //   Text(gnome.index.total, format: .number)                                  // sidebar "Issues" count (unfiltered)
-//   gnome.index.hasTag(tag)                                                   // reconcile a tag filter
+//   gnome.index.hasTag(tag)                                                   // reconcile the label facet
+//   gnome.index.labelOptions                                                  // the Filter menu's Labels submenu
 
 internal import Foundation
 internal import GnomeIntegrations
@@ -40,11 +42,11 @@ nonisolated public struct BoardIndex: Sendable {
   private var previewTotal = 0
   /// "Issues" / "イシュー" with the unfiltered total.
   public func sidebarIssues(in language: AppLanguage = .ja) -> SidebarRow {
-    SidebarRow(item: .issues, title: L10n(language).issues, count: total, paletteIndex: nil)
+    SidebarRow(item: .issues, title: L10n(language).issues, count: total)
   }
   public var sidebarIssues: SidebarRow { sidebarIssues(in: .ja) }
-  /// Tag rows: count descending, then a locale-aware compare (the core only counts).
-  public let sidebarTags: [SidebarRow]
+  /// Every label on the board for the Filter menu: count descending, then a locale-aware compare (the core only counts).
+  public let labelOptions: [LabelOption]
   /// Link error code to count, over all links in the error state (`l.error ?? "failed"`).
   public let linkErrorCounts: [LinkErrorCount]
 
@@ -59,7 +61,7 @@ nonisolated public struct BoardIndex: Sendable {
   /// The empty board, built without the heavy initializer (the placeholder launch path reads it).
   private init() {
     board = .empty
-    sidebarTags = []
+    labelOptions = []
     linkErrorCounts = []
     cardsByID = [:]
     orderByStatus = [:]
@@ -112,14 +114,14 @@ nonisolated public struct BoardIndex: Sendable {
     childrenByParent = children
     tagKeys = Set(tagCounts.map { TagList.key($0.tag) })
     // Count descending, then a locale-aware compare (`a.tag.localeCompare(b.tag)`); the core only counts.
-    sidebarTags =
+    labelOptions =
       tagCounts
       .sorted {
         $0.count != $1.count ? $0.count > $1.count : $0.tag.string.localizedCompare($1.tag.string) == .orderedAscending
       }
       .map {
-        SidebarRow(
-          item: .tag(TagKey($0.tag)), title: $0.tag.string, count: $0.count, paletteIndex: tagPaletteIndex($0.tag))
+        LabelOption(
+          key: TagKey($0.tag), label: $0.tag.string, count: $0.count, paletteIndex: tagPaletteIndex($0.tag))
       }
     linkErrorCounts = errorOrder.map { LinkErrorCount(code: $0, count: errorCounts[$0] ?? 0) }
   }
@@ -143,13 +145,12 @@ nonisolated public struct BoardIndex: Sendable {
     orderByStatus = order
     childrenByParent = [:]
     tagKeys = Set(preview.cards.flatMap(\.tagKeys))
-    sidebarTags = counts.values
+    labelOptions = counts.values
       .sorted {
         $0.count != $1.count ? $0.count > $1.count : $0.display.localizedCompare($1.display) == .orderedAscending
       }
       .map {
-        SidebarRow(
-          item: .tag(TagKey(JSString($0.display))), title: $0.display, count: $0.count, paletteIndex: $0.palette)
+        LabelOption(key: TagKey(JSString($0.display)), label: $0.display, count: $0.count, paletteIndex: $0.palette)
       }
     linkErrorCounts = preview.linkErrorCounts
     isPreview = true
@@ -194,16 +195,17 @@ nonisolated public struct BoardIndex: Sendable {
   public func hasTag(_ tag: TagKey) -> Bool { tagKeys.contains(tag.key) }
 
   public func column(_ status: StatusID, matching filter: BoardFilter) -> ColumnFacts {
+    guard filter.admits(status) else { return ColumnFacts(status: status, cards: []) }
     if isPreview {
       let query = JSString(filter.query).trim().toLowerCase()
       let cards = (orderByStatus[status] ?? []).compactMap { cardsByID[$0] }.filter { card in
-        (filter.tag.map { card.tagKeys.contains($0.key) } ?? true) && (query.isEmpty || card.haystack.includes(query))
+        filter.admits(card) && (query.isEmpty || card.haystack.includes(query))
       }
       return Self.windowed(status, cards, since: filter.completedSince)
     }
     let taskFilter = filter.taskFilter
     let cards = (orderByStatus[status] ?? []).compactMap { id -> CardFacts? in
-      guard let card = cardsByID[id], let task = board.task(id: id.raw) else { return nil }
+      guard let card = cardsByID[id], filter.admits(card), let task = board.task(id: id.raw) else { return nil }
       return taskFilter.matches(task, haystack: card.haystack) ? card : nil
     }
     return Self.windowed(status, cards, since: filter.completedSince)

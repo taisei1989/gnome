@@ -220,21 +220,14 @@ extension GnomeUISuite {
       }
     }
 
-    @Test func sidebarShowsWorkspaceIssuesTagsAndSettings() {
+    @Test func sidebarShowsWorkspaceIssuesAndSettingsButNoLabelList() {
       let gnome = Fixture.gnome()
       let plain = Snapshot.captureAll("sidebar", size: CGSize(width: 232, height: 460)) { Sidebar().environment(gnome) }
       Expect.rendered(plain, width: 232, height: 460)
-      let tagged = Fixture.gnome()
-      tagged.selectSidebar(tagged.index.sidebarTags[1].item)
-      let selected = Snapshot.captureAll(
-        "sidebar-tag-selected", modes: Snapshot.plainModes, size: CGSize(width: 232, height: 460)
-      ) {
-        Sidebar().environment(tagged)
-      }
-      Expect.rendered(selected, width: 232, height: 460)
       for shot in plain {
-        // tag dots: links (palette 1: orange) is the first, most used tag
-        Expect.containsSwatch(shot, index: PreviewBoardPalette.links, in: CGRect(x: 10, y: 80, width: 40, height: 40))
+        // labels are not listed here (the toolbar's Filter menu does that job): below the Issues row there is room and no
+        // label dot, whatever labels the board has
+        Expect.lacksSwatches(shot, in: CGRect(x: 0, y: 130, width: 232, height: 250))
       }
     }
 

@@ -8,8 +8,9 @@
 //   // model: the run dialog's last selection, written only after a SUCCESSFUL start
 //   let wanted = preferences.savedRunSelection                      // nil when never saved or unreadable
 //   preferences.saveRunSelection(selection)
-//   // columns folded into a strip, written only by Gnome.collapseColumn / expandColumn
-//   gnome.preferences.collapsedColumns                              // Set<StatusID>
+//   // the layout and the hidden columns, written only by Gnome.setLayout / hideColumn / showColumn
+//   gnome.preferences.layout                                        // .board (default) or .list
+//   gnome.preferences.hiddenColumns                                 // Set<StatusID>; canceled + duplicate until the user chooses
 
 public import Foundation
 internal import GnomeIntegrations
@@ -31,9 +32,15 @@ public final class Preferences {
   public var autoCheckForUpdates: Bool { didSet { defaults.set(autoCheckForUpdates, forKey: Self.updateAutoKey) } }
   /// "gnome-agent-run": the JSON run selection, written only after a SUCCESSFUL run start.
   private(set) var savedRunSelectionJSON: String?
-  /// "gnome-collapsed-columns": the columns folded into a strip, stored as status ids (`in_progress`), none by default.
-  /// Written only by `setCollapsed` (`Gnome.collapseColumn` / `expandColumn`).
-  public private(set) var collapsedColumns: Set<StatusID>
+  /// "gnome-layout": `board` or `list`; anything else (or nothing) reads as the Board. Written only by `setLayout`
+  /// (`Gnome.setLayout`).
+  public private(set) var layout: BoardLayout
+  /// "gnome-hidden-columns": the statuses whose column is hidden (the board's "Hidden columns" panel, the list's collapsed
+  /// groups), stored as status ids (`in_progress`) in column order. When the key is ABSENT (or not a list of strings) the
+  /// default is Canceled and Duplicate; once the user has chosen, whatever they chose (including nothing) is stored.
+  /// Written only by `setHidden` (`Gnome.hideColumn` / `showColumn`). The old "gnome-collapsed-columns" key (columns folded
+  /// into a strip) is ignored.
+  public private(set) var hiddenColumns: Set<StatusID>
 
   /// The concrete UI language (`ja` or `en`), resolving `.system` against `preferredLanguages`.
   public var resolvedLanguage: AppLanguage {
@@ -61,7 +68,10 @@ public final class Preferences {
   static let iconKey = "gnome-icon"
   static let runKey = "gnome-agent-run"
   static let updateAutoKey = "gnome-update-auto"
-  static let collapsedColumnsKey = "gnome-collapsed-columns"
+  static let layoutKey = "gnome-layout"
+  static let hiddenColumnsKey = "gnome-hidden-columns"
+  /// Hidden until the user chooses otherwise: the two closed-without-doing statuses.
+  static let defaultHiddenColumns: Set<StatusID> = [.canceled, .duplicate]
 
   public init(
     defaults: UserDefaults = .standard,
@@ -76,18 +86,28 @@ public final class Preferences {
     iconVariant = IconVariant(rawValue: defaults.string(forKey: Self.iconKey) ?? "") ?? .dark
     autoCheckForUpdates = defaults.object(forKey: Self.updateAutoKey) as? Bool ?? true
     savedRunSelectionJSON = defaults.string(forKey: Self.runKey)
-    collapsedColumns = Set(
-      (defaults.stringArray(forKey: Self.collapsedColumnsKey) ?? []).compactMap(StatusID.init(persistentID:)))
+    layout = BoardLayout(rawValue: defaults.string(forKey: Self.layoutKey) ?? "") ?? .board
+    hiddenColumns =
+      defaults.stringArray(forKey: Self.hiddenColumnsKey).map { Set($0.compactMap(StatusID.init(persistentID:))) }
+      ?? Self.defaultHiddenColumns
   }
 
-  /// Folds or opens one column. The stored list is in column order, whatever order the user folded them in; an id this
-  /// build does not know (a status a later version adds) is dropped on read and not written back.
-  func setCollapsed(_ status: StatusID, _ collapsed: Bool) {
-    var next = collapsedColumns
-    if collapsed { next.insert(status) } else { next.remove(status) }
-    guard next != collapsedColumns else { return }
-    collapsedColumns = next
-    defaults.set(StatusID.allCases.filter(next.contains).map(\.persistentID), forKey: Self.collapsedColumnsKey)
+  /// Switches the layout. Idempotent: the same layout writes nothing.
+  func setLayout(_ next: BoardLayout) {
+    guard next != layout else { return }
+    layout = next
+    defaults.set(next.rawValue, forKey: Self.layoutKey)
+  }
+
+  /// Hides or shows one column. The stored list is in column order, whatever order the user hid them in; an id this build
+  /// does not know (a status a later version adds) is dropped on read and not written back. The first change writes the
+  /// whole set, so from then on the default no longer applies.
+  func setHidden(_ status: StatusID, _ hidden: Bool) {
+    var next = hiddenColumns
+    if hidden { next.insert(status) } else { next.remove(status) }
+    guard next != hiddenColumns else { return }
+    hiddenColumns = next
+    defaults.set(StatusID.allCases.filter(next.contains).map(\.persistentID), forKey: Self.hiddenColumnsKey)
   }
 
   /// `savedRunSelection()`: the stored JSON, or nil when absent or unparsable (the reference falls back to `{}`).

@@ -33,7 +33,7 @@ struct SnapshotOrderingTests {
     #expect(gnome.index.total == 6)
   }
 
-  @Test func theSidebarListsTagsByCountThenLocaleOrderOverTheWholeBoard() {
+  @Test func theFilterMenuListsLabelsByCountThenLocaleOrderOverTheWholeBoard() {
     var builder = TestBoard()
     builder.add("one", tags: ["beta", "Bug"])
     builder.add("two", tags: ["bug", "alpha"])
@@ -42,12 +42,13 @@ struct SnapshotOrderingTests {
     let gnome = makeGnome()
     deliver(gnome, builder.board)
     // "Bug" is the first spelling; 3 uses; then alpha (2) before beta (1)
-    #expect(gnome.index.sidebarTags.map(\.title) == ["Bug", "alpha", "beta"])
-    #expect(gnome.index.sidebarTags.map(\.count) == [3, 2, 1])
+    #expect(gnome.index.labelOptions.map(\.label) == ["Bug", "alpha", "beta"])
+    #expect(gnome.index.labelOptions.map(\.count) == [3, 2, 1])
+    #expect(gnome.filterFacts.labels.map(\.option.label) == ["Bug", "alpha", "beta"])
     #expect(gnome.index.sidebarIssues.count == 4)
     // the counts ignore the query
     gnome.query = "three"
-    #expect(gnome.index.sidebarTags.map(\.count) == [3, 2, 1])
+    #expect(gnome.index.labelOptions.map(\.count) == [3, 2, 1])
   }
 
   @Test func cardFactsCarryChecklistRunsDueTagsAndLinks() {
@@ -132,7 +133,7 @@ struct SearchParityTests {
     }
   }
 
-  @Test func theTagFilterAndTheQueryBothApply() {
+  @Test func theLabelFacetAndTheQueryBothApply() {
     var builder = TestBoard()
     builder.add("Alpha", tags: ["Bug"])
     builder.add("Beta", tags: ["bug", "docs"])
@@ -140,15 +141,15 @@ struct SearchParityTests {
     let board = builder.board
     let gnome = makeGnome()
     deliver(gnome, board)
-    let bug = gnome.index.sidebarTags.first { $0.title == "Bug" }!.item
-    gnome.selectSidebar(bug)
+    let bug = gnome.index.labelOptions.first { $0.label == "Bug" }!.key
+    gnome.setLabelFilter(bug, selected: true)
     #expect(Set(visibleIDs(gnome)) == expected(board, tag: "bug", query: ""))
     gnome.query = "beta"
     #expect(Set(visibleIDs(gnome)) == expected(board, tag: "bug", query: "beta"))
     #expect(visibleIDs(gnome) == ["TB-2"])
     // "Issues" clears both
     gnome.selectSidebar(.issues)
-    #expect(gnome.tagFilter == nil && gnome.query.isEmpty)
+    #expect(!gnome.filterSelection.isActive && gnome.query.isEmpty)
     #expect(Set(visibleIDs(gnome)) == ["TB-1", "TB-2", "TB-3"])
   }
 
@@ -168,37 +169,37 @@ struct SearchParityTests {
 @MainActor
 @Suite("Snapshots: reconcile")
 struct ReconcileTests {
-  @Test func aVanishedTagFilterIsClearedAndDoesNotComeBackWithTheTag() {
+  @Test func aVanishedLabelIsDroppedFromTheFacetAndDoesNotComeBackWithTheLabel() {
     var builder = TestBoard()
     let a = builder.add("A", tags: ["Bug"])
     builder.add("B", tags: ["docs"])
     let gnome = makeGnome()
     deliver(gnome, builder.board)
-    gnome.selectSidebar(gnome.index.sidebarTags.first { $0.title == "Bug" }!.item)
-    #expect(gnome.tagFilter?.display == "Bug")
+    gnome.setLabelFilter(gnome.index.labelOptions.first { $0.label == "Bug" }!.key, selected: true)
+    #expect(gnome.filterSelection.labels.first?.display == "Bug")
 
-    // the last task with the tag loses it: the filter is cleared in `receive`
+    // the last task with the label loses it: the facet drops it in `receive`
     builder.update(a, TaskPatch(removeTags: ["bug"]))
     deliver(gnome, builder.board)
-    #expect(gnome.tagFilter == nil)
+    #expect(gnome.filterSelection.labels.isEmpty)
     #expect(Set(visibleIDs(gnome)) == ["TB-1", "TB-2"])
 
-    // an agent adds the tag again: the board is NOT silently re-filtered
+    // an agent adds the label again: the board is NOT silently re-filtered
     builder.update(a, TaskPatch(addTags: ["Bug"]))
     deliver(gnome, builder.board)
-    #expect(gnome.tagFilter == nil)
+    #expect(gnome.filterSelection.labels.isEmpty)
     #expect(Set(visibleIDs(gnome)) == ["TB-1", "TB-2"])
   }
 
-  @Test func aTagFilterSurvivesACaseChangeOfTheSpelling() {
+  @Test func aLabelFacetSurvivesACaseChangeOfTheSpelling() {
     var builder = TestBoard()
     let a = builder.add("A", tags: ["Bug"])
     let gnome = makeGnome()
     deliver(gnome, builder.board)
-    gnome.selectSidebar(gnome.index.sidebarTags[0].item)
+    gnome.setLabelFilter(gnome.index.labelOptions[0].key, selected: true)
     builder.update(a, TaskPatch(tags: ["BUG"]))
     deliver(gnome, builder.board)
-    #expect(gnome.tagFilter != nil)
+    #expect(!gnome.filterSelection.labels.isEmpty)
     #expect(visibleIDs(gnome) == ["TB-1"])
   }
 

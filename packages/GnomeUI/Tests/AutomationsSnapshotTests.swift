@@ -91,7 +91,8 @@ extension GnomeUISuite {
 
     @Test func theCommandIsOnlyInTheViewMenu() {
       let bar = MenuBarRows()
-      #expect(bar.view == [.showAutomations])
+      #expect(bar.view == [.setLayout(.board), .setLayout(.list), .showAutomations], "after the two layouts")
+      #expect(![bar.app, bar.file, bar.edit, bar.issue.all].contains { $0.contains(.showAutomations) })
       #expect(!AppCommand.items(on: .toolbar).contains(.showAutomations))
     }
   }

@@ -53,7 +53,7 @@ struct PreviewFixtureTests {
       #expect(gnome.index.column(status, matching: gnome.filter).cards.isEmpty, "\(status)")
     }
     #expect(gnome.index.card(IssueID(text: "TB-5"))?.checklist == ChecklistFraction(done: 2, total: 5))
-    #expect(gnome.index.sidebarTags.first?.count ?? 0 >= 2)  // count descending
+    #expect(gnome.index.labelOptions.first?.count ?? 0 >= 2)  // count descending
   }
 
   @Test func selectionOpensThePreviewInspectorAndTheParentCrumbResolves() {
@@ -91,13 +91,13 @@ struct PreviewFixtureTests {
     #expect(japanese.timeline.count == english.timeline.count + 1)
   }
 
-  @Test func searchAndTagFilterRunOnTheFixtureHaystacks() {
+  @Test func searchAndLabelFacetRunOnTheFixtureHaystacks() {
     let gnome = Gnome.preview()
     gnome.query = "スクロール"
     let todo = gnome.index.column(.todo, matching: gnome.filter).cards
     #expect(todo.map(\.idText) == ["TB-3"])
     gnome.query = ""
-    gnome.selectSidebar(gnome.index.sidebarTags.first { $0.title == "links" }!.item)
+    gnome.setLabelFilter(gnome.index.labelOptions.first { $0.label == "links" }!.key, selected: true)
     let ids = StatusID.allCases.flatMap { gnome.index.column($0, matching: gnome.filter).cards.map(\.idText) }
     #expect(Set(ids) == ["TB-5", "TB-7", "TB-8"])
   }

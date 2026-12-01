@@ -7,8 +7,8 @@
 // a case here; the compiler then forces a `spec`, an `isEnabled` and a `perform` branch, and the surfaces follow.
 // `Gnome`'s intent methods (`setStatus`, `presentRun`, ...) stay the implementations behind `perform`.
 //
-// Targets: a command that acts on an issue (`setStatus`, `runWithAgent`, `deleteIssue`) takes an explicit target
-// (a card's context menu) or, with none, the SELECTED issue (menu bar, inspector footer).
+// Targets: a command that acts on an issue (`setStatus`, `setPriority`, `changeStatus`, `runWithAgent`, `deleteIssue`)
+// takes an explicit target (a card's context menu) or, with none, the SELECTED issue (menu bar, inspector footer).
 //
 // Keys have exactly one owner (docs/adr/0002-ui-map.md section 4): a `menuShortcut` is a menu key equivalent and
 // needs a command or control modifier (a bare menu shortcut would steal typing; rule A8); a `routerKey` is a bare key
@@ -19,6 +19,7 @@
 //   // GnomeUI (derived, never hand-listed)
 //   ForEach(AppCommand.menuItems(in: .file)) { CommandButton(command: $0) }
 //   CommandButton(command: .setStatus(.done), target: card.id)              // context menu row
+//   CommandButton(command: .hideColumn(.canceled)).labelStyle(.iconOnly)    // a column header's eye.slash
 //   // the one implementation
 //   gnome.perform(.setStatus(.done), on: card.id)
 //   // tests
@@ -29,10 +30,11 @@ nonisolated public enum AppCommand: Hashable, Sendable {
   case newIssue
   /// A column's "+": the same sheet with that column's status.
   case addIssue(in: StatusID)
-  /// A column header's chevron: folds the column into a strip that keeps its glyph, count and name.
-  case collapseColumn(StatusID)
-  /// The strip's chevron, and a click anywhere on the strip: opens the column again.
-  case expandColumn(StatusID)
+  /// A column header's eye.slash: the column leaves the board for the "Hidden columns" panel (and the list's group collapses).
+  /// Persisted (`Preferences.hiddenColumns`).
+  case hideColumn(StatusID)
+  /// A hidden column's row in the panel: the column comes back.
+  case showColumn(StatusID)
   /// The Done column footer's "すべて表示": lists every completed issue, not only the last 7 days'.
   case showAllCompleted
   /// The same footer when everything is shown: back to the last 7 days.
@@ -48,8 +50,18 @@ nonisolated public enum AppCommand: Hashable, Sendable {
   case runWithAgent
   /// Issue > Delete…, card context menu, inspector footer: only REQUESTS the (one) confirmation dialog.
   case deleteIssue
-  /// The toolbar chip's x.
-  case clearTagFilter
+  /// View > Board / List (Cmd 1, Cmd 2) and the toolbar's segmented control. Persisted (`Preferences.layout`).
+  case setLayout(BoardLayout)
+  /// Issue menu, card context menu, bare `s`: opens the status palette for the issue.
+  case changeStatus
+  /// Issue menu, card context menu, bare `p`: opens the priority palette for the issue.
+  case changePriority
+  /// Issue > 優先度, card context menu, the inspector's priority row, the palette rows: sets (nil clears) the priority.
+  case setPriority(PriorityID?)
+  /// A filter chip's x: clears that facet.
+  case clearFilter(FilterFacet)
+  /// The filter bar's trailing "クリア": clears every facet.
+  case clearFilters
   /// Gnome > アップデートを確認…, and Settings > 一般 > アップデート (ADR 0003). A no-op while a check or an install runs.
   case checkForUpdates
   /// 「アップデートして再起動」: the Settings button and the release-notes sheet. Enabled only for an `.available` offer on a
@@ -91,6 +103,8 @@ nonisolated public struct CommandSpec: Sendable {
     case issue
     /// The "ステータス" submenu of the Issue menu.
     case issueStatus
+    /// The "優先度" submenu of the Issue menu.
+    case issuePriority
     /// The application menu (Gnome), after "About".
     case app
     /// The View menu, after the sidebar items.
@@ -103,13 +117,17 @@ nonisolated public struct CommandSpec: Sendable {
     public static let menuBar = Surfaces(rawValue: 1 << 0)
     public static let contextMenu = Surfaces(rawValue: 1 << 1)
     public static let toolbar = Surfaces(rawValue: 1 << 2)
-    /// A column's header, and the strip a folded column becomes: its "+" and its fold chevron.
+    /// A column's header (and a list group's): its "+" and its hide button.
     public static let columnHeader = Surfaces(rawValue: 1 << 3)
     public static let inspector = Surfaces(rawValue: 1 << 4)
     /// The Settings pane and the update sheet: buttons, not menu rows.
     public static let update = Surfaces(rawValue: 1 << 5)
     /// The row at the end of a column body (the Done column's hidden count).
     public static let columnFooter = Surfaces(rawValue: 1 << 6)
+    /// A row of the "Hidden columns" panel: its "show" button.
+    public static let hiddenPanel = Surfaces(rawValue: 1 << 7)
+    /// The active-filter bar: a chip's x and the trailing clear.
+    public static let filterBar = Surfaces(rawValue: 1 << 8)
   }
 
   /// From `L10n`, verbatim.
@@ -152,10 +170,10 @@ extension AppCommand {
         placement: .file, surfaces: [.menuBar, .toolbar])
     case .addIssue(let status):
       CommandSpec(title: l10n.addToColumn(status), systemImage: "plus", surfaces: .columnHeader)
-    case .collapseColumn(let status):
-      CommandSpec(title: l10n.collapseColumn(status), systemImage: "chevron.down", surfaces: .columnHeader)
-    case .expandColumn(let status):
-      CommandSpec(title: l10n.expandColumn(status), systemImage: "chevron.right", surfaces: .columnHeader)
+    case .hideColumn(let status):
+      CommandSpec(title: l10n.hideColumn(status), systemImage: "eye.slash", surfaces: .columnHeader)
+    case .showColumn(let status):
+      CommandSpec(title: l10n.showColumn(status), systemImage: "eye", surfaces: .hiddenPanel)
     case .showAllCompleted:
       CommandSpec(title: l10n.showAllCompleted, surfaces: .columnFooter)
     case .showRecentCompleted:
@@ -178,8 +196,27 @@ extension AppCommand {
       CommandSpec(
         title: l10n.deleteMenu, placement: .issue, surfaces: [.menuBar, .contextMenu, .inspector],
         isDestructive: true, needsIssue: true)
-    case .clearTagFilter:
-      CommandSpec(title: l10n.clearTagFilter, systemImage: "xmark", surfaces: .toolbar)
+    case .setLayout(let layout):
+      CommandSpec(
+        title: l10n.layout(layout), systemImage: layout == .board ? "rectangle.split.3x1" : "list.bullet",
+        menuShortcut: Shortcut(layout == .board ? "1" : "2", .command), placement: .view,
+        surfaces: [.menuBar, .toolbar])
+    case .changeStatus:
+      CommandSpec(
+        title: l10n.changeStatusMenu, routerKey: .character("s"), placement: .issue,
+        surfaces: [.menuBar, .contextMenu], needsIssue: true)
+    case .changePriority:
+      CommandSpec(
+        title: l10n.changePriorityMenu, routerKey: .character("p"), placement: .issue,
+        surfaces: [.menuBar, .contextMenu], needsIssue: true)
+    case .setPriority(let priority):
+      CommandSpec(
+        title: l10n.priority(priority), placement: .issuePriority, surfaces: [.menuBar, .contextMenu, .inspector],
+        needsIssue: true)
+    case .clearFilter(let facet):
+      CommandSpec(title: l10n.clearFilter(facet), systemImage: "xmark", surfaces: .filterBar)
+    case .clearFilters:
+      CommandSpec(title: l10n.clearFilters, surfaces: .filterBar)
     case .checkForUpdates:
       CommandSpec(
         title: l10n.checkForUpdatesMenu, systemImage: "arrow.triangle.2.circlepath", placement: .app,
@@ -201,12 +238,17 @@ extension AppCommand {
   public static var all: [AppCommand] {
     [.newIssue]
       + StatusID.allCases.map { AppCommand.addIssue(in: $0) }
-      + StatusID.allCases.map { AppCommand.collapseColumn($0) }
-      + StatusID.allCases.map { AppCommand.expandColumn($0) }
+      + StatusID.allCases.map { AppCommand.hideColumn($0) }
+      + StatusID.allCases.map { AppCommand.showColumn($0) }
       + [.showAllCompleted, .showRecentCompleted]
       + [.focusSearch, .closeInspector]
+      + BoardLayout.allCases.map { AppCommand.setLayout($0) }
+      + [.changeStatus, .changePriority]
       + StatusID.allCases.map { AppCommand.setStatus($0) }
-      + [.runWithAgent, .deleteIssue, .clearTagFilter, .checkForUpdates, .installUpdate, .showAutomations]
+      + ([nil] + PriorityID.allCases.map { Optional($0) }).map { AppCommand.setPriority($0) }
+      + [.runWithAgent, .deleteIssue]
+      + FilterFacet.allCases.map { AppCommand.clearFilter($0) }
+      + [.clearFilters, .checkForUpdates, .installUpdate, .showAutomations]
   }
 
   public static func menuItems(in placement: CommandSpec.Placement) -> [AppCommand] {
@@ -232,16 +274,20 @@ extension Gnome {
     var issue: CardFacts? { (target ?? selection).flatMap { index.card($0) } }
     switch command {
     case .newIssue, .addIssue: return sheet == nil
-    case .collapseColumn(let status): return !collapsedColumns.contains(status)
-    case .expandColumn(let status): return collapsedColumns.contains(status)
+    case .hideColumn(let status): return !hiddenColumns.contains(status)
+    case .showColumn(let status): return hiddenColumns.contains(status)
     case .showAllCompleted: return !showsAllCompleted
     case .showRecentCompleted: return showsAllCompleted
     case .focusSearch: return true
     case .closeInspector: return selection != nil || sheet != nil || deleteRequest != nil
+    case .setLayout: return true
+    case .changeStatus, .changePriority: return issue != nil && sheet == nil && deleteRequest == nil && picker == nil
     case .setStatus(let status): return issue.map { $0.status != status } ?? false
+    case .setPriority(let priority): return issue.map { $0.priority != priority } ?? false
     case .runWithAgent: return issue != nil && sheet == nil
     case .deleteIssue: return issue != nil
-    case .clearTagFilter: return tagFilter != nil
+    case .clearFilter(let facet): return filterSelection.isActive(facet)
+    case .clearFilters: return filterSelection.isActive
     case .checkForUpdates: return canCheck
     case .installUpdate: return canInstall
     case .showAutomations: return true
@@ -256,16 +302,21 @@ extension Gnome {
     switch command {
     case .newIssue: presentNewIssue(.default)
     case .addIssue(let status): presentNewIssue(status)
-    case .collapseColumn(let status): collapseColumn(status)
-    case .expandColumn(let status): expandColumn(status)
+    case .hideColumn(let status): hideColumn(status)
+    case .showColumn(let status): showColumn(status)
     case .showAllCompleted: showAllCompleted()
     case .showRecentCompleted: showRecentCompleted()
     case .focusSearch: requestSearchFocus()
     case .closeInspector: dismissTopLayer()
+    case .setLayout(let layout): setLayout(layout)
+    case .changeStatus: if let issue { presentPicker(.status, for: [issue]) }
+    case .changePriority: if let issue { presentPicker(.priority, for: [issue]) }
     case .setStatus(let status): if let issue { setStatus(issue, status) }
+    case .setPriority(let priority): if let issue { setPriority(issue, priority) }
     case .runWithAgent: if let issue { presentRun(issue) }
     case .deleteIssue: if let issue { requestDelete(issue) }
-    case .clearTagFilter: clearTagFilter()
+    case .clearFilter(let facet): clearFilter(facet)
+    case .clearFilters: clearFilters()
     case .checkForUpdates: checkForUpdates(userInitiated: true)
     case .installUpdate: installUpdate()
     case .showAutomations: showAutomations()

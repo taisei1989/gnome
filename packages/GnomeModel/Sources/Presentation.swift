@@ -8,6 +8,7 @@
 //   Label(mark.text, systemImage: "calendar").foregroundStyle(mark.isOverdue ? danger : secondary)
 //     .accessibilityLabel(mark.accessibilityLabel)            // "期限切れ 2026/12/3 14:30"
 //   Text(verbatim: Presentation.dueFull(due))                  // "2026/12/3 14:30"
+//   Text(verbatim: Presentation.createdText(day, today: gnome.clock.today, language: language))   // "11月30日"
 //   .padding(.leading, Presentation.checklistIndent(indent))
 
 internal import JSCompat
@@ -51,6 +52,21 @@ nonisolated public enum Presentation {
     (time.hour < 10 ? "0" : "") + String(time.hour) + ":" + (time.minute < 10 ? "0" : "") + String(time.minute)
   }
 
+  /// A list row's created date in the active language (`11月30日` / `Nov 30`; another year adds it). Reads `today`, not the
+  /// minute, so only the day's change re-renders it.
+  public static func createdText(_ day: LocalDay, today: LocalDay, language: AppLanguage = .ja) -> String {
+    L10n(language).createdShort(day, today: today)
+  }
+
+  /// `2026/11/01`: a day with the month and day padded (the Created filter's chip and range fields).
+  public static func dayText(_ day: LocalDay) -> String {
+    func pad(_ n: Int, _ width: Int) -> String {
+      let digits = String(n)
+      return String(repeating: "0", count: max(0, width - digits.count)) + digits
+    }
+    return pad(day.year, 4) + "/" + pad(day.month, 2) + "/" + pad(day.day, 2)
+  }
+
   /// Days since 1970-01-01 of a proleptic Gregorian civil date (Hinnant's algorithm): exact day differences without a
   /// Calendar, so the model stays pure and testable.
   private static func civilDay(_ year: Int, _ month: Int, _ day: Int) -> Int {
@@ -62,7 +78,7 @@ nonisolated public enum Presentation {
     return era * 146_097 + doe - 719_468
   }
 
-  /// Card VoiceOver label (docs/spec/05 section 5.3): "title, TB-n, status, 期限/期限切れ date, チェックリスト n/m".
+  /// Card VoiceOver label (docs/spec/05 section 5.3): "title, TB-n, status, 優先度 p, 期限/期限切れ date, チェックリスト n/m".
   /// `now` is an autoclosure: only a card with a due reads it, so a view that passes `gnome.clock.now` depends on the
   /// minute tick only for those cards.
   public static func cardAccessibilityLabel(
@@ -70,6 +86,7 @@ nonisolated public enum Presentation {
   ) -> String {
     let l10n = L10n(language)
     var parts = [card.title, card.idText, l10n.status(card.status)]
+    if let priority = card.priority { parts.append(l10n.priorityAccessibility(priority)) }
     if let due = card.due {
       parts.append(dueMark(due, status: card.status, now: now(), language: language).accessibilityLabel)
     }

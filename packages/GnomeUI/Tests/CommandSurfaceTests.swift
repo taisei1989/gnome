@@ -1,3 +1,4 @@
+import GnomeDesign
 import GnomeModel
 import SwiftUI
 import Testing
@@ -23,11 +24,16 @@ struct CommandSurfaceTests {
     #expect(control.modifiers == [.control, .option])
   }
 
-  @Test func everyStatusHasAGlyph() {
-    // the reference's four are all different; In Review, Canceled and Duplicate borrow one until they get their own
-    let reference: [StatusID] = [.backlog, .todo, .inProgress, .done]
-    #expect(Set(reference.map(\.glyph)).count == reference.count)
-    #expect(StatusID.allCases.allSatisfy { Set(reference.map(\.glyph)).contains($0.glyph) })
+  @Test func everyStatusAndPriorityHasItsOwnGlyph() {
+    let statuses = StatusID.allCases.map(\.glyph)
+    #expect(Set(statuses).count == StatusID.allCases.count, "seven statuses, seven glyphs")
+    #expect(
+      statuses == [
+        .statusBacklog, .statusTodo, .statusInProgress, .statusInReview, .statusDone, .statusCanceled, .statusDuplicate,
+      ])
+    let priorities = ([nil] + PriorityID.allCases.map { Optional($0) }).map { PriorityID.glyph(of: $0) }
+    #expect(Set(priorities).count == 5, "no priority and four priorities, five glyphs")
+    #expect(priorities == [.priorityNone, .priorityUrgent, .priorityHigh, .priorityMedium, .priorityLow])
   }
 
   @Test func noMenuShortcutIsBareOrCommandDelete() {
@@ -55,12 +61,13 @@ struct CommandSurfaceTests {
     for command in drawn { #expect(command.spec.placement != nil, "\(command)") }
   }
 
-  @Test func theIssueMenuHasAStatusSubmenuActionsAndTheDestructiveRowsLast() {
+  @Test func theIssueMenuHasStatusAndPrioritySubmenusActionsAndTheDestructiveRowsLast() {
     let rows = IssueMenuRows(surface: .menuBar)
     #expect(rows.statuses == StatusID.allCases.map { AppCommand.setStatus($0) })
-    #expect(rows.actions == [.runWithAgent])
+    #expect(rows.priorities == ([nil] + PriorityID.allCases.map { Optional($0) }).map { AppCommand.setPriority($0) })
+    #expect(rows.actions == [.changeStatus, .changePriority, .runWithAgent])
     #expect(rows.destructive == [.deleteIssue])
-    #expect(rows.all == rows.statuses + rows.actions + rows.destructive)
+    #expect(rows.all == rows.statuses + rows.priorities + rows.actions + rows.destructive)
   }
 
   @Test func theCardContextMenuReExposesExistingActionsOnly() {
@@ -73,14 +80,17 @@ struct CommandSurfaceTests {
 
   @Test func toolbarAndColumnSurfacesComeFromTheTable() {
     #expect(AppCommand.items(on: .toolbar).contains(.newIssue))
-    #expect(AppCommand.items(on: .toolbar).contains(.clearTagFilter))
-    // the "+" and the fold chevron of each header, and the strip a folded column becomes
-    #expect(
-      AppCommand.items(on: .columnHeader)
-        == StatusID.allCases.map { AppCommand.addIssue(in: $0) }
-        + StatusID.allCases.map { AppCommand.collapseColumn($0) }
-        + StatusID.allCases.map { AppCommand.expandColumn($0) })
+    // the layout switch is the table's two View commands
+    #expect(AppCommand.items(on: .toolbar).contains(.setLayout(.board)))
+    #expect(AppCommand.items(on: .toolbar).contains(.setLayout(.list)))
+    #expect(AppCommand.menuItems(in: .view).contains(.setLayout(.list)))
+    // the "+" and the hide button of each header, and the show button of a hidden column's row
+    let adds = StatusID.allCases.map { AppCommand.addIssue(in: $0) }
+    let hides = StatusID.allCases.map { AppCommand.hideColumn($0) }
+    #expect(AppCommand.items(on: .columnHeader) == adds + hides)
+    #expect(AppCommand.items(on: .hiddenPanel) == StatusID.allCases.map { AppCommand.showColumn($0) })
     #expect(AppCommand.items(on: .columnFooter) == [.showAllCompleted, .showRecentCompleted])
+    #expect(AppCommand.items(on: .filterBar).last == .clearFilters)
     #expect(AppCommand.items(on: .inspector).contains(.closeInspector))
     // the status picker of the inspector is the setStatus rows of the table
     #expect(
@@ -123,6 +133,8 @@ struct CommandSurfaceTests {
   @Test func theRouterKeysComeFromTheTable() {
     #expect(AppCommand.command(for: .character("c")) == .newIssue)
     #expect(AppCommand.command(for: .character("/")) == .focusSearch)
+    #expect(AppCommand.command(for: .character("s")) == .changeStatus)
+    #expect(AppCommand.command(for: .character("p")) == .changePriority)
     #expect(AppCommand.command(for: .escape) == .closeInspector)
     #expect(AppCommand.command(for: .character("x")) == nil)
   }

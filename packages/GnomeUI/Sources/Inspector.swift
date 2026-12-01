@@ -341,18 +341,18 @@ struct TagEditor: View {
         .frame(width: Metric.propertyIconColumn).accessibilityHidden(true)
       FlowLayout {
         ForEach(issue.tags, id: \.self) { tag in
-          Chip(removeLabel: l10n.removeTag(tag.label)) {
+          Chip(removeLabel: l10n.removeLabel(tag.label)) {
             TagDot(index: tag.paletteIndex)
             Text(verbatim: tag.label).textRole(.chip)
           } remove: {
             gnome.removeTag(issue.id, tag.label)
           }
         }
-        TextField(l10n.addTag, text: $draft)
+        TextField(l10n.addLabel, text: $draft)
           .textFieldStyle(.plain).frame(minWidth: Metric.tagInputMinWidth)
           .onSubmit { commit() }
           .onChange(of: draft) { if draft.hasSuffix(",") { commit() } }
-          .accessibilityLabel(Text(verbatim: l10n.tagLabel))
+          .accessibilityLabel(Text(verbatim: l10n.labelName))
       }
     }
   }

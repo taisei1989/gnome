@@ -6,11 +6,15 @@
 //                      through the same stream; an intent NEVER assigns it.
 //   indexOrigin     <- receive(StoreEvent), in the same statement block as `index` (and the fixture's `movePreview`,
 //                      the fixture's own `index` writer): who wrote the snapshot the index came from.
-//   selection, tagFilter, query, sheet, deleteRequest, draggedIDs, searchFocusRequest  <- navigation intents
-//                      (+ `receive` reconciles tagFilter and deleteRequest)
+//   selection, query, sheet, deleteRequest, draggedIDs, searchFocusRequest  <- navigation intents
+//                      (+ `receive` reconciles deleteRequest, the label facet and the picker's targets)
 //   showsAllCompleted  <- showAllCompleted() / showRecentCompleted() only (transient: a launch starts with the recent
-//                      window). The folded columns are `preferences.collapsedColumns`, written by collapseColumn /
-//                      expandColumn only.
+//                      window). The hidden columns and the layout are `preferences.hiddenColumns` / `preferences.layout`,
+//                      written by hideColumn / showColumn / setLayout only.
+//   filterSelection    <- the filter intents (Filters.swift) only; transient, like `query`
+//   picker             <- the picker intents (Pickers.swift) only; closed by `receive` when its targets vanish and by a sheet
+//                      or the delete confirmation opening
+//   expandedHiddenRows, listGroupOverrides  <- Columns.swift only (transient view state of the hidden panel and the list)
 //   favicons        <- the enricher's favicon stream only
 //   mcpEnabled      <- refreshConfig() only (config.json is not on the event stream)
 //   attention / clock / preferences / integrations / context / automations  <- their own objects, owned here for the app's lifetime
@@ -20,7 +24,8 @@
 //   inspector = the selection resolved in `index`: the inspector is presented iff it is non-nil. Ids are never
 //     reused (nextNumber is monotonic), so a deleted issue's id can never resurrect; that is why selection needs no
 //     "vanished" rule and why create-then-select is race-free in either event order.
-//   filter = (tagFilter, query, the Done age window); columns = index.column(status, matching: filter)
+//   filter = (filterSelection, query, the Done age window); columns = index.column(status, matching: filter)
+//   visibleStatuses / hiddenPanel / listGroups = the hidden columns and the facets applied to `index` (Columns.swift)
 //
 // The command table: `AppCommand` (AppCommand.swift) is the verb list; `isEnabled(_:on:)` / `perform(_:on:)` are its
 // one implementation; the intent methods below (and in Gnome+Intents.swift) are what `perform` calls.
@@ -105,13 +110,29 @@ public final class Gnome {
   // MARK: Navigation (IA state of the single window)
 
   public private(set) var selection: IssueID?
-  public private(set) var tagFilter: TagKey?
   /// Bound by `.searchable`. Live filter, no debounce (precomputed haystacks make it cheap).
   public var query = ""
-  public private(set) var sheet: Sheet?
+  /// A sheet closes the picker: they are never up together.
+  public private(set) var sheet: Sheet? {
+    didSet { if sheet != nil { picker = nil } }
+  }
   /// Pending delete confirmation: ONE dialog at the window root serves the inspector footer, the context menu and the
   /// Issue menu (one way to do one task).
-  public private(set) var deleteRequest: IssueID?
+  public private(set) var deleteRequest: IssueID? {
+    didSet { if deleteRequest != nil { picker = nil } }
+  }
+  /// What the Filter menu has selected (statuses, priorities, labels, created date). Transient. Written only by the filter
+  /// intents (Filters.swift) and `receive` (a label that left the board is dropped).
+  public internal(set) var filterSelection = FilterSelection()
+  /// The open status or priority palette: its kind, the issues it acts on, the search text and the highlighted row.
+  /// Written only by the picker intents (Pickers.swift), `receive` and the `sheet` / `deleteRequest` observers.
+  public internal(set) var picker: PickerRequest?
+  /// The hidden statuses whose issues the board's "Hidden columns" panel lists under their row. Transient. Written only by
+  /// Columns.swift.
+  public internal(set) var expandedHiddenRows: Set<StatusID> = []
+  /// The statuses whose list group is the OPPOSITE of its default (a visible status is open, a hidden one is collapsed).
+  /// Transient. Written only by Columns.swift.
+  public internal(set) var listGroupOverrides: Set<StatusID> = []
   /// Cards currently being dragged (source dimming). Non-empty means board snapshots are held (reference freeze).
   public private(set) var draggedIDs: Set<IssueID> = []
   /// Bumped by `AppCommand.focusSearch`; the board view focuses the search field when it changes (the view owns the
@@ -151,14 +172,27 @@ public final class Gnome {
   /// index, so a view that only needs the Bool reads it in a tiny body of its own (`InspectorGate`), never in one that
   /// would be re-evaluated for nothing on every switch from one issue to another.
   public var isInspectorOpen: Bool { selection.map { index.hasIssue($0) } ?? false }
-  /// The age window applies unless everything is shown or a search is under way (searching must find old issues). The
-  /// tag filter does not lift it. `clock.recentCutoff` moves once a day, so a minute tick re-evaluates no column.
+  /// The age window applies unless everything is shown or a search is under way (searching must find old issues). No facet
+  /// lifts it. `clock.recentCutoff` moves once a day, so a minute tick re-evaluates no column. A "past N days" preset reads
+  /// `clock.now`, so with one active the columns re-evaluate each minute (it is a rolling window); a custom range does not.
   public var filter: BoardFilter {
     let windowed = !showsAllCompleted && Gnome.isBlank(query)
-    return BoardFilter(tag: tagFilter, query: query, completedSince: windowed ? clock.recentCutoff : nil)
+    var filter = BoardFilter(
+      statuses: filterSelection.statuses, priorities: filterSelection.priorities, labels: filterSelection.labels,
+      query: query, completedSince: windowed ? clock.recentCutoff : nil)
+    switch filterSelection.created {
+    case .preset(let preset)?: filter.createdSince = clock.cutoff(for: preset)
+    case .range(let from, let to)?:
+      filter.createdFrom = from
+      filter.createdTo = to
+    case nil: break
+    }
+    return filter
   }
-  /// The columns folded into a strip (`Preferences.collapsedColumns`, persisted).
-  public var collapsedColumns: Set<StatusID> { preferences.collapsedColumns }
+  /// Board or List (`Preferences.layout`, persisted).
+  public var layout: BoardLayout { preferences.layout }
+  /// The columns hidden from the board (`Preferences.hiddenColumns`, persisted).
+  public var hiddenColumns: Set<StatusID> { preferences.hiddenColumns }
   /// The Done column's footer row: only while something is hidden or everything is shown; no other column has one.
   public func footer(of column: ColumnFacts) -> ColumnFooter? {
     guard column.status == .done else { return nil }
@@ -169,7 +203,6 @@ public final class Gnome {
   public var automationsFacts: AutomationsFacts {
     automations.facts { index.card(IssueID(text: $0)) }
   }
-  public var sidebarSelection: SidebarItem { tagFilter.map(SidebarItem.tag) ?? .issues }
 
   // MARK: Owned sub-models (app lifetime)
 
@@ -267,6 +300,18 @@ public final class Gnome {
     self.previewBoards = moved
     index = BoardIndex(preview: active)
     indexOrigin = .local  // the user's own move: it snaps, like a real local write
+  }
+
+  /// The fixture's priority change: the card and its inspector carry the new priority, in place (a priority change does not
+  /// reorder a column here, as `setPriority` does not on the real board: it bumps `updatedAt` only through the store, which
+  /// a fixture has none of).
+  func markPreview(_ id: IssueID, priority: PriorityID?) {
+    guard let previewBoards else { return }
+    let marked = previewBoards.mapValues { $0.settingPriority(id, to: priority) }
+    guard let active = marked[language] else { return }
+    self.previewBoards = marked
+    index = BoardIndex(preview: active)
+    indexOrigin = .local
   }
 
   /// The real app model: the real store, integrations and Keychain, `UserDefaults` preferences, the system clock.
@@ -412,10 +457,12 @@ public final class Gnome {
         indexOrigin = snapshotOrigin
       }
       if storedConnection != .ready { storedConnection = .ready }
-      // Tag names CAN come back (ids cannot), so a vanished tag filter is cleared on the transition, not derived at
-      // read time: otherwise an agent re-adding the tag would silently re-filter the board.
-      if let tag = tagFilter, !index.hasTag(tag) { tagFilter = nil }
+      // Label names CAN come back (ids cannot), so a vanished label is dropped from the label facet on the transition, not
+      // derived at read time: otherwise an agent re-adding the label would silently re-filter the board.
+      let remaining = filterSelection.labels.filter { index.hasTag($0) }
+      if remaining != filterSelection.labels { filterSelection.labels = remaining }
       if let id = deleteRequest, !index.hasIssue(id) { deleteRequest = nil }
+      reconcilePicker()
       // `added` = tasks other writers created since the last snapshot, INCLUDING ones absorbed by our own locked
       // re-read (fixes reference Gotcha 8); the store excludes the task our own command created.
       attention.noteAdded(added.map { IssueID($0.id) })
@@ -435,36 +482,30 @@ public final class Gnome {
   public func closeInspector() { selection = nil }
 
   /// Esc, layered like the reference's `closeTop` for the layers the model owns: the sheet, then the delete
-  /// confirmation, then the inspector. (The description editor, the composer and the sub-issue row, which the reference
+  /// confirmation, then the picker, then the inspector. (The description editor, the composer and the sub-issue row, which the reference
   /// puts between them, consume Esc in the view before it reaches here.)
   func dismissTopLayer() {
     if sheet != nil {
       dismissSheet()
     } else if deleteRequest != nil {
       cancelDelete()
+    } else if picker != nil {
+      dismissPicker()
     } else {
       closeInspector()
     }
   }
 
-  /// "Issues" clears tag AND query (reference `clear-filters`); a tag row sets the single-select filter.
+  /// "Issues" clears the filters AND the query (reference `clear-filters`).
   public func selectSidebar(_ item: SidebarItem) {
     switch item {
     case .issues:
-      tagFilter = nil
+      clearFilters()
       query = ""
-    case .tag(let tag): tagFilter = tag
     }
   }
 
-  public func clearTagFilter() { tagFilter = nil }
-
   func requestSearchFocus() { searchFocusRequest += 1 }
-
-  /// Folds / opens a column. Idempotent: the preference writes only a change.
-  public func collapseColumn(_ status: StatusID) { preferences.setCollapsed(status, true) }
-
-  public func expandColumn(_ status: StatusID) { preferences.setCollapsed(status, false) }
 
   public func showAllCompleted() { showsAllCompleted = true }
 
@@ -702,7 +743,12 @@ public enum Sheet: Identifiable {
 @MainActor @Observable
 public final class NewIssueSheet {
   public var status: StatusID
-  init(status: StatusID) { self.status = status }
+  /// nil = no priority.
+  public var priority: PriorityID?
+  init(status: StatusID, priority: PriorityID? = nil) {
+    self.status = status
+    self.priority = priority
+  }
 }
 
 /// Settings > MCP: what the copy boxes show (the native binary, round-1 divergence D8).

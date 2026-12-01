@@ -24,12 +24,29 @@ struct CommandTableTests {
     #expect(AppCommand.menuItems(in: .issueStatus) == StatusID.allCases.map { AppCommand.setStatus($0) })
     #expect(AppCommand.command(for: .character("c")) == .newIssue)
     #expect(AppCommand.command(for: .escape) == .closeInspector)
-    #expect(
-      AppCommand.items(on: .columnHeader)
-        == StatusID.allCases.map { AppCommand.addIssue(in: $0) }
-        + StatusID.allCases.map { AppCommand.collapseColumn($0) }
-        + StatusID.allCases.map { AppCommand.expandColumn($0) })
+    let adds = StatusID.allCases.map { AppCommand.addIssue(in: $0) }
+    let hides = StatusID.allCases.map { AppCommand.hideColumn($0) }
+    #expect(AppCommand.items(on: .columnHeader) == adds + hides)
+    #expect(AppCommand.items(on: .hiddenPanel) == StatusID.allCases.map { AppCommand.showColumn($0) })
     #expect(AppCommand.items(on: .columnFooter) == [.showAllCompleted, .showRecentCompleted])
+  }
+
+  @Test func everyCommandIsInTheTableOnceAndTitledInBothLanguages() {
+    #expect(Set(AppCommand.all).count == AppCommand.all.count)
+    for command in AppCommand.all {
+      for language in AppLanguage.allCases {
+        #expect(!command.spec(in: language).title.isEmpty, "\(command) \(language)")
+      }
+    }
+  }
+
+  @Test func theViewMenuHoldsTheLayoutsThenAutomationsAndTheIssueMenuItsRows() {
+    #expect(AppCommand.menuItems(in: .view) == [.setLayout(.board), .setLayout(.list), .showAutomations])
+    #expect(AppCommand.menuItems(in: .issue) == [.changeStatus, .changePriority, .runWithAgent, .deleteIssue])
+    #expect(AppCommand.menuItems(in: .issuePriority).count == 5)
+    // the filter bar's commands: one per facet, then the whole clear
+    #expect(
+      AppCommand.items(on: .filterBar) == FilterFacet.allCases.map { AppCommand.clearFilter($0) } + [.clearFilters])
   }
 
   @Test func menuTitlesAreLocalizedPerLanguage() {
