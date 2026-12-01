@@ -1,8 +1,9 @@
 # GnomeUI
 
 Scenes, commands and views: `GnomeScenes` (the whole app as a `Scene`), `GnomeCommands`/`CommandButton` (menus, context
-menus and toolbar items derived from `AppCommand`), `MainWindow`, `Sidebar`, `Board`, `Inspector`, the sheets, Settings,
-`KeyboardRouter`. It depends on `GnomeModel` and `GnomeDesign` ONLY and reads `Equatable` presentation values. Views
+menus and toolbar items derived from `AppCommand`), `MainWindow`, `Sidebar`, `Board` (toolbar, columns, cards), `Filters`
+(the Filter menu and the active-filter bar), `HiddenColumns` (the panel), `ListLayout` (the List), `Pickers` (the status
+and priority palette), `Inspector`, the sheets, Settings, `KeyboardRouter`. It depends on `GnomeModel` and `GnomeDesign` ONLY and reads `Equatable` presentation values. Views
 render and forward; they decide nothing. Root rules ([AGENTS.md](../../AGENTS.md), A-rules) apply; these add to them.
 
 - **U1** The inspector's scroll CONTENT, which holds everything that can hold a draft, is keyed `.id(issue.id)`. Drafts
@@ -40,3 +41,13 @@ render and forward; they decide nothing. Root rules ([AGENTS.md](../../AGENTS.md
   Markdown. Settings opens on it only through `gnome.showAutomations(scheduler:run:)` (`AppCommand.showAutomations`, View menu
   only, or the card timeline row); `MainWindow` observes `settingsRequest` and calls `openSettings()`. `SettingsWindow` binds
   `TabView(selection:)` to `gnome.settingsTab`. **[test]** (snapshots, the command-surface tests)
+- **U11** The palette (`Pickers.swift`) is the ONE `.onKeyPress` owner besides the inspector's description read view (A8): its
+  arrows, digits and Return act on the focused search field of its own sheet, which the router cannot own (it ignores a window
+  with an attached sheet and a focused text view). The handlers are on that field only and call `Gnome` intents
+  (`movePickerHighlight`, `pickByDigit`, `pickHighlighted`); the sheet is bound to `gnome.picker` through `PaletteSheet`.
+  **[tool]** (`banned` `ui-onkeypress` allowlist) + **[test]** (`PaletteKeys`, `PaletteInTheWindow`)
+- **U12** The toolbar's Board | List switch is derived from the table's `.setLayout` rows (`LayoutSwitch`), the Filter menu and the
+  active-filter bar from `Gnome.filterFacts` (`FilterMenuButton`, `FacetItems`, `FilterBar`); a menu item sets "selected", it
+  never toggles blind. A custom-range or other popover holds only drafts in view `@State` (U3). Every issue drawn anywhere (a
+  card, a list row, a hidden-panel row) gets its VoiceOver element from `issueAccessibility(card:gnome:)`, so the label and the
+  move-to actions cannot differ between surfaces (U4). **[prose]** + **[test]** (snapshots, the command-surface tests)

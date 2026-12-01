@@ -5,6 +5,7 @@
   apps/macos) and the native integrations (Notion, Slack, T3 bridge port). Element-by-element mapping:
   [0002-ui-map.md](0002-ui-map.md). Native research: [docs/spec/05](../spec/05-native-ui-guidelines.md).
 - Where this document and the "Synthesis decision" below differ, the synthesis decision wins.
+- Amended 2026-12-01 (the Linear-style board, owner request): see "Amendment: the Linear-style board" at the end.
 
 ## Problem
 
@@ -438,3 +439,19 @@ render `MainWindow` with real cards on the `.gnome-dev` board:
 - Held snapshots during a drag.
 - Halo and badge accounting.
 - Create-then-select in both event orders.
+
+## Amendment: the Linear-style board (2026-12-01)
+
+The owner asked for Linear's board vocabulary, and three decisions above no longer hold as written; the element-level
+detail is in the [UI map](0002-ui-map.md) (rows 6, 8, 9a-9c, 12-15, 18a, 20, 28a-28b, 39 and section 4).
+
+- **State.** `tagFilter` (and `SidebarItem.tag`, the sidebar's tag list, the toolbar crumb, `.clearTagFilter`) is gone. The
+  board is filtered by `Gnome.filterSelection` (four facets: statuses, priorities, labels, a created-date preset or range;
+  OR inside a facet, AND across facets and with `query`), transient like `query`; `receive` reconciles a selected label that
+  left the board. `filter` is `(filterSelection, query)` plus the Done age window.
+- **Columns.** Folding a column to a strip is replaced by hiding it into a "Hidden columns" panel
+  (`Preferences.hiddenColumns`, Canceled and Duplicate by default). There are seven statuses (D19) and an optional priority
+  (D20), and a Board | List layout (`Preferences.layout`). The palettes (`Gnome.picker`) are a sheet bound to model state.
+- **Keys.** `s` and `p` are bare router keys; the palette's arrows, digits and Return are the second `.onKeyPress` exception
+  (A8), because its own sheet and focused search field are exactly what the router steps aside for.
+- **Words.** The UI says label (ラベル); the wire and the files keep `tags` (frozen contract, R4).
