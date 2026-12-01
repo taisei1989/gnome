@@ -1,6 +1,7 @@
-// The Settings scene (CHANGE: a native Settings window with toolbar tabs replaces the 880x620 modal): 一般, 連携, コンテキスト, MCP.
+// The Settings scene (CHANGE: a native Settings window with toolbar tabs replaces the 880x620 modal): 一般, 連携, コンテキスト, MCP, 定期実行.
 // 一般 ends with the アップデート section (ADR 0003). 連携 lives in IntegrationsPane.swift (the only GnomeUI file that may
-// `await`).
+// `await`). 定期実行 (Automations.swift) is the fifth tab: `Gnome.settingsTab` selects it from the View menu and from a card's
+// timeline row, and the window takes that tab's own minimum height.
 
 import AppKit
 import GnomeDesign
@@ -12,21 +13,32 @@ struct SettingsWindow: View {
 
   var body: some View {
     let l10n = gnome.l10n
-    TabView {
-      Tab(l10n.general, systemImage: "gearshape") { GeneralPane() }
-      Tab(l10n.integrations, systemImage: "link") { IntegrationsPane() }
-      Tab(l10n.context, systemImage: "person.text.rectangle") { ContextPane() }
-      Tab(l10n.mcp, systemImage: "server.rack") { MCPPane() }
+    TabView(selection: tabBinding) {
+      Tab(l10n.general, systemImage: "gearshape", value: SettingsTab.general) { GeneralPane() }
+      Tab(l10n.integrations, systemImage: "link", value: SettingsTab.integrations) { IntegrationsPane() }
+      Tab(l10n.context, systemImage: "person.text.rectangle", value: SettingsTab.context) { ContextPane() }
+      Tab(l10n.mcp, systemImage: "server.rack", value: SettingsTab.mcp) { MCPPane() }
+      Tab(l10n.automations, systemImage: "clock.arrow.2.circlepath", value: SettingsTab.automations) {
+        AutomationsPane()
+      }
     }
     .frame(width: Metric.settingsWidth)
-    .frame(minHeight: Metric.settingsMinHeight)  // reserve rows while 確認中… so the window does not jump (pitfall 18)
+    // reserve rows while 確認中… so the window does not jump (pitfall 18); the window resizes per tab
+    .frame(
+      minHeight: gnome.settingsTab == .automations ? Metric.settingsAutomationsMinHeight : Metric.settingsMinHeight
+    )
     .tint(GnomeColor.accent.color)
     .environment(\.locale, gnome.locale)
     .onAppear {
       gnome.integrations.refresh()
       gnome.context.refresh()
       gnome.refreshConfig()
+      gnome.refreshAutomations()
     }
+  }
+
+  private var tabBinding: Binding<SettingsTab> {
+    Binding(get: { gnome.settingsTab }, set: { gnome.selectSettingsTab($0) })
   }
 }
 

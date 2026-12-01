@@ -44,3 +44,7 @@ Root rules ([AGENTS.md](../../AGENTS.md)) apply; these add to them.
 - **I10** Where this module re-implements a JS regular expression (`LinkTitles.swift`) it is matched by hand on UTF-16 units and pinned
   by `Tests/Vectors/link-titles.json`, generated from the oracle by `conformance/harness/link-vectors.mjs` (never edited by hand).
   **[test]**
+- **I11** `AutomationReader` is read-only (rule I3): manifests in `<board dir>/automations`, run records (last 500 lines, bad lines
+  counted), `launchctl print gui/<uid>/<label>` through `ProcessRunner` (a non-zero exit or "Could not find service" is not loaded;
+  anything unparsable is unknown), heartbeat mtime, log tail, prompt text capped at 256 KB. Unknown fields are ignored; a broken
+  manifest is listed, never fatal. Tests use temp directories and a canned `Launchctl`. **[test]** (`AutomationReaderTests`)

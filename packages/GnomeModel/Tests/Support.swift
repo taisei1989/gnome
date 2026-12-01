@@ -118,11 +118,16 @@ func makeServices(
   let enricher = LinkEnricher(
     sink: store, processes: processes, notion: notion, slack: slack, google: google,
     preview: PreviewClient(resolve: { _, _ in [] }, hop: { _, _, _, _ in .empty }))
-  return AppServices(
+  var services = AppServices(
     store: store, bridge: bridge, enricher: enricher, notion: notion, slack: slack, google: google,
     processes: processes,
     notifier: notifier, installer: nil, helperPath: nil, home: box.directory,
     zone: SystemTimeZone(identifier: "Asia/Tokyo"), googleClient: googleClient)
+  // Schedulers: manifests in the sandbox, and a launchctl that knows no service (the reader is tested on its own).
+  services.automations = AutomationReader(
+    directory: box.directory + "/automations", home: box.directory, uid: 501,
+    launchctl: { _ in ProcessRunner.Outcome(code: 113, stdout: "", stderr: "Could not find service", timedOut: false) })
+  return services
 }
 
 /// A `UserDefaults` that no other test and no real preference shares.

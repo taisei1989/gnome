@@ -212,6 +212,7 @@ struct IntentTests {
       case .completed: "completed"
       case .reopened: "reopened"
       case .comment: "comment"
+      case .automation: "automation"
       }
     }
     #expect(kinds == ["created", "completed", "reopened"])

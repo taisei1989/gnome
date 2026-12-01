@@ -744,3 +744,112 @@ nonisolated extension L10n {
         """)
   }
 }
+
+// 定期実行 (Automations, docs/AUTOMATIONS.md): the sheet, its command and the card timeline row. Scheduler names, prompt
+// text, summaries and error text come from the owner's files and are shown verbatim, never through this table.
+nonisolated extension L10n {
+  public var automations: String { pick(ja: "定期実行", en: "Automations") }
+  public var automationsLoading: String { pick(ja: "読み込み中…", en: "Loading…") }
+  public var automationsNoRuns: String { pick(ja: "実行の記録はまだありません。", en: "No runs recorded yet.") }
+  public var automationsNoActivity: String { pick(ja: "記録なし", en: "No records") }
+  public var automationsTabRuns: String { pick(ja: "実行履歴", en: "Runs") }
+  public var automationsTabPrompts: String { pick(ja: "プロンプト", en: "Prompts") }
+  public var automationsTabLog: String { pick(ja: "ログ", en: "Log") }
+  public var automationsTabs: String { pick(ja: "表示", en: "View") }
+
+  public var automationsEmptyTitle: String { pick(ja: "定期実行はまだありません", en: "No automations yet") }
+  public var automationsEmptyBody: String {
+    pick(
+      ja: "スケジューラは、次のフォルダに JSON のマニフェストを置くとここに表示されます。",
+      en: "A scheduler shows up here once its JSON manifest is in this folder.")
+  }
+  public var automationsEmptyDocs: String {
+    pick(ja: "書式は docs/AUTOMATIONS.md を参照してください。", en: "The format is described in docs/AUTOMATIONS.md.")
+  }
+  public var automationsBrokenTitle: String { pick(ja: "読み込めないマニフェスト", en: "Manifests that could not be read") }
+  public func automationsBrokenReason(_ reason: AutomationsFacts.BrokenReason) -> String {
+    switch reason {
+    case .unreadable: pick(ja: "ファイルを開けません", en: "The file cannot be opened")
+    case .notJSON: pick(ja: "JSON として読めません", en: "Not valid JSON")
+    case .unsupportedVersion: pick(ja: "v が 1 ではありません", en: "\"v\" is not 1")
+    case .missingField(let name): pick(ja: "\(name) がありません", en: "Missing \"\(name)\"")
+    case .duplicateID(let id): pick(ja: "id「\(id)」が他のマニフェストと重複しています", en: "The id \"\(id)\" is already used")
+    }
+  }
+
+  // The header
+  public func automationsLaunchd(_ state: AutomationsFacts.LaunchdState) -> String {
+    switch state {
+    case .loaded: pick(ja: "読み込み済み", en: "Loaded")
+    case .running: pick(ja: "実行中", en: "Running")
+    case .notLoaded: pick(ja: "未読み込み", en: "Not loaded")
+    case .unknown: pick(ja: "不明", en: "Unknown")
+    case .none: pick(ja: "launchd の指定なし", en: "No launchd label")
+    }
+  }
+  public func automationsExitCode(_ code: Int) -> String { pick(ja: "最終終了コード \(code)", en: "last exit code \(code)") }
+  public func automationsHeartbeat(_ time: String) -> String { pick(ja: "最後の確認 \(time)", en: "Last check-in \(time)") }
+
+  // Run records
+  public func automationsAdded(_ count: Int) -> String { pick(ja: "追加 \(count)", en: "Added \(count)") }
+  public func automationsUpdated(_ count: Int) -> String { pick(ja: "更新 \(count)", en: "Updated \(count)") }
+  public func automationsCompleted(_ count: Int) -> String { pick(ja: "完了 \(count)", en: "Completed \(count)") }
+  public var automationsFailed: String { pick(ja: "失敗", en: "Failed") }
+  public var automationsNothingRegistered: String { pick(ja: "登録なし", en: "Nothing registered") }
+  public func automationsSkipped(_ count: Int) -> String { pick(ja: "見送り \(count)件", en: "Skipped \(count)") }
+  public func automationsUnreadable(_ count: Int) -> String {
+    pick(ja: "読み取れない行が \(count) 件あります", en: "\(count) lines could not be read")
+  }
+  public var automationsActionAdded: String { pick(ja: "追加", en: "added") }
+  public var automationsActionUpdated: String { pick(ja: "更新", en: "updated") }
+  public var automationsActionCompleted: String { pick(ja: "完了", en: "completed") }
+  public func automationsAction(_ word: String?) -> String {
+    switch word {
+    case "added": automationsActionAdded
+    case "completed": automationsActionCompleted
+    default: automationsActionUpdated
+    }
+  }
+  /// A run record's `trigger`: the known words in the active language, any other word as written.
+  public func automationsTrigger(_ word: String) -> String {
+    switch word {
+    case "schedule": pick(ja: "定期", en: "Scheduled")
+    case "mail": pick(ja: "メール", en: "Mail")
+    case "manual": pick(ja: "手動", en: "Manual")
+    default: word
+    }
+  }
+  public var automationsChipNotOnBoard: String { pick(ja: "ボードにありません", en: "Not on the board") }
+  public func automationsChipHelp(_ id: String) -> String { pick(ja: "\(id) を開く", en: "Open \(id)") }
+  public func automationsCost(_ usd: Double) -> String {
+    let cents = Int((usd * 100).rounded())
+    return "$\(cents / 100)." + (cents % 100 < 10 ? "0" : "") + "\(cents % 100)"
+  }
+
+  // Prompts
+  public func automationsRole(_ role: AutomationsFacts.PromptRole) -> String {
+    switch role {
+    case .system: pick(ja: "システムプロンプト", en: "System prompts")
+    case .user: pick(ja: "ユーザープロンプト", en: "User prompts")
+    case .settings: pick(ja: "権限", en: "Permissions")
+    }
+  }
+  public var automationsCopyPath: String { pick(ja: "パスをコピー", en: "Copy path") }
+  public var automationsReveal: String { pick(ja: "Finder で表示", en: "Show in Finder") }
+  public var automationsFileMissing: String { pick(ja: "ファイルが見つかりません", en: "The file was not found") }
+  public var automationsFileFailed: String { pick(ja: "ファイルを読めません", en: "The file cannot be read") }
+  public var automationsNoPrompts: String { pick(ja: "このスケジューラにプロンプトはありません。", en: "This scheduler lists no prompts.") }
+  public var automationsPickPrompt: String { pick(ja: "上のファイルを選ぶと内容を表示します。", en: "Select a file to read it.") }
+  public func automationsTruncated(shown: String, total: String) -> String {
+    pick(ja: "先頭 \(shown) だけを表示しています(全体 \(total))。", en: "Showing the first \(shown) of \(total).")
+  }
+  public var automationsNoLog: String { pick(ja: "ログがありません。", en: "There is no log.") }
+  public func automationsLogNote(_ count: Int) -> String { pick(ja: "末尾 \(count) 行", en: "Last \(count) lines") }
+  public var automationsSchedulers: String { pick(ja: "スケジューラ", en: "Schedulers") }
+
+  // The card timeline
+  public func automationsTimeline(name: String, action: String?) -> String {
+    pick(ja: "\(name) が\(automationsAction(action))", en: "\(name) \(automationsAction(action))")
+  }
+  public var automationsTimelineHelp: String { pick(ja: "定期実行で、この実行を表示", en: "Show this run in Automations") }
+}

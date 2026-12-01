@@ -34,3 +34,9 @@ render and forward; they decide nothing. Root rules ([AGENTS.md](../../AGENTS.md
   `.checkForUpdates` and `.installUpdate` through `CommandButton`; the sidebar offer row calls `gnome.presentUpdatePrompt()` and
   exists only while `gnome.updateFacts.offer` does; the release notes are plain text in `ReleaseNotesBox`. **[test]** (snapshots,
   the command-surface tests) + **[prose]**
+- **U10** 定期実行: the fifth Settings tab. `AutomationsPane` (`Automations.swift`, one column at the Settings width) reads
+  `gnome.automationsFacts` and forwards verbs to `gnome.automations` / `gnome.openFromAutomations`; a chip also calls
+  `openWindow(id: WindowID.main)`, and Settings stays open. File text (prompts, logs, summaries) is `Text(verbatim:)`, never
+  Markdown. Settings opens on it only through `gnome.showAutomations(scheduler:run:)` (`AppCommand.showAutomations`, View menu
+  only, or the card timeline row); `MainWindow` observes `settingsRequest` and calls `openSettings()`. `SettingsWindow` binds
+  `TabView(selection:)` to `gnome.settingsTab`. **[test]** (snapshots, the command-surface tests)

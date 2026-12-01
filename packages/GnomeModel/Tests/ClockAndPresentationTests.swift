@@ -245,6 +245,7 @@ struct InspectorProjectionTests {
       case .completed(_, _, let report): "completed \(report.count)"
       case .reopened: "reopened"
       case .comment(_, _, let body): "comment \(body.count)"
+      case .automation: "automation"
       }
     }
     #expect(

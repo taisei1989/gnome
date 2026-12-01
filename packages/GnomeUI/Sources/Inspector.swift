@@ -553,6 +553,25 @@ struct ActivityRow: View {
         Text(verbatim: time).foregroundStyle(GnomeColor.tertiary.color)
       }
       .textRole(.meta).foregroundStyle(GnomeColor.secondary.color).frame(minHeight: Metric.timelineRowHeight)
+    case .automation(_, let time, let label, let source, let schedulerID, let runID):
+      Button {
+        gnome.showAutomations(scheduler: schedulerID, run: runID)
+      } label: {
+        HStack(spacing: 8) {
+          Image(systemName: "clock.arrow.2.circlepath").foregroundStyle(GnomeColor.secondary.color)
+            .frame(width: Metric.timelineIconCell.width, height: Metric.timelineIconCell.height)
+            .accessibilityHidden(true)
+          Text(verbatim: label).lineLimit(1)
+          if !source.isEmpty {
+            Text(verbatim: source).lineLimit(1).truncationMode(.tail).foregroundStyle(GnomeColor.tertiary.color)
+          }
+          Spacer(minLength: 0)
+          Text(verbatim: time).foregroundStyle(GnomeColor.tertiary.color)
+        }
+        .textRole(.meta).foregroundStyle(GnomeColor.secondary.color).frame(minHeight: Metric.timelineRowHeight)
+        .contentShape(.rect)
+      }
+      .buttonStyle(.plain).help(l10n.automationsTimelineHelp)
     case .comment(_, let time, let body):
       VStack(alignment: .leading, spacing: 4) {
         Text(verbatim: time).textRole(.meta).foregroundStyle(GnomeColor.tertiary.color)

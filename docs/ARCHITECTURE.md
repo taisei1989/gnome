@@ -91,6 +91,11 @@ the store or the core: `GnomeUI` imports only `GnomeModel` and `GnomeDesign`.
   `agent:<clientInfo.name>`. `set_context` is the one tool outside the reference and never touches `board.json`. The app
   edits it in Settings > コンテキスト (`ContextModel`; `ContextText` parses and renders the `## key` text a pasted AI
   answer uses).
+- **Automations (定期実行).** The owner's schedulers describe themselves with a manifest in `<board dir>/automations/*.json`
+  and report runs in a JSONL file; Gnome only reads them ([AUTOMATIONS.md](AUTOMATIONS.md): the data contract, outside the
+  frozen `taskboard` contract). `GnomeIntegrations.AutomationReader` reads manifests, run records, `launchctl print`
+  output (through `ProcessRunner`), heartbeats, log tails and prompt files; `AutomationsModel` turns them into the 定期実行 settings tab's
+  facts and into a task id -> touches index that the inspector merges into a card's timeline. It writes nothing.
 - **Time.** `now` and the time zone are injected (`TimestampClock`, `JSTimeZone`): the zone is a conformance input
   (due, overdue, timeline order of zone-less dates). Waiting (lock retries, lock timeout and staleness, notify
   polling) goes through an injected `StoreTimer`, real in production, manual in unit tests.
