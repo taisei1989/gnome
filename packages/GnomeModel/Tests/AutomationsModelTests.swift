@@ -120,27 +120,36 @@ struct AutomationsModelTests {
     #expect(chips[1].help == "ボードにありません")
   }
 
-  @Test func chipSelectionClosesTheSheetAndSelectsTheCard() async throws {
+  @Test func chipSelectionSelectsTheCardAndLeavesTheSheetAlone() async throws {
     let harness = try Harness()
     defer { harness.finish() }
     let id = try await harness.seed("カード")
     try await harness.sync()
     harness.gnome.perform(.showAutomations)
-    #expect(harness.gnome.isAutomationsOpen)
+    harness.gnome.presentNewIssue()
+    let sheet = harness.gnome.sheet?.id
+    #expect(sheet != nil)
     harness.gnome.openFromAutomations(IssueID(text: id))
-    #expect(harness.gnome.sheet == nil)
+    #expect(harness.gnome.sheet?.id == sheet, "the chip never dismisses a sheet")
     #expect(harness.gnome.selection == IssueID(text: id))
+    #expect(harness.gnome.settingsTab == .automations, "Settings stays on its tab")
   }
 
-  @Test func theCommandOpensOneSheetAtATime() {
+  @Test func theCommandSetsTheSettingsTabAndAsksForTheWindow() {
     let gnome = Gnome.placeholder()
+    #expect(gnome.settingsTab == .general)
+    let before = gnome.settingsRequest
     #expect(gnome.isEnabled(.showAutomations))
     gnome.perform(.showAutomations)
-    #expect(gnome.isAutomationsOpen)
-    #expect(!gnome.isEnabled(.showAutomations))
+    #expect(gnome.settingsTab == .automations)
+    #expect(gnome.settingsRequest == before + 1)
+    #expect(gnome.sheet == nil)
+    gnome.selectSettingsTab(.mcp)
+    #expect(gnome.settingsTab == .mcp)
+    #expect(gnome.settingsRequest == before + 1, "choosing a tab by hand does not open the window")
     #expect(AppCommand.showAutomations.spec.menuShortcut == Shortcut("a", [.command, .option]))
     #expect(AppCommand.showAutomations.spec.placement == .view)
-    #expect(AppCommand.showAutomations.spec.surfaces.isSuperset(of: [.menuBar, .toolbar, .sidebarFooter]))
+    #expect(AppCommand.showAutomations.spec.surfaces == .menuBar)
   }
 
   @Test func promptsAreGroupedByRoleAndLoadedLazily() async throws {
@@ -181,7 +190,9 @@ struct AutomationsModelTests {
     try fill(harness, runs: [Self.record("2026-12-01T10:31:40+09:00"), Self.record("2026-12-01T11:00:00+09:00")])
     _ = await loaded(harness)
     harness.gnome.automations.selectTab(.log)
-    harness.gnome.presentAutomations(scheduler: "meeting", run: "2026-12-01T10:31:40+09:00")
+    let before = harness.gnome.settingsRequest
+    harness.gnome.showAutomations(scheduler: "meeting", run: "2026-12-01T10:31:40+09:00")
+    #expect(harness.gnome.settingsTab == .automations && harness.gnome.settingsRequest == before + 1)
     let facts = harness.gnome.automationsFacts
     #expect(facts.tab == .runs)
     let runs = facts.detail?.days.flatMap(\.runs) ?? []

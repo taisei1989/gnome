@@ -1,38 +1,16 @@
-// 定期実行 (Automations): the owner's schedulers (docs/AUTOMATIONS.md). `AutomationsSheetView` is the sheet's frame (title,
-// close, toast); `AutomationsView` is the content, standalone so it can move into the detail pane later. The left column
-// lists the schedulers; the right shows the selected one in three tabs (実行履歴, プロンプト, ログ). Views read ONE
-// Equatable value (`gnome.automationsFacts`) and forward verbs to `gnome.automations` and `gnome.openFromAutomations`;
-// they read no file (rules A1, A20) and create no task (A2). Prompt, log and summary text is the owner's own and is shown
-// as `Text(verbatim:)`, never as Markdown.
+// 定期実行 (Automations): the owner's schedulers (docs/AUTOMATIONS.md), the fifth tab of the Settings window. The tab keeps
+// the Settings width, so it is ONE column: a scheduler selector (a menu `Picker`), the selected scheduler's header, the
+// segmented 実行履歴 / プロンプト / ログ, then the tab's content. Views read ONE Equatable value (`gnome.automationsFacts`) and
+// forward verbs to `gnome.automations` and `gnome.openFromAutomations`; they read no file (rules A1, A20) and create no task
+// (A2). Prompt, log and summary text is the owner's own and is shown as `Text(verbatim:)`, never as Markdown.
 
 import AppKit
 import GnomeDesign
 import GnomeModel
 import SwiftUI
 
-/// The sheet: a title and 閉じる above the content, the sheet's own toast below.
-struct AutomationsSheetView: View {
-  @Environment(Gnome.self) private var gnome
-
-  var body: some View {
-    let l10n = gnome.l10n
-    VStack(spacing: 0) {
-      HStack(spacing: 8) {
-        Text(verbatim: l10n.automations).textRole(.sheetTitle)
-        Spacer(minLength: 0)
-        Button(l10n.close, role: .cancel) { gnome.dismissSheet() }.keyboardShortcut(.cancelAction)
-      }
-      .padding(Metric.sheetHeaderInsets)
-      Divider()
-      AutomationsView()
-    }
-    .frame(width: Metric.automationsSheet.width, height: Metric.automationsSheet.height)
-    .presentationSizing(.fitted)
-    .overlay(alignment: .bottom) { ToastHost() }
-  }
-}
-
-struct AutomationsView: View {
+/// Settings > 定期実行.
+struct AutomationsPane: View {
   @Environment(Gnome.self) private var gnome
 
   var body: some View {
@@ -42,17 +20,30 @@ struct AutomationsView: View {
         ProgressView { Text(verbatim: gnome.l10n.automationsLoading) }.frame(maxWidth: .infinity, maxHeight: .infinity)
       } else if facts.schedulers.isEmpty {
         AutomationsEmpty(facts: facts)
-      } else {
-        HStack(spacing: 0) {
-          SchedulerList(facts: facts).frame(width: Metric.automationsListWidth)
-          Divider()
-          if let detail = facts.detail {
-            SchedulerDetail(detail: detail, tab: facts.tab).frame(maxWidth: .infinity, maxHeight: .infinity)
+      } else if let detail = facts.detail {
+        ScrollViewReader { proxy in
+          ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+              SchedulerSelector(facts: facts)
+              SchedulerDetail(detail: detail, tab: facts.tab)
+              BrokenList(facts: facts)
+            }
+            .padding(Metric.sheetHeaderInsets)
+            .frame(maxWidth: .infinity, alignment: .leading)
           }
+          .onAppear { reveal(proxy, detail) }
+          .onChange(of: highlightedID(detail)) { reveal(proxy, detail) }
         }
       }
     }
-    .background(GnomeColor.bg.color)
+  }
+
+  private func highlightedID(_ detail: AutomationsFacts.Detail) -> String? {
+    detail.days.flatMap(\.runs).first { $0.isHighlighted }?.id
+  }
+
+  private func reveal(_ proxy: ScrollViewProxy, _ detail: AutomationsFacts.Detail) {
+    if let id = highlightedID(detail) { proxy.scrollTo(id, anchor: .center) }
   }
 }
 
@@ -117,52 +108,32 @@ private struct BrokenList: View {
   }
 }
 
-// MARK: - The list
+// MARK: - The selector
 
-private struct SchedulerList: View {
+/// The scheduler picker: each option names the scheduler with its status and its last activity.
+private struct SchedulerSelector: View {
   @Environment(Gnome.self) private var gnome
   let facts: AutomationsFacts
 
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 2) {
+    let l10n = gnome.l10n
+    HStack(spacing: 8) {
+      if let row = facts.schedulers.first(where: \.isSelected) { ToneDot(tone: row.tone) }
+      Picker(selection: selection) {
         ForEach(facts.schedulers) { row in
-          Button {
-            gnome.automations.select(row.id)
-          } label: {
-            SchedulerRowView(row: row)
-          }
-          .buttonStyle(.row)
-          .background(row.isSelected ? GnomeColor.cardHover.color : Color.clear, in: .rect(cornerRadius: Radius.row))
-          .accessibilityAddTraits(row.isSelected ? .isSelected : [])
+          Text(verbatim: "\(row.name)  ·  \(row.statusLabel)  ·  \(row.lastActivity)").tag(row.id)
         }
-        BrokenList(facts: facts).padding(8)
+      } label: {
+        Text(verbatim: l10n.automationsSchedulers)
       }
-      .padding(8)
+      .pickerStyle(.menu).labelsHidden()
     }
   }
-}
 
-private struct SchedulerRowView: View {
-  let row: AutomationsFacts.SchedulerRow
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      HStack(spacing: 8) {
-        ToneDot(tone: row.tone)
-        Text(verbatim: row.name).textRole(.bodyMedium).foregroundStyle(GnomeColor.text.color).lineLimit(1)
-        Spacer(minLength: 0)
-      }
-      Text(verbatim: row.lastActivity).textRole(.meta).foregroundStyle(GnomeColor.secondary.color)
-        .padding(.leading, Metric.statusDot + 8)
-      if !row.schedule.isEmpty {
-        Text(verbatim: row.schedule).textRole(.meta).foregroundStyle(GnomeColor.tertiary.color).lineLimit(2)
-          .multilineTextAlignment(.leading).padding(.leading, Metric.statusDot + 8)
-      }
-    }
-    .padding(.vertical, 4)
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(Text(verbatim: "\(row.name), \(row.statusLabel), \(row.lastActivity)"))
+  private var selection: Binding<String> {
+    Binding(
+      get: { facts.schedulers.first(where: \.isSelected)?.id ?? "" },
+      set: { gnome.automations.select($0) })
   }
 }
 
@@ -175,33 +146,34 @@ private struct SchedulerDetail: View {
 
   var body: some View {
     let l10n = gnome.l10n
-    VStack(alignment: .leading, spacing: 0) {
-      VStack(alignment: .leading, spacing: 6) {
-        Text(verbatim: detail.name).textRole(.panelTitle)
-        if !detail.description.isEmpty {
-          Text(verbatim: detail.description).textRole(.body).foregroundStyle(GnomeColor.muted.color)
-            .fixedSize(horizontal: false, vertical: true)
-        }
+    VStack(alignment: .leading, spacing: 8) {
+      if !detail.description.isEmpty {
+        Text(verbatim: detail.description).textRole(.body).foregroundStyle(GnomeColor.muted.color)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      VStack(alignment: .leading, spacing: 2) {
         HStack(spacing: 8) {
           ToneDot(tone: detail.launchdTone)
           Text(verbatim: detail.launchdLine).textRole(.meta).foregroundStyle(GnomeColor.muted.color)
-          if let heartbeat = detail.heartbeatLine {
-            Text(verbatim: "·").textRole(.meta).foregroundStyle(GnomeColor.tertiary.color).accessibilityHidden(true)
-            Text(verbatim: heartbeat).textRole(.meta).foregroundStyle(GnomeColor.muted.color)
-          }
         }
-        .accessibilityElement(children: .combine)
-        Picker(selection: tabBinding) {
-          Text(verbatim: l10n.automationsTabRuns).tag(AutomationsTab.runs)
-          Text(verbatim: l10n.automationsTabPrompts).tag(AutomationsTab.prompts)
-          Text(verbatim: l10n.automationsTabLog).tag(AutomationsTab.log)
-        } label: {
-          Text(verbatim: l10n.automationsTabs)
+        if let heartbeat = detail.heartbeatLine {
+          Text(verbatim: heartbeat).textRole(.meta).foregroundStyle(GnomeColor.muted.color)
+            .padding(.leading, Metric.statusDot + 8)
         }
-        .pickerStyle(.segmented).labelsHidden().fixedSize().padding(.top, 6)
+        if !detail.schedule.isEmpty {
+          Text(verbatim: detail.schedule).textRole(.meta).foregroundStyle(GnomeColor.tertiary.color)
+            .fixedSize(horizontal: false, vertical: true).padding(.leading, Metric.statusDot + 8)
+        }
       }
-      .padding(Metric.sheetHeaderInsets)
-      Divider()
+      .accessibilityElement(children: .combine)
+      Picker(selection: tabBinding) {
+        Text(verbatim: l10n.automationsTabRuns).tag(AutomationsTab.runs)
+        Text(verbatim: l10n.automationsTabPrompts).tag(AutomationsTab.prompts)
+        Text(verbatim: l10n.automationsTabLog).tag(AutomationsTab.log)
+      } label: {
+        Text(verbatim: l10n.automationsTabs)
+      }
+      .pickerStyle(.segmented).labelsHidden().padding(.vertical, 4)
       switch tab {
       case .runs: RunsTab(detail: detail)
       case .prompts: PromptsTab(detail: detail)
@@ -223,41 +195,29 @@ private struct RunsTab: View {
 
   var body: some View {
     let l10n = gnome.l10n
-    ScrollViewReader { proxy in
-      ScrollView {
-        LazyVStack(alignment: .leading, spacing: 0) {
-          if let note = detail.unreadableNote {
-            Text(verbatim: note).textRole(.meta).foregroundStyle(GnomeColor.warn.color).padding(.bottom, 8)
-          }
-          if detail.days.isEmpty {
-            Text(verbatim: l10n.automationsNoRuns).textRole(.body).foregroundStyle(GnomeColor.secondary.color)
-          }
-          ForEach(detail.days) { day in
-            Text(verbatim: day.title).textRole(.bodySemibold).foregroundStyle(GnomeColor.text.color)
-              .padding(.top, 12).padding(.bottom, 4)
-              .accessibilityAddTraits(.isHeader)
-            ForEach(day.runs) { run in
-              RunRowView(run: run).id(run.id)
-            }
-          }
-        }
-        .padding(Metric.sheetHeaderInsets)
-        .frame(maxWidth: .infinity, alignment: .leading)
+    VStack(alignment: .leading, spacing: 0) {
+      if let note = detail.unreadableNote {
+        Text(verbatim: note).textRole(.meta).foregroundStyle(GnomeColor.warn.color).padding(.bottom, 8)
       }
-      .onAppear { reveal(proxy) }
-      .onChange(of: highlightedID) { reveal(proxy) }
+      if detail.days.isEmpty {
+        Text(verbatim: l10n.automationsNoRuns).textRole(.body).foregroundStyle(GnomeColor.secondary.color)
+      }
+      ForEach(detail.days) { day in
+        Text(verbatim: day.title).textRole(.bodySemibold).foregroundStyle(GnomeColor.text.color)
+          .padding(.top, 8).padding(.bottom, 4)
+          .accessibilityAddTraits(.isHeader)
+        ForEach(day.runs) { run in
+          RunRowView(run: run).id(run.id)
+        }
+      }
     }
-  }
-
-  private var highlightedID: String? { detail.days.flatMap(\.runs).first { $0.isHighlighted }?.id }
-
-  private func reveal(_ proxy: ScrollViewProxy) {
-    if let id = highlightedID { proxy.scrollTo(id, anchor: .center) }
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 
 private struct RunRowView: View {
   @Environment(Gnome.self) private var gnome
+  @Environment(\.openWindow) private var openWindow
   let run: AutomationsFacts.RunRow
   @State private var showsSkipped = false
 
@@ -277,7 +237,10 @@ private struct RunRowView: View {
           FlowLayout {
             ForEach(run.tasks) { chip in
               Button {
-                if let issue = chip.issue { gnome.openFromAutomations(issue) }
+                if let issue = chip.issue {
+                  gnome.openFromAutomations(issue)
+                  openWindow(id: WindowID.main)  // the Settings window stays open; the board comes forward
+                }
               } label: {
                 Chip { Text(verbatim: chip.label) }
               }
@@ -332,23 +295,15 @@ private struct PromptsTab: View {
     let l10n = gnome.l10n
     if detail.promptGroups.isEmpty {
       Text(verbatim: l10n.automationsNoPrompts).textRole(.body).foregroundStyle(GnomeColor.secondary.color)
-        .padding(Metric.sheetHeaderInsets).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     } else {
-      HStack(spacing: 0) {
-        ScrollView {
-          VStack(alignment: .leading, spacing: 12) {
-            ForEach(detail.promptGroups) { group in
-              VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: group.title).textRole(.bodySemibold).foregroundStyle(GnomeColor.text.color)
-                  .accessibilityAddTraits(.isHeader)
-                ForEach(group.entries) { entry in PromptEntryView(entry: entry) }
-              }
-            }
+      VStack(alignment: .leading, spacing: 12) {
+        ForEach(detail.promptGroups) { group in
+          VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: group.title).textRole(.bodySemibold).foregroundStyle(GnomeColor.text.color)
+              .accessibilityAddTraits(.isHeader)
+            ForEach(group.entries) { entry in PromptEntryView(entry: entry) }
           }
-          .padding(8)
         }
-        .frame(width: Metric.automationsPromptListWidth)
-        Divider()
         TextPaneView(
           pane: detail.promptText, emptyHint: detail.selectedPrompt == nil ? l10n.automationsPickPrompt : nil)
       }
@@ -362,7 +317,7 @@ private struct PromptEntryView: View {
 
   var body: some View {
     let l10n = gnome.l10n
-    VStack(alignment: .leading, spacing: 4) {
+    HStack(alignment: .top, spacing: 4) {
       Button {
         gnome.automations.selectPrompt(path: entry.path)
       } label: {
@@ -374,17 +329,15 @@ private struct PromptEntryView: View {
             .textRole(.meta).foregroundStyle((entry.isMissing ? GnomeColor.warn : GnomeColor.tertiary).color)
         }
         .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
       }
       .buttonStyle(.row)
       .background(entry.isSelected ? GnomeColor.cardHover.color : Color.clear, in: .rect(cornerRadius: Radius.row))
       .accessibilityAddTraits(entry.isSelected ? .isSelected : [])
-      HStack(spacing: 4) {
-        Button(l10n.automationsCopyPath, systemImage: "doc.on.doc") { copy(entry.path) }
-          .labelStyle(.iconOnly).buttonStyle(.icon).help(l10n.automationsCopyPath)
-        Button(l10n.automationsReveal, systemImage: "folder") { gnome.automations.reveal(path: entry.path) }
-          .labelStyle(.iconOnly).buttonStyle(.icon).help(l10n.automationsReveal).disabled(entry.isMissing)
-      }
-      .padding(.leading, 8)
+      Button(l10n.automationsCopyPath, systemImage: "doc.on.doc") { copy(entry.path) }
+        .labelStyle(.iconOnly).buttonStyle(.icon).help(l10n.automationsCopyPath)
+      Button(l10n.automationsReveal, systemImage: "folder") { gnome.automations.reveal(path: entry.path) }
+        .labelStyle(.iconOnly).buttonStyle(.icon).help(l10n.automationsReveal).disabled(entry.isMissing)
     }
   }
 
@@ -417,12 +370,10 @@ private struct TextPaneView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Metric.timelineCardPadding)
         }
+        .frame(height: Metric.automationsTextHeight)
         .contentBox(radius: Radius.control)
-      } else {
-        Spacer(minLength: 0)
       }
     }
-    .padding(Metric.sheetHeaderInsets)
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .frame(maxWidth: .infinity, alignment: .topLeading)
   }
 }

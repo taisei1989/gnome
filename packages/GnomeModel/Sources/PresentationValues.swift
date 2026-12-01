@@ -348,7 +348,7 @@ nonisolated public enum TimelineRow: Identifiable, Hashable, Sendable {
   case reopened(id: String, time: String)
   case comment(id: String, time: String, body: [DescriptionRow])
   /// A scheduler changed this card (docs/AUTOMATIONS.md): `<name> が更新`, when, and what it came from. Opens that run in the
-  /// 定期実行 sheet (`Gnome.presentAutomations(scheduler:run:)`). Read-only: it is not on the stored timeline.
+  /// 定期実行 settings tab (`Gnome.showAutomations(scheduler:run:)`). Read-only: it is not on the stored timeline.
   case automation(id: String, time: String, label: String, source: String, schedulerID: String, runID: String)
 
   public var id: String {

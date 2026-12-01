@@ -14,6 +14,7 @@ struct MainWindow: View {
   @Environment(Gnome.self) private var gnome
   @Environment(\.appearsActive) private var appearsActive
   @Environment(\.openWindow) private var openWindow
+  @Environment(\.openSettings) private var openSettings
   @State private var columns: NavigationSplitViewVisibility = .all
 
   var body: some View {
@@ -50,6 +51,8 @@ struct MainWindow: View {
     .focusedSceneValue(\.boardWindow, true)
     // The Dock-reopen path of the app shell needs `openWindow(id:)` after the window was closed (Cmd W).
     .onAppear { GnomeScenes.reopenMain = { openWindow(id: WindowID.main) } }
+    // 定期実行 (View menu, a card's timeline row): the model bumps the request, the window opens Settings.
+    .onChange(of: gnome.settingsRequest) { openSettings() }
     .onChange(of: appearsActive, initial: true) { _, active in gnome.windowActivityChanged(active) }
     .onDisappear { gnome.windowActivityChanged(false) }  // closing the window: badge mode while the app keeps running
     .frame(minWidth: Metric.windowMinimum.width, minHeight: Metric.windowMinimum.height)

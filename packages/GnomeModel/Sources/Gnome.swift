@@ -117,6 +117,12 @@ public final class Gnome {
   /// Bumped by `AppCommand.focusSearch`; the board view focuses the search field when it changes (the view owns the
   /// `@FocusState`, the model owns the verb).
   public private(set) var searchFocusRequest = 0
+  /// The Settings tab showing (or to show). Transient: a launch starts on 一般. Written only by `selectSettingsTab(_:)`
+  /// (the tab bar's binding and `showAutomations(scheduler:run:)`).
+  public private(set) var settingsTab: SettingsTab = .general
+  /// Bumped by `showAutomations(scheduler:run:)`; the main window opens the Settings window when it changes (the view owns
+  /// the `openSettings` action, the model owns the verb), the same pattern as `searchFocusRequest`.
+  public private(set) var settingsRequest = 0
   /// Whether the Done column lists every completed issue instead of the last `LocalClock.recentDays` days' (the footer's
   /// すべて表示 / 最近7日間のみ表示). Not persisted: a launch starts tidy. Written only by `showAllCompleted()` and
   /// `showRecentCompleted()`.
@@ -476,25 +482,28 @@ public final class Gnome {
     session.refreshCatalog()
   }
 
-  /// 定期実行: the large sheet (`AppCommand.showAutomations`, the timeline rows of the inspector). `scheduler` and `run`
-  /// select that scheduler's run list with the run highlighted; with neither, the sheet opens where it was left.
-  public func presentAutomations(scheduler: String? = nil, run: String? = nil) {
-    guard sheet == nil else { return }
+  /// Settings > 定期実行 (`AppCommand.showAutomations`, the card timeline rows). `scheduler` and `run` select that
+  /// scheduler's run list with the run highlighted; with neither, the tab shows what it showed last. Asks the main window
+  /// to open the Settings window (`settingsRequest`).
+  public func showAutomations(scheduler: String? = nil, run: String? = nil) {
     if let scheduler { automations.show(scheduler: scheduler, run: run) }
-    sheet = .automations(AutomationsSheet())
-    automations.refresh(loadVisible: true)
-    automations.loadVisible()
+    selectSettingsTab(.automations)
+    settingsRequest += 1
   }
 
-  /// A run's task chip: closes the sheet and selects the card (the same intent as a click on the board).
-  public func openFromAutomations(_ id: IssueID) {
-    dismissSheet()
-    open(id)
+  /// The Settings tab bar's binding. Selecting 定期実行 reads the schedulers again (the files are not on `store.events()`).
+  public func selectSettingsTab(_ tab: SettingsTab) {
+    settingsTab = tab
+    if tab == .automations { automations.refresh(loadVisible: true) }
   }
 
-  var isAutomationsOpen: Bool {
-    if case .automations = sheet { true } else { false }
-  }
+  /// Settings appeared or the app became active: read the schedulers again; the text of the open file only while the
+  /// 定期実行 tab is the one showing.
+  public func refreshAutomations() { automations.refresh(loadVisible: settingsTab == .automations) }
+
+  /// A run's task chip: selects the card in the main window (the same intent as a click on the board). The view brings the
+  /// main window forward; the Settings window stays open.
+  public func openFromAutomations(_ id: IssueID) { open(id) }
 
   /// The sidebar row: the release notes and 「アップデートして再起動」 in a sheet (ADR 0003). Only for an offer, and never over
   /// another sheet; the sheet's content is derived from `update`, so it closes itself when the offer goes away.
@@ -565,7 +574,7 @@ public final class Gnome {
     attention.windowActivityChanged(active)
     if active {
       context.refresh()  // an agent may have written the context while the app was in the background
-      automations.refresh(loadVisible: isAutomationsOpen)  // a scheduler may have run: the card timelines read it too
+      refreshAutomations()  // a scheduler may have run: the card timelines read it too
     }
   }
 
@@ -668,21 +677,23 @@ public final class Gnome {
 /// Completion for intents whose draft depends on the outcome (`true` = written).
 public typealias Completion = @MainActor @Sendable (Bool) -> Void
 
+/// The tabs of the Settings window, in tab-bar order.
+public enum SettingsTab: Hashable, CaseIterable, Sendable {
+  case general, integrations, context, mcp, automations
+}
+
 /// What the window presents as a sheet. Identity is stable for the presentation's lifetime.
 public enum Sheet: Identifiable {
   case newIssue(NewIssueSheet)
   case run(RunSession)
   /// The release notes of an available update with 「アップデートして再起動」 (`Gnome.presentUpdatePrompt`).
   case update(UpdatePrompt)
-  /// 定期実行: the owner's schedulers (`Gnome.presentAutomations`). The content is `Gnome.automationsFacts`.
-  case automations(AutomationsSheet)
 
   public var id: ObjectIdentifier {
     switch self {
     case .newIssue(let sheet): ObjectIdentifier(sheet)
     case .run(let session): ObjectIdentifier(session)
     case .update(let prompt): ObjectIdentifier(prompt)
-    case .automations(let sheet): ObjectIdentifier(sheet)
     }
   }
 }

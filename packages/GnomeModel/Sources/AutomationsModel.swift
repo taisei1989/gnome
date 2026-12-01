@@ -1,20 +1,20 @@
 // 定期実行 (Automations): the owner's schedulers as presentation values (docs/AUTOMATIONS.md). App-owned like
 // `ContextModel`. The files are not on `store.events()`: they are read at launch, when the app becomes active and when the
-// sheet opens, and a read that started before a newer one never lands after it (generation counter). Gnome only reads;
+// 定期実行 tab is selected, and a read that started before a newer one never lands after it (generation counter). Gnome only reads;
 // the one thing it does to the outside is `open -R` (Finder), through `ProcessRunner`.
 //
 // The task id -> touches index is built from the same read, so the inspector can merge a scheduler's changes into a
-// card's timeline without opening the sheet.
+// card's timeline without opening Settings.
 //
 // MARK: Usage
 //
 //   gnome.automations.refresh()                                  // launch, activation (Gnome does it)
-//   let facts = gnome.automationsFacts                           // one Equatable value for the whole sheet
+//   let facts = gnome.automationsFacts                           // one Equatable value for the whole tab
 //   gnome.automations.select("meeting-to-gnome")                 // list row
 //   gnome.automations.selectTab(.prompts)                        // loads the first prompt file lazily
 //   gnome.automations.selectPrompt(path: entry.path)             // loads that file's text (capped at 256 KB)
 //   gnome.automations.reveal(path: entry.path)                   // Finder
-//   gnome.presentAutomations(scheduler: "a", run: "2026-12-01T10:31:40+09:00")   // from a card's timeline row
+//   gnome.showAutomations(scheduler: "a", run: "2026-12-01T10:31:40+09:00")   // from a card's timeline row: opens Settings
 
 internal import Foundation
 internal import GnomeIntegrations
@@ -27,7 +27,7 @@ nonisolated public enum AutomationsTab: String, CaseIterable, Identifiable, Send
   public var id: String { rawValue }
 }
 
-/// What the 定期実行 sheet shows. Every string is final text in the active language, except what the owner's own files say.
+/// What the 定期実行 settings tab shows. Every string is final text in the active language, except what the owner's own files say.
 nonisolated public struct AutomationsFacts: Equatable, Sendable {
   public enum Load: Equatable, Sendable {
     case loading
@@ -199,6 +199,8 @@ nonisolated public struct AutomationsFacts: Equatable, Sendable {
     public let id: String
     public let name: String
     public let description: String
+    /// The manifest's free text about when it runs; empty when it has none.
+    public let schedule: String
     /// `読み込み済み · 最終終了コード 0`
     public let launchdLine: String
     public let launchdTone: Tone
@@ -213,13 +215,15 @@ nonisolated public struct AutomationsFacts: Equatable, Sendable {
     public let log: TextPane
 
     public init(
-      id: String, name: String, description: String, launchdLine: String, launchdTone: Tone, heartbeatLine: String?,
-      days: [DayGroup], unreadableNote: String?, promptGroups: [PromptGroup], selectedPrompt: PromptEntry?,
+      id: String, name: String, description: String, schedule: String, launchdLine: String, launchdTone: Tone,
+      heartbeatLine: String?, days: [DayGroup], unreadableNote: String?, promptGroups: [PromptGroup],
+      selectedPrompt: PromptEntry?,
       promptText: TextPane, log: TextPane
     ) {
       self.id = id
       self.name = name
       self.description = description
+      self.schedule = schedule
       self.launchdLine = launchdLine
       self.launchdTone = launchdTone
       self.heartbeatLine = heartbeatLine
@@ -276,7 +280,7 @@ public final class AutomationsModel {
   public private(set) var selectedID: String?
   public private(set) var tab: AutomationsTab = .runs
   private var selectedPromptPath: String?
-  /// The run to show: the card timeline row that opened the sheet. Cleared by choosing another scheduler.
+  /// The run to show: the card timeline row that opened the tab. Cleared by choosing another scheduler.
   public private(set) var highlightedRun: String?
   private var promptTexts: [String: AutomationText] = [:]
   private var logTexts: [String: String] = [:]
@@ -306,7 +310,7 @@ public final class AutomationsModel {
 
   // MARK: Reading
 
-  /// Launch, activation, the sheet opening. Idempotent. `loadVisible`: also reload the text the open sheet shows.
+  /// Launch, activation, Settings appearing, the tab being selected. Idempotent. `loadVisible`: also reload the text the tab shows.
   func refresh(loadVisible: Bool = false) {
     guard let services else { return }  // a fixture model keeps the fixture's facts
     guard let reader = services.automations else {
@@ -548,7 +552,8 @@ public final class AutomationsModel {
     }
 
     return AutomationsFacts.Detail(
-      id: manifest.id, name: manifest.name, description: manifest.description ?? "", launchdLine: line,
+      id: manifest.id, name: manifest.name, description: manifest.description ?? "",
+      schedule: manifest.schedule ?? "", launchdLine: line,
       launchdTone: tone, heartbeatLine: scheduler.heartbeat.map { l10n.automationsHeartbeat(time($0)) }, days: days,
       unreadableNote: scheduler.unreadableRuns > 0 ? l10n.automationsUnreadable(scheduler.unreadableRuns) : nil,
       promptGroups: groups, selectedPrompt: selectedEntry,

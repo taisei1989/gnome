@@ -152,7 +152,7 @@ struct GnomeCommands: Commands {
       }
     }
     SidebarCommands()
-    // View > 定期実行: derived like the rest; it opens a sheet of the board window.
+    // View > 定期実行: derived like the rest; it opens Settings on the 定期実行 tab.
     CommandGroup(after: .sidebar) {
       ForEach(rows.view, id: \.self) { command in
         CommandButton(gnome: gnome, command: command, isAvailable: boardWindow != nil)

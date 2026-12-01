@@ -839,7 +839,7 @@ nonisolated extension L10n {
   public var automationsFileMissing: String { pick(ja: "ファイルが見つかりません", en: "The file was not found") }
   public var automationsFileFailed: String { pick(ja: "ファイルを読めません", en: "The file cannot be read") }
   public var automationsNoPrompts: String { pick(ja: "このスケジューラにプロンプトはありません。", en: "This scheduler lists no prompts.") }
-  public var automationsPickPrompt: String { pick(ja: "左のファイルを選ぶと内容を表示します。", en: "Select a file to read it.") }
+  public var automationsPickPrompt: String { pick(ja: "上のファイルを選ぶと内容を表示します。", en: "Select a file to read it.") }
   public func automationsTruncated(shown: String, total: String) -> String {
     pick(ja: "先頭 \(shown) だけを表示しています(全体 \(total))。", en: "Showing the first \(shown) of \(total).")
   }

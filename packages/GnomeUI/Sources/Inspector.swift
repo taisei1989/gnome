@@ -555,7 +555,7 @@ struct ActivityRow: View {
       .textRole(.meta).foregroundStyle(GnomeColor.secondary.color).frame(minHeight: Metric.timelineRowHeight)
     case .automation(_, let time, let label, let source, let schedulerID, let runID):
       Button {
-        gnome.presentAutomations(scheduler: schedulerID, run: runID)
+        gnome.showAutomations(scheduler: schedulerID, run: runID)
       } label: {
         HStack(spacing: 8) {
           Image(systemName: "clock.arrow.2.circlepath").foregroundStyle(GnomeColor.secondary.color)

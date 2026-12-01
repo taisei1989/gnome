@@ -55,7 +55,7 @@ nonisolated public enum AppCommand: Hashable, Sendable {
   /// 「アップデートして再起動」: the Settings button and the release-notes sheet. Enabled only for an `.available` offer on a
   /// bundle that can install it; the sidebar row only opens the sheet that holds this button.
   case installUpdate
-  /// View > 定期実行 (Cmd Option A), the toolbar button and the sidebar footer button: the large 定期実行 sheet.
+  /// View > 定期実行 (Cmd Option A): opens Settings on the 定期実行 tab.
   case showAutomations
 }
 
@@ -110,8 +110,6 @@ nonisolated public struct CommandSpec: Sendable {
     public static let update = Surfaces(rawValue: 1 << 5)
     /// The row at the end of a column body (the Done column's hidden count).
     public static let columnFooter = Surfaces(rawValue: 1 << 6)
-    /// The button next to 設定 at the foot of the sidebar.
-    public static let sidebarFooter = Surfaces(rawValue: 1 << 7)
   }
 
   /// From `L10n`, verbatim.
@@ -192,7 +190,7 @@ extension AppCommand {
       CommandSpec(
         title: l10n.automations, systemImage: "clock.arrow.2.circlepath",
         menuShortcut: Shortcut("a", [.command, .option]), placement: .view,
-        surfaces: [.menuBar, .toolbar, .sidebarFooter])
+        surfaces: .menuBar)
     }
   }
 
@@ -246,7 +244,7 @@ extension Gnome {
     case .clearTagFilter: return tagFilter != nil
     case .checkForUpdates: return canCheck
     case .installUpdate: return canInstall
-    case .showAutomations: return sheet == nil
+    case .showAutomations: return true
     }
   }
 
@@ -270,7 +268,7 @@ extension Gnome {
     case .clearTagFilter: clearTagFilter()
     case .checkForUpdates: checkForUpdates(userInitiated: true)
     case .installUpdate: installUpdate()
-    case .showAutomations: presentAutomations()
+    case .showAutomations: showAutomations()
     }
   }
 }

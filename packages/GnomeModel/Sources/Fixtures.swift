@@ -38,7 +38,7 @@ nonisolated public struct PreviewBoard: Sendable {
   public var notifications: NotificationAuthorization = .prompt
   /// What Settings > コンテキスト shows.
   public var context = ContextFacts(load: .empty)
-  /// What the 定期実行 sheet shows.
+  /// What the 定期実行 settings tab shows.
   public var automations = AutomationsFacts(load: .loaded, directory: "~/.taskboard/automations")
   /// The update flow the fixture window shows (Settings > 一般 > アップデート, the sidebar row).
   public var update: UpdateState = .upToDate(ProductVersion.text)
@@ -403,7 +403,7 @@ nonisolated extension PreviewBoard {
 // MARK: - The seed with schedulers (定期実行)
 
 nonisolated extension AutomationsFacts {
-  /// The two schedulers of docs/AUTOMATIONS.md as the sheet draws them: meeting-to-gnome with the 12/1 10:31 run that
+  /// The two schedulers of docs/AUTOMATIONS.md as the settings tab draws them: meeting-to-gnome with the 12/1 10:31 run that
   /// updated TB-13 (not on the seed board: its chip is disabled) and TB-3, a failed run and a run that registered nothing;
   /// the prompts of its manifest. `tab` picks what the right side shows.
   public static func sample(
@@ -501,6 +501,7 @@ nonisolated extension AutomationsFacts {
       """
     let detail = Detail(
       id: "meeting-to-gnome", name: "会議 → タスク", description: "Google Meet の Gemini メモから自分の担当をカードにする。",
+      schedule: "10分ごと(8時〜)。Gemini メモのメールが届いたときも起動",
       launchdLine: l10n.automationsLaunchd(.loaded) + " · " + l10n.automationsExitCode(0), launchdTone: .ok,
       heartbeatLine: l10n.automationsHeartbeat("12/1 11:10"), days: runs,
       unreadableNote: l10n.automationsUnreadable(2), promptGroups: groups, selectedPrompt: skill,
@@ -541,7 +542,7 @@ nonisolated extension AutomationsFacts {
 }
 
 nonisolated extension PreviewBoard {
-  /// The seed with the 定期実行 sheet showing `automations`, and TB-3's timeline carrying the scheduler row that opens it.
+  /// The seed with the 定期実行 tab showing `automations`, and TB-3's timeline carrying the scheduler row that opens it.
   public static func withAutomations(_ automations: AutomationsFacts, language: AppLanguage = .ja) -> PreviewBoard {
     var board = seed(language: language)
     board.automations = automations

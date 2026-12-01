@@ -115,12 +115,6 @@ public final class UpdatePrompt {
   init() {}
 }
 
-/// Identity of the open 定期実行 sheet (`Sheet.automations`); the content is derived from `Gnome.automationsFacts`.
-@MainActor @Observable
-public final class AutomationsSheet {
-  init() {}
-}
-
 /// The product version as text (`MCPVersion.current`): one derivation for the facts and the fixture.
 nonisolated enum ProductVersion {
   static var text: String { MCPVersion.current.description }

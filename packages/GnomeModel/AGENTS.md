@@ -56,8 +56,9 @@ apply; these add to them.
   `showRecentCompleted()`); the folded columns persist in `Preferences.collapsedColumns` (written only by
   `collapseColumn` / `expandColumn`). **[test]** (`CompletedWindowTests`, `CollapsedColumnsTests`)
 - **M15** 定期実行 ([docs/AUTOMATIONS.md](../../docs/AUTOMATIONS.md)): `AutomationsModel` reads through `AutomationReader` (read-only; a manifest
-  or record that does not parse is a value, never a crash) at launch, on app activation and when the sheet opens, with a generation
-  counter. `Gnome.automationsFacts` is the sheet's one value (chips resolve cards in the current index); the task id -> touches index
+  or record that does not parse is a value, never a crash) at launch, on app activation, when Settings appears and when the 定期実行 tab is selected, with a generation
+  counter. `Gnome.automationsFacts` is the tab's one value (chips resolve cards in the current index); the task id -> touches index
   built from the same read feeds `TimelineRow.automation` in `InspectorFacts`, merged by time with the stored rows. A chip selects its
-  card through `Gnome.openFromAutomations` (`dismissSheet` + `open`). Prompt and log text load lazily (256 KB / 300 lines).
+  card through `Gnome.openFromAutomations` (`open` only: Settings is a window, not a sheet). `Gnome.settingsTab` (`SettingsTab`, five
+  tabs) is transient, written only by `selectSettingsTab(_:)`; `showAutomations(scheduler:run:)` sets it and bumps `settingsRequest`. Prompt and log text load lazily (256 KB / 300 lines).
   **[test]** (`AutomationsModelTests`, `AutomationReaderTests`)
