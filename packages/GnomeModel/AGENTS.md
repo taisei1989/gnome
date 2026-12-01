@@ -2,7 +2,7 @@
 
 All app state and policy, with NO UI framework: `Gnome` (the one state owner and every intent), `AppCommand` (the command
 table), `BoardIndex` (derived once per snapshot), the presentation values and functions (`Presentation`, `L10n`),
-`Attention`, `LocalClock`, `Preferences`, `RunSession`, `IntegrationsModel`, `ContextModel`. It is the only module that talks to the
+`Attention`, `LocalClock`, `Preferences`, `RunSession`, `IntegrationsModel`, `ContextModel`, `AutomationsModel`. It is the only module that talks to the
 store, the integrations and the installer, and it hides all of them. Root rules ([AGENTS.md](../../AGENTS.md), A-rules)
 apply; these add to them.
 
@@ -30,7 +30,7 @@ apply; these add to them.
   **[build]** (exhaustive switches) + **[test]** (every spec is complete; no bare menu shortcut)
 - **M8** Async work is owned here: unstructured tasks are created only by `Gnome.spawn` (`Gnome.swift`). `index` is
   assigned only in `Gnome.receive(_:)`, and an intent never adopts `CommandResult.board`; the new snapshot arrives
-  through `store.events()`. The sub-models (`Attention`, `IntegrationsModel`, `ContextModel`) never create tasks: `Gnome` hands them its
+  through `store.events()`. The sub-models (`Attention`, `IntegrationsModel`, `ContextModel`, `AutomationsModel`) never create tasks: `Gnome` hands them its
   `spawn` as a `Spawn` closure. **[tool]** (`banned` `model-owned-tasks`, `index-writer`) + **[build]** + **[test]**
 - **M9** No `SwiftUI`, no `AppKit`: the model runs headless under `swift test` and the shell can change without it.
   **[tool]** (repo-checks `imports`, `layers`)
@@ -55,3 +55,9 @@ apply; these add to them.
   `ColumnFacts.count` includes them. `showsAllCompleted` is transient (written only by `showAllCompleted()` /
   `showRecentCompleted()`); the folded columns persist in `Preferences.collapsedColumns` (written only by
   `collapseColumn` / `expandColumn`). **[test]** (`CompletedWindowTests`, `CollapsedColumnsTests`)
+- **M15** 定期実行 ([docs/AUTOMATIONS.md](../../docs/AUTOMATIONS.md)): `AutomationsModel` reads through `AutomationReader` (read-only; a manifest
+  or record that does not parse is a value, never a crash) at launch, on app activation and when the sheet opens, with a generation
+  counter. `Gnome.automationsFacts` is the sheet's one value (chips resolve cards in the current index); the task id -> touches index
+  built from the same read feeds `TimelineRow.automation` in `InspectorFacts`, merged by time with the stored rows. A chip selects its
+  card through `Gnome.openFromAutomations` (`dismissSheet` + `open`). Prompt and log text load lazily (256 KB / 300 lines).
+  **[test]** (`AutomationsModelTests`, `AutomationReaderTests`)

@@ -34,3 +34,7 @@ render and forward; they decide nothing. Root rules ([AGENTS.md](../../AGENTS.md
   `.checkForUpdates` and `.installUpdate` through `CommandButton`; the sidebar offer row calls `gnome.presentUpdatePrompt()` and
   exists only while `gnome.updateFacts.offer` does; the release notes are plain text in `ReleaseNotesBox`. **[test]** (snapshots,
   the command-surface tests) + **[prose]**
+- **U10** 定期実行: `AutomationsSheetView` frames the standalone `AutomationsView` (`Automations.swift`); both read
+  `gnome.automationsFacts` and forward verbs to `gnome.automations` / `gnome.openFromAutomations`. File text (prompts, logs, summaries)
+  is `Text(verbatim:)`, never Markdown. The sheet opens only through `AppCommand.showAutomations` (menu, toolbar, sidebar footer) or the
+  card timeline row (`gnome.presentAutomations(scheduler:run:)`). **[test]** (snapshots, the command-surface tests)
