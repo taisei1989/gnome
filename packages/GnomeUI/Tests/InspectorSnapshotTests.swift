@@ -78,8 +78,8 @@ extension GnomeUISuite {
     @Test func titleAndDescriptionReadView() {
       let title = section("inspector-title", height: 120) { facts, _ in TitleField(issue: facts) }
       Expect.rendered(title, width: width, height: 120, minInk: 0.01)
-      let read = section("inspector-description-read", height: 240) { facts, _ in DescriptionSection(issue: facts) }
-      Expect.rendered(read, width: width, height: 240, minInk: 0.01)
+      let read = section("inspector-description-read", height: 400) { facts, _ in DescriptionSection(issue: facts) }
+      Expect.rendered(read, width: width, height: 400, minInk: 0.01)
       let empty = section("inspector-description-empty", number: 1, height: 100) { facts, _ in
         DescriptionSection(issue: facts)
       }
@@ -87,10 +87,10 @@ extension GnomeUISuite {
     }
 
     @Test func descriptionEditMode() {
-      let edit = section("inspector-description-edit", height: 260) { facts, _ in
+      let edit = section("inspector-description-edit", height: 420) { facts, _ in
         DescriptionSection(issue: facts, editing: .init(token: 1, caret: nil))
       }
-      Expect.rendered(edit, width: width, height: 260, minInk: 0.01)
+      Expect.rendered(edit, width: width, height: 420, minInk: 0.01)
     }
 
     @Test func propertiesStatusDueTagsAndLinks() {
