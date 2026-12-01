@@ -134,8 +134,11 @@ nonisolated public enum TagPalette {
 
   public static var count: Int { swatches.count }
 
-  public static func color(index: Int) -> Color {
-    Color(nsColor: NSColor(srgbHex: swatches[((index % swatches.count) + swatches.count) % swatches.count]))
+  public static func color(index: Int) -> Color { Color(nsColor: nsColor(index: index)) }
+
+  /// The swatch as an `NSColor` (the menu dot draws with it).
+  static func nsColor(index: Int) -> NSColor {
+    NSColor(srgbHex: swatches[((index % swatches.count) + swatches.count) % swatches.count])
   }
 
   /// The palette slot of a tag (02 section A.8, reference `tagColor`): a 31-multiplier hash over the Unicode scalars
@@ -188,6 +191,11 @@ nonisolated public enum Metric {
   public static let hiddenPanelWidth: CGFloat = 200
   public static let hiddenRowHeight: CGFloat = 32
   public static let hiddenIssueRowHeight: CGFloat = 28
+  /// The disclosure chevron of a hidden-panel row and of a list group header (a 9 pt SF Symbol, like the chip's x).
+  public static let disclosureGlyph: CGFloat = 9
+  /// The issue rows of an expanded status start under the status name: the disclosure chevron, the status glyph and the two
+  /// 8 pt gaps of the row above.
+  public static var hiddenIssueIndent: CGFloat { disclosureGlyph + glyphStatus + 16 }
 
   /// The visible columns share the viewport minus the hidden panel (when there is one) and the gaps between all the
   /// surfaces, each at least `columnMinWidth` (below that the board scrolls). With no hidden panel and four columns this
@@ -208,19 +216,26 @@ nonisolated public enum Metric {
   public static let listMaxChips = 3
   /// The created-date column of a row (`11月30日`, tabular digits), so the dates line up.
   public static let listCreatedWidth: CGFloat = 72
+  /// The no-priority dashes of a row are drawn dimmed: most issues have no priority, and the row should not shout it.
+  public static let listNoPriorityOpacity: Double = 0.5
 
   /// The active-filter bar under the toolbar: one chip per active facet, `chipHeight` tall.
   public static let filterBarInsets = EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16)
   public static let filterBarGap: CGFloat = 6
   public static var filterBarHeight: CGFloat { filterBarInsets.top + chipHeight + filterBarInsets.bottom }
+  /// An active-filter chip is `title: every selected value`, so it may grow past a label chip's 180 pt before it truncates.
+  public static let filterChipMaxWidth: CGFloat = 320
 
   /// The status and priority palette (a search field over a list of glyph + name + shortcut digit rows) and the
   /// created-date range popover.
   public static let paletteWidth: CGFloat = 280
   public static let paletteSearchHeight: CGFloat = 40
   public static let paletteRowHeight: CGFloat = 32
-  public static let palettePadding = EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4)
+  public static let palettePadding = EdgeInsets(top: 4, leading: 6, bottom: 8, trailing: 6)
   public static let paletteDigitWidth: CGFloat = 20
+  /// The highlighted row of the palette is the accent at this opacity: a neutral grey would vanish on the sheet's own
+  /// translucent background in one of the two appearances.
+  public static let paletteHighlightOpacity: Double = 0.12
   public static let customRangeWidth: CGFloat = 280
 
   /// The board column keeps at least 1.5 columns visible between sidebar and inspector (measured in the
