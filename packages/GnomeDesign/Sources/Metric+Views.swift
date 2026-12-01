@@ -14,6 +14,8 @@ nonisolated extension Metric {
   public static let glyphWorkspaceMark: CGFloat = 18
   /// `.nav-item` Issues glyph: 16.
   public static let glyphNavIssues: CGFloat = 16
+  /// NEW (Gnome only): a priority glyph, drawn in the same 14 pt box as a status glyph.
+  public static let glyphPriority: CGFloat = 14
   /// `.card-meta` svg is forced to 12 x 12 (A.5).
   public static let glyphCardMeta: CGFloat = 12
   /// The card's agent sparkle: 14 (A.5).

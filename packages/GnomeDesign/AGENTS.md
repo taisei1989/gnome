@@ -29,3 +29,8 @@ Domain-free. Root rules ([AGENTS.md](../../AGENTS.md), A-rules) apply; these add
   Its invariants I1-I5 (no state write while marked text exists, no clobbering while focused, Return/Escape only after
   IME resolution, one commit per session, window deactivation does not end editing) are tests that type Japanese.
   **[build]** (no submit callback) + **[test]**
+- **D9** Glyph art has two directories. `Sources/Glyphs/` is the byte-identical copy of `docs/spec/icons` (a drift-guard
+  test compares them); Gnome's own art (In Review, Canceled and Duplicate, the five priority glyphs) is in
+  `Sources/GlyphsGnome/` and never goes into the reference copy. Fixed colours with no `style.css` rule (In Review green,
+  Canceled and Duplicate grey) are baked into the SVG like Done's, not added to `GnomeColor`, so the parity test stays
+  exactly as strict; tinted glyphs carry a `GnomeColor` as `fixedTint`. **[test]** (`GlyphTests`, `StatusPriorityGlyphTests`)
