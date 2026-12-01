@@ -59,7 +59,7 @@ extension GnomeUISuite {
       layers.append(
         Snapshot.Layer(
           rep: Snapshot.render(mode: mode, size: CGSize(width: boardWidth, height: bodyHeight)) {
-            BoardView().environment(gnome).background(GnomeColor.bg.color).tint(GnomeColor.accent.color)
+            BoardContent().environment(gnome).background(GnomeColor.bg.color).tint(GnomeColor.accent.color)
           }, origin: CGPoint(x: sidebarWidth, y: Self.titleBar)))
       if inspectorOpen {
         layers.append(
@@ -97,7 +97,9 @@ extension GnomeUISuite {
             let viewport =
               size.width - Metric.sidebarWidth.ideal - Metric.boardPadding.leading - Metric.boardPadding.trailing
             let visible = Fixture.gnome().visibleStatuses
-            let width = Metric.visibleColumnWidth(viewport: viewport, columns: visible.count, hiddenPanel: false)
+            let hasPanel = Fixture.gnome().hiddenPanel != nil
+            let width = Metric.visibleColumnWidth(
+              viewport: viewport, columns: visible.count, hiddenPanel: hasPanel)
             func columnX(_ status: StatusID) -> CGFloat {
               let index = visible.firstIndex(of: status) ?? 0
               return Metric.sidebarWidth.ideal + Metric.boardPadding.leading + CGFloat(index)
@@ -109,6 +111,28 @@ extension GnomeUISuite {
             Expect.contains(
               shot, .accent, in: CGRect(x: columnX(.done), y: 60, width: 40, height: 40), tolerance: 0.1, "Done glyph")
           }
+        }
+      }
+    }
+
+    @Test(
+      .enabled("needs a display that holds a 1280 pt window (CI has 1024x768)") {
+        await Snapshot.displayHolds(MainWindowSnapshots.wide)
+      })
+    func realWindowInTheListLayoutAt928And1280() {
+      for mode in Snapshot.plainModes {
+        for (name, size) in [("main-928-list", Self.narrow), ("main-1280-list", Self.wide)] {
+          let gnome = Fixture.gnome(board: .withEveryStatus)
+          gnome.perform(.setLayout(.list))
+          let shot = realWindow(name, size: size, mode: mode, gnome: gnome)
+          Expect.rendered([shot], width: Int(size.width), height: Int(size.height), minInk: 0.02)
+          // the In Progress group's glyph (--warn) is in the list, under the toolbar
+          Expect.contains(
+            shot, .warn,
+            in: CGRect(
+              x: Metric.sidebarWidth.ideal, y: Self.titleBar, width: size.width - Metric.sidebarWidth.ideal, height: 400
+            ),
+            tolerance: 0.1, "In Progress group glyph")
         }
       }
     }
@@ -164,7 +188,8 @@ extension GnomeUISuite {
           // minimum, so In Progress starts at the arithmetic's x.
           let board = size.width - Metric.sidebarWidth.ideal
           let viewport = board - Metric.boardPadding.leading - Metric.boardPadding.trailing
-          let each = Metric.visibleColumnWidth(viewport: viewport, columns: visible.count, hiddenPanel: false)
+          let each = Metric.visibleColumnWidth(
+            viewport: viewport, columns: visible.count, hiddenPanel: gnome.hiddenPanel != nil)
           let headerY = Self.titleBar + Metric.boardPadding.top + Metric.columnHeaderHeight / 2
           let inProgressIndex = visible.firstIndex(of: .inProgress) ?? 0
           let inProgressX =
@@ -186,6 +211,60 @@ extension GnomeUISuite {
             at: Snapshot.directory.appending(path: "main-strip-\(width)-\(mode.rawValue).png"))
         }
       }
+    }
+
+    /// The strips are intermediates, not deliverables.
+    private func removeStrips(modes: [Snapshot.Mode]) {
+      for mode in modes {
+        for width in ["928", "1280"] {
+          try? FileManager.default.removeItem(
+            at: Snapshot.directory.appending(path: "main-strip-\(width)-\(mode.rawValue).png"))
+        }
+      }
+    }
+
+    @Test func composedListLayoutAt928And1280() {
+      for mode in Snapshot.plainModes {
+        for (width, size) in [("928", Self.narrow), ("1280", Self.wide)] {
+          for open in [false, true] {
+            let gnome = Fixture.gnome(open: open ? "TB-5" : nil, board: .withEveryStatus)
+            gnome.perform(.setLayout(.list))
+            let strip = realWindow("main-strip-\(width)", size: size, mode: mode, gnome: gnome)
+            let shot = composed(
+              "main-composed-\(width)-list-inspector-\(open ? "open" : "closed")", size: size, mode: mode,
+              inspectorOpen: open, titleStrip: strip, gnome: gnome)
+            Expect.rendered([shot], width: Int(size.width), height: Int(size.height), minInk: 0.02)
+            // the In Progress group's glyph (--warn) is in the content area, under the toolbar
+            let boardWidth = size.width - Metric.sidebarWidth.ideal - (open ? Metric.inspectorWidth.min : 0)
+            Expect.contains(
+              shot, .warn,
+              in: CGRect(x: Metric.sidebarWidth.ideal, y: Self.titleBar, width: boardWidth, height: 400),
+              tolerance: 0.1,
+              "In Progress group glyph")
+          }
+        }
+      }
+      removeStrips(modes: Snapshot.plainModes)
+    }
+
+    @Test func composedBoardWithTheHiddenColumnsPanelAndAFilterAt928And1280() {
+      for mode in Snapshot.plainModes {
+        for (width, size) in [("928", Self.narrow), ("1280", Self.wide)] {
+          let gnome = Fixture.gnome(board: .withEveryStatus)
+          gnome.perform(.hideColumn(.inReview))
+          gnome.perform(.hideColumn(.done))
+          gnome.setHiddenRowExpanded(.canceled, true)
+          gnome.setPriorityFilter(.high, selected: true)
+          gnome.setPriorityFilter(nil, selected: true)
+          let strip = realWindow("main-strip-\(width)", size: size, mode: mode, gnome: gnome)
+          let shot = composed(
+            "main-composed-\(width)-hidden-panel-filtered", size: size, mode: mode, inspectorOpen: false,
+            titleStrip: strip, gnome: gnome)
+          Expect.rendered([shot], width: Int(size.width), height: Int(size.height), minInk: 0.02)
+          #expect(gnome.hiddenPanel != nil && gnome.filterFacts.chips.count == 1)
+        }
+      }
+      removeStrips(modes: Snapshot.plainModes)
     }
 
     @Test(.tags(.timing)) func openingAndClosingCardsAt930PointsKeepsTheWindowWidth() throws {
