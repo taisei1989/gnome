@@ -25,35 +25,41 @@ nonisolated public enum TextRole: CaseIterable, Sendable {
   case metaMedium  // 12 / 500: run sheet task id
   case chip  // 11.5 / 400
   case cardTitle  // 13.5 / 500 / 1.4
-  case prose  // 13 / 400 / 1.55: description, timeline card body, composer, run message
+  case prose  // 13 / 400 / 1.55: timeline card body, composer, run message
+  case description  // 16 / 400 / 1.8 + 8 pt paragraph gap: inspector description (read view and edit mode)
   case runError  // 12.5 / 400
   case sheetTitle  // 15 / 600
   case newIssueTitle  // 17 / 600 / 1.3
-  case panelTitle  // 20 / 600 / 1.3 (the -0.3 tracking is DROPPED: SF Pro Display tightens itself)
+  case panelTitle  // 24 / 600 / 1.3 (the -0.3 tracking is DROPPED: SF Pro Display tightens itself)
   case mono  // 12 / 400 / 1.55 SF Mono: paths, copy boxes
   case monoHint  // 12 / 400 / 1.4 SF Mono: project root under the run sheet picker
   case monogram  // 10.5 / 600 / 1.0: provider monogram tile
   case favicon  // 11.5 / 600 / 14 pt fixed: link favicon letter tile (.fav-tile)
 
   /// (size, weight, CSS unitless line-height) per role: the whole table.
-  private var spec: (size: CGFloat, weight: Font.Weight, nsWeight: NSFont.Weight, lineHeight: CGFloat) {
+  private var spec:
+    (
+      size: CGFloat, weight: Font.Weight, nsWeight: NSFont.Weight, lineHeight: CGFloat, paragraphSpacing: CGFloat
+    )
+  {
     switch self {
-    case .body: (13, .regular, .regular, 1.45)
-    case .bodyMedium: (13, .medium, .medium, 1.45)
-    case .bodySemibold: (13, .semibold, .semibold, 1.45)
-    case .meta: (12, .regular, .regular, 1.45)
-    case .metaMedium: (12, .medium, .medium, 1.45)
-    case .chip: (11.5, .regular, .regular, 1.45)
-    case .cardTitle: (13.5, .medium, .medium, 1.4)
-    case .prose: (13, .regular, .regular, 1.55)
-    case .runError: (12.5, .regular, .regular, 1.45)
-    case .sheetTitle: (15, .semibold, .semibold, 1.45)
-    case .newIssueTitle: (17, .semibold, .semibold, 1.3)
-    case .panelTitle: (20, .semibold, .semibold, 1.3)
-    case .mono: (12, .regular, .regular, 1.55)
-    case .monoHint: (12, .regular, .regular, 1.4)
-    case .monogram: (10.5, .semibold, .semibold, 1.0)
-    case .favicon: (11.5, .semibold, .semibold, 14 / 11.5)
+    case .body: (13, .regular, .regular, 1.45, 0)
+    case .bodyMedium: (13, .medium, .medium, 1.45, 0)
+    case .bodySemibold: (13, .semibold, .semibold, 1.45, 0)
+    case .meta: (12, .regular, .regular, 1.45, 0)
+    case .metaMedium: (12, .medium, .medium, 1.45, 0)
+    case .chip: (11.5, .regular, .regular, 1.45, 0)
+    case .cardTitle: (13.5, .medium, .medium, 1.4, 0)
+    case .prose: (13, .regular, .regular, 1.55, 0)
+    case .description: (16, .regular, .regular, 1.8, paragraphSpacing: 8)
+    case .runError: (12.5, .regular, .regular, 1.45, 0)
+    case .sheetTitle: (15, .semibold, .semibold, 1.45, 0)
+    case .newIssueTitle: (17, .semibold, .semibold, 1.3, 0)
+    case .panelTitle: (24, .semibold, .semibold, 1.3, 0)
+    case .mono: (12, .regular, .regular, 1.55, 0)
+    case .monoHint: (12, .regular, .regular, 1.4, 0)
+    case .monogram: (10.5, .semibold, .semibold, 1.0, 0)
+    case .favicon: (11.5, .semibold, .semibold, 14 / 11.5, 0)
     }
   }
 
@@ -65,6 +71,8 @@ nonisolated public enum TextRole: CaseIterable, Sendable {
   public var lineHeightMultiplier: CGFloat { spec.lineHeight }
   /// The CSS line box in points: `size * lineHeightMultiplier` (13 px at 1.45 is 18.85 pt).
   public var lineHeightPoints: CGFloat { spec.size * spec.lineHeight }
+  /// Extra space after every paragraph (a line break in the text), empty ones included.
+  public var paragraphSpacing: CGFloat { spec.paragraphSpacing }
   public var isMonospaced: Bool { self == .mono || self == .monoHint }
   /// Roles that render numbers use tabular digits (reference `font-variant-numeric: tabular-nums`).
   public var usesTabularDigits: Bool { self == .meta }
@@ -83,6 +91,7 @@ nonisolated public enum TextRole: CaseIterable, Sendable {
     let style = NSMutableParagraphStyle()
     style.minimumLineHeight = lineHeightPoints
     style.maximumLineHeight = lineHeightPoints
+    style.paragraphSpacing = paragraphSpacing
     return style
   }
 

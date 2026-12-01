@@ -33,7 +33,7 @@
 //   // description edit mode: focus with the caret on appear, Esc commits and leaves edit mode
 //   GrowingTextView(.committed(value: text) { gnome.setDescription(id, $0) }, placeholder: L10n.addDescription,
 //                   returnKey: .newline, escapeKey: .endEditing, minHeight: 88, textColor: .muted)
-//     .focus(.init(token: 1, caret: caret)).onEndEditing { editing = false }.textRole(.prose)
+//     .focus(.init(token: 1, caret: caret)).onEndEditing { editing = false }.textRole(.description)
 
 public import AppKit
 public import SwiftUI

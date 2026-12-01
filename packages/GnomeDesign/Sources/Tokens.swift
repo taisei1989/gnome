@@ -213,6 +213,8 @@ nonisolated public enum Metric {
   public static let iconButton: CGFloat = 28
   public static let inspectorPadding = EdgeInsets(top: 20, leading: 24, bottom: 24, trailing: 24)
   public static let sectionSpacing: CGFloat = 24
+  /// Gap between the title and the 16 pt description, which has a taller line box than the 13 pt prose it replaced.
+  public static let descriptionTopSpacing: CGFloat = 12
   public static let subRowHeight: CGFloat = 32
   public static let timelineRowHeight: CGFloat = 24
   /// Gnome-only (style.css `.link-row` was min 36 = 4 + 28 + 4 inside a bordered box): the native link row has no box,

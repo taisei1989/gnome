@@ -44,8 +44,8 @@ extension GnomeUISuite {
         Expect.pixel(shot, x: 4, y: 700, is: .bg, "inspector background")
         // the run row's `T3 Code で開く` inline link is accent text; the In Progress glyph is --warn
         Expect.contains(
-          shot, .accent, in: CGRect(x: 280, y: 708, width: 200, height: 50), tolerance: 0.15, "T3 Code link")
-        Expect.contains(shot, .warn, in: CGRect(x: 20, y: 300, width: 400, height: 220), tolerance: 0.1, "status glyph")
+          shot, .accent, in: CGRect(x: 280, y: 865, width: 200, height: 30), tolerance: 0.15, "T3 Code link")
+        Expect.contains(shot, .warn, in: CGRect(x: 20, y: 450, width: 400, height: 40), tolerance: 0.1, "status glyph")
       }
     }
 
@@ -78,8 +78,8 @@ extension GnomeUISuite {
     @Test func titleAndDescriptionReadView() {
       let title = section("inspector-title", height: 120) { facts, _ in TitleField(issue: facts) }
       Expect.rendered(title, width: width, height: 120, minInk: 0.01)
-      let read = section("inspector-description-read", height: 240) { facts, _ in DescriptionSection(issue: facts) }
-      Expect.rendered(read, width: width, height: 240, minInk: 0.01)
+      let read = section("inspector-description-read", height: 400) { facts, _ in DescriptionSection(issue: facts) }
+      Expect.rendered(read, width: width, height: 400, minInk: 0.01)
       let empty = section("inspector-description-empty", number: 1, height: 100) { facts, _ in
         DescriptionSection(issue: facts)
       }
@@ -87,10 +87,10 @@ extension GnomeUISuite {
     }
 
     @Test func descriptionEditMode() {
-      let edit = section("inspector-description-edit", height: 260) { facts, _ in
+      let edit = section("inspector-description-edit", height: 420) { facts, _ in
         DescriptionSection(issue: facts, editing: .init(token: 1, caret: nil))
       }
-      Expect.rendered(edit, width: width, height: 260, minInk: 0.01)
+      Expect.rendered(edit, width: width, height: 420, minInk: 0.01)
     }
 
     @Test func propertiesStatusDueTagsAndLinks() {
