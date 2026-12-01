@@ -50,13 +50,18 @@ struct T3Rig {
     server.setHandler(T3Rig.healthyEndpoint)
   }
 
+  /// The budgets are raised far beyond the parallel pass's worker stall (about 40 s on a 3-core runner), so only the
+  /// `.timing` budget tests, which build their own `engine`, can end on a budget.
   func bridge(environment: [String: String] = [:]) -> T3Bridge {
     let processes = ProcessRunner(
       environment: ["HOME": temp.file("nohome"), "PATH": "/usr/bin:/bin", "T3_BIN": t3].merging(environment) { _, new in
         new
       },
       searchPrefix: [])
-    return T3Bridge(t3Home: home, processes: processes, opener: opener, session: session)
+    var engine = T3Engine(t3Home: home, processes: processes, opener: opener, session: session)
+    engine.catalogBudget = .seconds(300)
+    engine.startBudget = .seconds(300)
+    return T3Bridge(engine: engine)
   }
 
   func engine(catalogBudget: Duration = .seconds(30), startBudget: Duration = .seconds(90)) -> T3Engine {

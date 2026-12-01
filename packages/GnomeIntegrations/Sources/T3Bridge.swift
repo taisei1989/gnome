@@ -106,6 +106,10 @@ public struct T3Bridge: T3Bridging {
     engine = T3Engine(t3Home: t3Home, processes: processes, opener: opener, session: session ?? T3Engine.makeSession())
   }
 
+  /// Tests wrap an engine whose budgets they chose: a test that is not about the budget raises it, because the parallel
+  /// pass can stall every worker thread for about 40 s on a 3-core runner, longer than the 30 s catalog budget.
+  init(engine: T3Engine) { self.engine = engine }
+
   public func catalog() async throws(BridgeError) -> T3Catalog { try await engine.catalog() }
 
   public func start(_ request: StartRequest) async throws(BridgeError) -> StartedThread {
