@@ -42,6 +42,8 @@ struct AppServices: Sendable {
   var processID: Int32 = 0
   /// The OAuth client this build signs in to Google with (Info.plist, `GoogleClient`). nil: Settings asks for the user's own.
   var googleClient: GoogleClient?
+  /// The owner's schedulers (docs/AUTOMATIONS.md), read from `<board dir>/automations`. nil: a service bundle that reads none.
+  var automations: AutomationReader?
 
   /// The session the Google connector talks through (the Drive API and the token endpoint both carry a Bearer or
   /// a secret): ephemeral, with no URL cache and no cookie store, so none of it is cached or kept as a cookie.
@@ -104,6 +106,9 @@ struct AppServices: Sendable {
       updateEligibility: AppUpdater.eligibility(
         bundlePath: bundle.bundleURL.path, home: home, isReleaseBuild: isRelease && updater != nil),
       bundlePath: bundle.bundleURL.path, processID: ProcessInfo.processInfo.processIdentifier,
-      googleClient: GoogleClient(bundle: bundle))
+      googleClient: GoogleClient(bundle: bundle),
+      automations: AutomationReader(
+        directory: location.directory + "/automations", home: home,
+        launchctl: { await processes.run("/bin/launchctl", $0, timeout: .seconds(5)) }))
   }
 }
