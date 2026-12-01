@@ -561,10 +561,12 @@ struct ActivityRow: View {
           Image(systemName: "clock.arrow.2.circlepath").foregroundStyle(GnomeColor.secondary.color)
             .frame(width: Metric.timelineIconCell.width, height: Metric.timelineIconCell.height)
             .accessibilityHidden(true)
-          Text(verbatim: label)
-          Text(verbatim: source.isEmpty ? time : time + " · " + source).lineLimit(1)
-            .foregroundStyle(GnomeColor.tertiary.color)
+          Text(verbatim: label).lineLimit(1)
+          if !source.isEmpty {
+            Text(verbatim: source).lineLimit(1).truncationMode(.tail).foregroundStyle(GnomeColor.tertiary.color)
+          }
           Spacer(minLength: 0)
+          Text(verbatim: time).foregroundStyle(GnomeColor.tertiary.color)
         }
         .textRole(.meta).foregroundStyle(GnomeColor.secondary.color).frame(minHeight: Metric.timelineRowHeight)
         .contentShape(.rect)

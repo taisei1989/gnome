@@ -580,7 +580,7 @@ public final class AutomationsModel {
     }
     return AutomationsFacts.RunRow(
       id: id, runID: record.at, time: time, badge: badge, isFailure: record.status == .failed,
-      trigger: record.trigger ?? "", summary: record.summary, tasks: chips,
+      trigger: record.trigger.map(l10n.automationsTrigger) ?? "", summary: record.summary, tasks: chips,
       skippedLabel: record.skipped.isEmpty ? nil : l10n.automationsSkipped(record.skipped.count),
       skipped: record.skipped, error: record.status == .failed ? record.error : nil,
       cost: record.costUsd.map(l10n.automationsCost), isHighlighted: record.at == highlightedRun)

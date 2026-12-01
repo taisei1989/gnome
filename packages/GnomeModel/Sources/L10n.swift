@@ -810,6 +810,15 @@ nonisolated extension L10n {
     default: automationsActionUpdated
     }
   }
+  /// A run record's `trigger`: the known words in the active language, any other word as written.
+  public func automationsTrigger(_ word: String) -> String {
+    switch word {
+    case "schedule": pick(ja: "定期", en: "Scheduled")
+    case "mail": pick(ja: "メール", en: "Mail")
+    case "manual": pick(ja: "手動", en: "Manual")
+    default: word
+    }
+  }
   public var automationsChipNotOnBoard: String { pick(ja: "ボードにありません", en: "Not on the board") }
   public func automationsChipHelp(_ id: String) -> String { pick(ja: "\(id) を開く", en: "Open \(id)") }
   public func automationsCost(_ usd: Double) -> String {
