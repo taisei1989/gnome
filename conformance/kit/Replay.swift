@@ -314,13 +314,16 @@ public enum Verdict {
   ) -> [String] {
     var expected = Normalizer(clock: clockDomain(scenario))
     var actual = Normalizer(clock: clockDomain(scenario))
-    let golden = scenario.expectedReplies.map { expected.normalize($0) }
+    // The scenario-independent rewrites of the registry (D19, D20) come first: they change the golden text itself.
+    let golden = scenario.expectedReplies.map { expected.normalize(registry.rewritten($0)) }
     let got = run.replies.map { actual.normalize($0) }
     // Files, in the transcript's order, after the replies (the same numbering order on both sides).
     var goldenFiles: [String: String] = [:]
     var gotFiles: [String: String] = [:]
     for name in scenario.expectedFileOrder {
-      if let value = scenario.expectedFiles[name] { goldenFiles[name] = expected.normalize(form(value)) }
+      if let value = scenario.expectedFiles[name] {
+        goldenFiles[name] = expected.normalize(registry.rewritten(form(value)))
+      }
       if let value = run.files[name] { gotFiles[name] = actual.normalize(form(value)) }
     }
     for (name, value) in run.files.sorted(by: { $0.key < $1.key }) where gotFiles[name] == nil {
