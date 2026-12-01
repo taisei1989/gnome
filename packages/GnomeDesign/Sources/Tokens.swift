@@ -170,20 +170,8 @@ nonisolated public enum Metric {
   public static let cardPadding = EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
   public static let cardSpacing: CGFloat = 8
   public static let cardInnerSpacing: CGFloat = 6
-  /// NEW (Gnome only, no reference rule): a collapsed column's strip, wide enough for the 28 pt icon button of its header.
-  public static let columnCollapsedWidth: CGFloat = 40
   /// NEW (Gnome only, no reference rule): the footer row at the end of a column body (the Done column's hidden count).
   public static let columnFooterInsets = EdgeInsets(top: 4, leading: 8, bottom: 8, trailing: 8)
-
-  /// The width of each EXPANDED column when `collapsed` of `columns` are strips: the viewport minus the strips and the
-  /// gaps, shared equally, never below `columnMinWidth` (below that the board scrolls). With nothing collapsed this is
-  /// the reference rule, max(232, (w - 3 gaps) / 4). With every column collapsed there is no expanded column to size.
-  public static func expandedColumnWidth(viewport: CGFloat, columns: Int, collapsed: Int) -> CGFloat {
-    let expanded = columns - collapsed
-    guard expanded > 0 else { return columnMinWidth }
-    let free = viewport - CGFloat(collapsed) * columnCollapsedWidth - CGFloat(columns - 1) * columnGap
-    return max(columnMinWidth, free / CGFloat(expanded))
-  }
 
   // MARK: Backlog card, hidden columns, list, filter bar, palette (NEW, Gnome only, no reference rule)
 
