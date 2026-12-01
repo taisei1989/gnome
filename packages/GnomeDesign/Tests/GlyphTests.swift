@@ -11,6 +11,8 @@ struct GlyphTests {
 
   private static let iconsDirectory = Repo.file("docs/spec/icons")
   private static let packageDirectory = Repo.file("packages/GnomeDesign/Sources/Glyphs")
+  /// Gnome's own art (In Review, Canceled, Duplicate, the priorities): no reference icon, so no drift guard.
+  private static let gnomeDirectory = Repo.file("packages/GnomeDesign/Sources/GlyphsGnome")
 
   private func fileNames(in directory: URL) throws -> Set<String> {
     Set(try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { !$0.hasPrefix(".") })
@@ -33,11 +35,23 @@ struct GlyphTests {
   }
 
   @Test func theBundleResourceIsTheCopy() throws {
+    let gnomeOnly = try fileNames(in: Self.gnomeDirectory)
     for glyph in GnomeGlyph.allCases {
       let data = try #require(GlyphResources.data(named: glyph.rawValue), "\(glyph.rawValue).svg in Bundle.module")
-      let original = try Data(contentsOf: Self.iconsDirectory.appendingPathComponent(glyph.rawValue + ".svg"))
-      #expect(data == original)
+      let file = glyph.rawValue + ".svg"
+      // the reference glyphs are the docs' bytes; Gnome's own are their own directory's
+      let directory = gnomeOnly.contains(file) ? Self.gnomeDirectory : Self.iconsDirectory
+      #expect(data == (try Data(contentsOf: directory.appendingPathComponent(file))), "\(file)")
     }
+  }
+
+  /// `Glyphs/` stays the reference copy: Gnome's art never shares a name with a reference icon, and every file of
+  /// `GlyphsGnome/` is a glyph of the enum (nothing bundled and unused).
+  @Test func gnomeArtLivesBesideTheReferenceCopyNotInIt() throws {
+    let gnomeOnly = try fileNames(in: Self.gnomeDirectory)
+    #expect(gnomeOnly.isDisjoint(with: try fileNames(in: Self.iconsDirectory)))
+    #expect(gnomeOnly == Set(GnomeGlyph.gnomeOnly.map { $0.rawValue + ".svg" }))
+    #expect(gnomeOnly.count == 8)
   }
 
   // MARK: Glyphs
@@ -70,7 +84,9 @@ struct GlyphTests {
     #expect(GnomeGlyph.workspaceMark.nsImage.size == NSSize(width: 18, height: 18))
     #expect(GnomeGlyph.navIssues.nsImage.size == NSSize(width: 16, height: 16))
     for glyph in [
-      GnomeGlyph.statusBacklog, .statusTodo, .statusInProgress, .statusDone, .calendar, .tag, .link, .agent,
+      GnomeGlyph.statusBacklog, .statusTodo, .statusInProgress, .statusInReview, .statusDone, .statusCanceled,
+      .statusDuplicate, .priorityNone, .priorityUrgent, .priorityHigh, .priorityMedium, .priorityLow, .calendar, .tag,
+      .link, .agent,
     ] {
       #expect(glyph.nsImage.size == NSSize(width: 14, height: 14), "\(glyph)")
     }
@@ -150,6 +166,12 @@ struct GlyphTests {
     #expect(GnomeGlyph.statusTodo.menuTint == .secondary)
     #expect(GnomeGlyph.statusInProgress.menuTint == .warn)
     #expect(GnomeGlyph.statusDone.menuTint == nil)
+    // the fixed-colour statuses draw their own fills; the priorities are tinted templates
+    for glyph in [GnomeGlyph.statusInReview, .statusCanceled, .statusDuplicate] { #expect(glyph.menuTint == nil) }
+    #expect(GnomeGlyph.priorityUrgent.menuTint == .text)
+    for glyph in [GnomeGlyph.priorityNone, .priorityHigh, .priorityMedium, .priorityLow] {
+      #expect(glyph.menuTint == .secondary, "\(glyph)")
+    }
   }
 
   // MARK: Provider logos

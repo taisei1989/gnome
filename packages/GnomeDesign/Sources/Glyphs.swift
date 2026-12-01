@@ -6,6 +6,13 @@
 //     need them: under 0.3 pt stroke difference, and they match system chrome. `calendar`, `tag` and `link` are
 //     custom here because the board draws them at 12 and 14 pt next to custom meta glyphs.
 //
+// Gnome's own art (NEW, no reference icon): the status glyphs In Review, Canceled and Duplicate and the five priority
+// glyphs live in `GlyphsGnome/`, a second resource directory, so `Glyphs/` stays the byte-identical copy of
+// docs/spec/icons that the drift guard compares. Their colours follow the precedent of `status-done.svg`, which bakes its
+// fills into the SVG: In Review is green `#4cb782`, Canceled and Duplicate are a `#95a2b3` disc with a white mark (the
+// grey and the green have no style.css rule, so they are not `GnomeColor` tokens; the parity test is untouched). The
+// priority glyphs are `currentColor` templates with the dimmed bars at 30 % opacity, tinted by `fixedTint`.
+//
 // One SVG feeds BOTH content views (`image(size:)`) and native menus (`menuImage`, `Picker`/`Menu` items accept only
 // Text/Image: custom SwiftUI icon views are dropped there, 05 pitfall 11).
 //
@@ -30,7 +37,15 @@ public enum GnomeGlyph: String, CaseIterable, Sendable {
   case statusBacklog = "status-backlog"
   case statusTodo = "status-todo"
   case statusInProgress = "status-in_progress"
+  case statusInReview = "status-in_review"
   case statusDone = "status-done"
+  case statusCanceled = "status-canceled"
+  case statusDuplicate = "status-duplicate"
+  case priorityNone = "priority-none"
+  case priorityUrgent = "priority-urgent"
+  case priorityHigh = "priority-high"
+  case priorityMedium = "priority-medium"
+  case priorityLow = "priority-low"
   case checklist = "ui-checklist"
   case checklistDone = "ui-checklist-done"
   case agent = "ui-agent"
@@ -38,13 +53,31 @@ public enum GnomeGlyph: String, CaseIterable, Sendable {
   case tag = "ui-tag"
   case link = "ui-link"
 
-  /// Template (tinted by foregroundStyle) unless the SVG has fixed colours.
-  public var isTemplate: Bool { self != .statusDone }
+  /// The glyphs with no reference icon: their SVGs are in `GlyphsGnome/`, not in the drift-guarded `Glyphs/`.
+  static let gnomeOnly: [GnomeGlyph] = [
+    .statusInReview, .statusCanceled, .statusDuplicate, .priorityNone, .priorityUrgent, .priorityHigh, .priorityMedium,
+    .priorityLow,
+  ]
 
-  /// Fixed tint for template glyphs whose reference colour is a token, e.g. In Progress = warn. nil = inherit
-  /// foregroundStyle. (Menus render template images in the menu's text colour, so the warn/accent glyphs are
-  /// pre-tinted non-template copies for menu use.)
-  public var fixedTint: GnomeColor? { self == .statusInProgress ? .warn : nil }
+  /// Template (tinted by foregroundStyle) unless the SVG has fixed colours: Done, In Review, Canceled and Duplicate.
+  public var isTemplate: Bool {
+    switch self {
+    case .statusDone, .statusInReview, .statusCanceled, .statusDuplicate: false
+    default: true
+    }
+  }
+
+  /// Fixed tint for template glyphs whose colour is a token, e.g. In Progress = warn, the priority bars = secondary,
+  /// Urgent = text. nil = inherit foregroundStyle. (Menus render template images in the menu's text colour, so the
+  /// tinted glyphs are pre-tinted non-template copies for menu use.)
+  public var fixedTint: GnomeColor? {
+    switch self {
+    case .statusInProgress: .warn
+    case .priorityNone, .priorityHigh, .priorityMedium, .priorityLow: .secondary
+    case .priorityUrgent: .text
+    default: nil
+    }
+  }
 
   /// The colour baked into `menuImage`: the fixed tint, else `--secondary` (every reference glyph that reaches a menu
   /// is secondary: backlog, todo). nil = the SVG's own colours (done: accent disc, white check).
@@ -102,11 +135,16 @@ private struct GlyphView: View {
 
 /// Loading and drawing of the bundled SVGs. `nonisolated`: the menu-image drawing handlers run wherever AppKit draws.
 nonisolated enum GlyphResources {
+  /// The reference copy (`Glyphs/`, byte-identical to docs/spec/icons), then Gnome's own art (`GlyphsGnome/`).
+  static let directories = ["Glyphs", "GlyphsGnome"]
+
   static func data(named name: String) -> Data? {
-    guard let url = Bundle.module.url(forResource: name, withExtension: "svg", subdirectory: "Glyphs") else {
-      return nil
+    for directory in directories {
+      if let url = Bundle.module.url(forResource: name, withExtension: "svg", subdirectory: directory) {
+        return try? Data(contentsOf: url)
+      }
     }
-    return try? Data(contentsOf: url)
+    return nil
   }
 
   /// A fresh parse of `Glyphs/<name>.svg` (NSImage with its SVG representation), or nil if the resource is missing.

@@ -17,7 +17,7 @@ private struct Observed: Equatable {
   let columns: [ColumnFacts]
   let searched: [ColumnFacts]
   let cards: [IssueID: CardFacts]
-  let sidebarTags: [SidebarRow]
+  let labelOptions: [LabelOption]
   let linkErrorCounts: [LinkErrorCount]
   let children: [IssueID: [String]]
   let parents: [IssueID: String?]
@@ -26,13 +26,13 @@ private struct Observed: Equatable {
   init(_ index: BoardIndex, board: Board, probes: [String]) {
     total = index.total
     columns = StatusID.allCases.map { index.column($0, matching: BoardFilter()) }
-    // the haystack path: a query that matches some tasks and not others, and a tag filter
+    // the haystack path: a query that matches some tasks and not others, and a label facet
     searched =
       StatusID.allCases.map { index.column($0, matching: BoardFilter(query: "alpha")) }
-      + StatusID.allCases.map { index.column($0, matching: BoardFilter(tag: TagKey(JSString("bug")))) }
+      + StatusID.allCases.map { index.column($0, matching: BoardFilter(labels: [TagKey(JSString("bug"))])) }
     let ids = board.tasks.map { IssueID($0.id) }
     cards = Dictionary(uniqueKeysWithValues: ids.compactMap { id in index.card(id).map { (id, $0) } })
-    sidebarTags = index.sidebarTags
+    labelOptions = index.labelOptions
     linkErrorCounts = index.linkErrorCounts
     children = Dictionary(uniqueKeysWithValues: ids.map { ($0, index.subIssues(of: $0).map(\.id.raw.string)) })
     parents = Dictionary(

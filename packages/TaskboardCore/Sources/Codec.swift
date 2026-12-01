@@ -23,6 +23,7 @@ enum WireKey {
   static let title: JSString = "title"
   static let description: JSString = "description"
   static let status: JSString = "status"
+  static let priority: JSString = "priority"
   static let tags: JSString = "tags"
   static let links: JSString = "links"
   static let timeline: JSString = "timeline"
@@ -59,6 +60,7 @@ extension Board {
   /// `parseBoard(text)`: never throws. Bad JSON / non-object / `tasks` not an array -> `.empty`.
   /// Each entry goes through the task parser (invalid ones are dropped, duplicate ids: first wins):
   ///   id `^TB-\d+$`; title trimmed and non-empty; description a string else ""; status valid else "todo";
+  ///   priority a valid id else nil (D20: missing, null, unknown or not a string all mean "no priority");
   ///   tags strings only, normalized; links parsed (invalid dropped, deduped by href, kind recomputed,
   ///   error kept only for state "error" and a string); timeline = `Timeline(parsing:legacyRuns:)`
   ///   (so legacy `runs` migrate); due = canonicalDue (invalid -> nil); source = storedSource
@@ -196,6 +198,7 @@ extension BoardTask {
     self.init(
       id: id, title: title, description: raw[WireKey.description]?.stringValue ?? "",
       status: raw[WireKey.status]?.stringValue.flatMap { Status(id: $0) } ?? .todo,
+      priority: raw[WireKey.priority]?.stringValue.flatMap { Priority(id: $0) },
       tags: TagList(normalizing: (raw[WireKey.tags]?.arrayValue ?? []).compactMap(\.stringValue)),
       links: LinkList(links),
       timeline: Timeline(parsing: raw[WireKey.timeline], legacyRuns: raw[WireKey.runs], in: zone),
@@ -216,6 +219,10 @@ extension BoardTask {
     writer.string(description)
     writer.key("status")
     writer.string(status.id)
+    if let priority {
+      writer.key("priority")
+      writer.string(priority.id)
+    }
     writer.key("tags")
     writer.beginArray()
     for tag in tags { writer.string(tag) }
@@ -242,14 +249,16 @@ extension BoardTask {
   }
 
   /// The full task. Key order:
-  /// `id, title, description, status, tags, links, timeline, due, source, parent, createdAt, updatedAt`
-  /// (`due`, `source`, `parent` are `null` when absent). Link key order `url, title, kind, state[, error]`.
+  /// `id, title, description, status[, priority], tags, links, timeline, due, source, parent, createdAt, updatedAt`
+  /// (`due`, `source`, `parent` are `null` when absent; `priority` is absent, not `null`, when there is none: D20).
+  /// Link key order `url, title, kind, state[, error]`.
   public var jsonValue: JSONValue {
     var object = JSObject()
     object["id"] = .string(id.raw)
     object["title"] = .string(title.value)
     object["description"] = .string(description)
     object["status"] = .string(status.id)
+    if let priority { object["priority"] = .string(priority.id) }
     object["tags"] = .array(tags.map { .string($0) })
     object["links"] = .array(links.map(\.jsonValue))
     object["timeline"] = .array(timeline.map(\.jsonValue))

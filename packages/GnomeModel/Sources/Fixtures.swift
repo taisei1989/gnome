@@ -2,7 +2,8 @@
 // services. It exists for three consumers and no others:
 //   - snapshot tests of GnomeUI (every surface, light and dark, at fixed values),
 //   - `GNOME_FIXTURE=1`, the shell's inspect-only launch mode (a real window before the store is wired),
-//   - UI tests of drag and status changes (`setStatus` moves the fixture card, see `Gnome.movePreview`).
+//   - UI tests of drag, status and priority changes (`setStatus` moves the fixture card, `setPriority` re-marks it: see
+//     `Gnome.movePreview` / `Gnome.markPreview`).
 // It is NOT a second data path for the product: `Gnome.live()` never builds one, and nothing here reads or writes
 // the board files. The seed is the reference's `seedBoard` (docs/spec/03 section N) plus the v0.2.0 features the
 // reference seed lacks (checklists, dues, a parent with sub-issues, runs, comments, a link error), so every
@@ -55,7 +56,7 @@ nonisolated public struct PreviewBoard: Sendable {
   public static func basicInspector(for card: CardFacts) -> InspectorFacts {
     InspectorFacts(
       id: card.id, idText: card.idText, title: card.title, description: "", descriptionRows: [], status: card.status,
-      due: card.due, tags: card.tags,
+      priority: card.priority, due: card.due, tags: card.tags,
       links: card.links.map {
         LinkRow(
           url: $0.url, label: $0.label, faviconKey: $0.faviconKey, isClickable: $0.url.hasPrefix("https://"),
@@ -86,26 +87,43 @@ nonisolated public struct PreviewBoard: Sendable {
     }
     return next
   }
+
+  /// Sets (nil clears) the priority of a card and of its inspector. Used by `Gnome.markPreview` only.
+  func settingPriority(_ id: IssueID, to priority: PriorityID?) -> PreviewBoard {
+    var next = self
+    guard let at = next.cards.firstIndex(where: { $0.id == id }) else { return self }
+    next.cards[at] = next.cards[at].with(priority: priority)
+    if let facts = next.inspector(for: id) { next.inspectors[id] = facts.with(priority: priority) }
+    return next
+  }
 }
 
 // MARK: - Memberwise construction (internal: tests reach it with `@testable`)
 
 nonisolated extension CardFacts {
-  /// A card from plain values (haystack and tag keys derived), for fixtures and tests.
+  /// A card from plain values (haystack and tag keys derived), for fixtures and tests. `createdAt` defaults to
+  /// 2026-11-27 09:00 (the `作成` row of a basic inspector); its day is read in the process calendar, which is the one
+  /// `LocalClock(fixed:)` reads its own day with.
   init(
-    number: Int, title: String, status: StatusID, tags: [String] = [], links: [(label: String, url: String)] = [],
-    description: String = "", runCount: Int = 0, due: DueValue? = nil, completedAt: Date? = nil
+    number: Int, title: String, status: StatusID, priority: PriorityID? = nil, tags: [String] = [],
+    links: [(label: String, url: String)] = [], description: String = "", runCount: Int = 0, due: DueValue? = nil,
+    createdAt: Date? = nil, completedAt: Date? = nil
   ) {
     let rows = PreviewBoard.rows(of: description)
     let checkboxes = rows.compactMap { row -> Bool? in
       if case .checkbox(_, _, let checked, _) = row { checked } else { nil }
     }
+    let created = createdAt ?? PreviewBoard.localInstant(11, 27, 9, 0)
+    let parts = Calendar.current.dateComponents([.year, .month, .day], from: created)
     self.init(
-      id: IssueID(text: "TB-\(number)"), idText: "TB-\(number)", title: title, status: status, runCount: runCount,
+      id: IssueID(text: "TB-\(number)"), idText: "TB-\(number)", title: title, status: status, priority: priority,
+      runCount: runCount,
       checklist: checkboxes.isEmpty
         ? nil : ChecklistFraction(done: checkboxes.filter { $0 }.count, total: checkboxes.count),
       due: due, tags: tags.map { TagChip(label: $0, paletteIndex: PreviewBoard.paletteIndex($0)) },
       links: links.map { LinkChip(label: $0.label, url: $0.url, faviconKey: PreviewBoard.faviconKey(of: $0.url)) },
+      createdDay: LocalDay(year: parts.year ?? 2026, month: parts.month ?? 11, day: parts.day ?? 27),
+      createdAt: created,
       haystack: JSString(
         (["TB-\(number)", title, description] + tags).joined(separator: "\n").lowercased()),
       tagKeys: Set(tags.map { TagList.key(JSString($0)) }), completedAt: completedAt)
@@ -114,16 +132,24 @@ nonisolated extension CardFacts {
   /// A card that changes status is newly placed there: whatever it was completed at no longer applies.
   func with(status: StatusID) -> CardFacts {
     CardFacts(
-      id: id, idText: idText, title: title, status: status, runCount: runCount, checklist: checklist, due: due,
-      tags: tags, links: links, haystack: haystack, tagKeys: tagKeys, completedAt: nil)
+      id: id, idText: idText, title: title, status: status, priority: priority, runCount: runCount,
+      checklist: checklist, due: due, tags: tags, links: links, createdDay: createdDay, createdAt: createdAt,
+      haystack: haystack, tagKeys: tagKeys, completedAt: nil)
+  }
+
+  func with(priority: PriorityID?) -> CardFacts {
+    CardFacts(
+      id: id, idText: idText, title: title, status: status, priority: priority, runCount: runCount,
+      checklist: checklist, due: due, tags: tags, links: links, createdDay: createdDay, createdAt: createdAt,
+      haystack: haystack, tagKeys: tagKeys, completedAt: completedAt)
   }
 }
 
 nonisolated extension InspectorFacts {
   init(
     id: IssueID, idText: String, title: String, description: String, descriptionRows: [DescriptionRow],
-    status: StatusID, due: DueValue?, tags: [TagChip], links: [LinkRow], parent: ParentCrumb?,
-    subIssues: [SubIssueRow], subIssueProgress: ChecklistFraction?, timeline: [TimelineRow]
+    status: StatusID, priority: PriorityID? = nil, due: DueValue?, tags: [TagChip], links: [LinkRow],
+    parent: ParentCrumb?, subIssues: [SubIssueRow], subIssueProgress: ChecklistFraction?, timeline: [TimelineRow]
   ) {
     self.id = id
     self.idText = idText
@@ -132,6 +158,7 @@ nonisolated extension InspectorFacts {
     self.descriptionIsBlank = description.allSatisfy { $0.isWhitespace }
     self.descriptionRows = descriptionRows
     self.status = status
+    self.priority = priority
     self.due = due
     self.tags = tags
     self.links = links
@@ -144,7 +171,14 @@ nonisolated extension InspectorFacts {
   func with(status: StatusID, timeline: [TimelineRow]) -> InspectorFacts {
     InspectorFacts(
       id: id, idText: idText, title: title, description: description, descriptionRows: descriptionRows,
-      status: status, due: due, tags: tags, links: links, parent: parent, subIssues: subIssues,
+      status: status, priority: priority, due: due, tags: tags, links: links, parent: parent, subIssues: subIssues,
+      subIssueProgress: subIssueProgress, timeline: timeline)
+  }
+
+  func with(priority: PriorityID?) -> InspectorFacts {
+    InspectorFacts(
+      id: id, idText: idText, title: title, description: description, descriptionRows: descriptionRows,
+      status: status, priority: priority, due: due, tags: tags, links: links, parent: parent, subIssues: subIssues,
       subIssueProgress: subIssueProgress, timeline: timeline)
   }
 }
@@ -226,38 +260,47 @@ nonisolated extension PreviewBoard {
 
     let cards: [CardFacts] = [
       CardFacts(
-        number: 1, title: "ダークモードのコントラストを確認する", status: .backlog, tags: ["design"],
-        links: [("Design tokens", "https://www.notion.so/acme/Design-tokens-0a1b2c3d")], due: due(2026, 12, 3)),
+        number: 1, title: "ダークモードのコントラストを確認する", status: .backlog, priority: .low, tags: ["design"],
+        links: [("Design tokens", "https://www.notion.so/acme/Design-tokens-0a1b2c3d")], due: due(2026, 12, 3),
+        createdAt: localInstant(11, 20, 10, 0)),
       CardFacts(
-        number: 2, title: "検索に担当者フィルタを追加する", status: .backlog, tags: ["search"], description: tb2Description),
+        number: 2, title: "検索に担当者フィルタを追加する", status: .backlog, tags: ["search"], description: tb2Description,
+        createdAt: localInstant(11, 22, 18, 30)),
       CardFacts(
         number: 9, title: "とても長いタイトルのイシューが列の幅で折り返されて表示されることを確認するためのサンプル", status: .backlog,
-        tags: ["design", "search", "feature", "a-rather-long-tag-name-that-truncates"]),
+        tags: ["design", "search", "feature", "a-rather-long-tag-name-that-truncates"],
+        createdAt: localInstant(11, 25, 9, 15)),
       CardFacts(
-        number: 3, title: "ドロップ後にスクロール位置が戻らない", status: .todo, tags: ["bug", "board"],
+        number: 3, title: "ドロップ後にスクロール位置が戻らない", status: .todo, priority: .urgent, tags: ["bug", "board"],
         links: [
           ("#42 Board scroll jumps after drop", "https://github.com/acme/taskboard/issues/42"),
           (
             "HTML Drag and Drop API - Web APIs | MDN",
             "https://developer.mozilla.org/en-US/docs/Web/API/HTML_Drag_and_Drop_API"
           ),
-        ], due: due(2026, 11, 29, (14, 30))),
+        ], due: due(2026, 11, 29, (14, 30)), createdAt: localInstant(11, 26, 14, 20)),
       CardFacts(
-        number: 7, title: "Slack のスレッド取得を実装する", status: .todo, tags: ["links"], due: due(2026, 11, 30)),
-      CardFacts(number: 4, title: "MCPサーバーの接続手順をまとめる", status: .todo, tags: ["docs", "mcp"]),
+        number: 7, title: "Slack のスレッド取得を実装する", status: .todo, priority: .high, tags: ["links"], due: due(2026, 11, 30),
+        createdAt: localInstant(11, 29, 15, 41)),
       CardFacts(
-        number: 5, title: "リンクのタイトルをGitHub・Notion・Slackから取得する", status: .inProgress, tags: ["links", "feature"],
+        number: 4, title: "MCPサーバーの接続手順をまとめる", status: .todo, tags: ["docs", "mcp"],
+        createdAt: localInstant(11, 28, 11, 0)),
+      CardFacts(
+        number: 5, title: "リンクのタイトルをGitHub・Notion・Slackから取得する", status: .inProgress, priority: .high,
+        tags: ["links", "feature"],
         links: [
           ("#57 Resolve link titles via gh and connectors", "https://github.com/acme/taskboard/pull/57"),
           ("来週のリリース範囲を決めたい", "https://acme.slack.com/archives/C0123456789/p1700000000123456"),
           ("notion.so/acme/Private-Page-9f", "https://www.notion.so/acme/Private-Page-9f"),
-        ], description: tb5Description, runCount: 2, due: due(2026, 12, 1, (10, 0))),
+        ], description: tb5Description, runCount: 2, due: due(2026, 12, 1, (10, 0)),
+        createdAt: localInstant(11, 29, 15, 40)),
       CardFacts(
-        number: 6, title: "カンバンの列とステータスアイコンを実装する", status: .done, tags: ["board"], description: tb6Description,
+        number: 6, title: "カンバンの列とステータスアイコンを実装する", status: .done, priority: .medium, tags: ["board"],
+        description: tb6Description,
         due: due(2026, 11, 28), completedAt: localInstant(11, 29, 11, 30)),
       CardFacts(
         number: 8, title: "Notion のOAuth接続を確認する", status: .done, tags: ["links"],
-        completedAt: localInstant(11, 30, 8, 30)),
+        createdAt: localInstant(11, 29, 10, 0), completedAt: localInstant(11, 30, 8, 30)),
     ]
 
     func card(_ number: Int) -> CardFacts {
@@ -276,7 +319,8 @@ nonisolated extension PreviewBoard {
     let tb5 = card(5)
     let tb5Inspector = InspectorFacts(
       id: tb5.id, idText: tb5.idText, title: tb5.title, description: tb5Description,
-      descriptionRows: rows(of: tb5Description), status: .inProgress, due: tb5.due, tags: tb5.tags,
+      descriptionRows: rows(of: tb5Description), status: .inProgress, priority: tb5.priority, due: tb5.due,
+      tags: tb5.tags,
       links: tb5.links.enumerated().map { index, link in
         LinkRow(
           url: link.url, label: link.label, faviconKey: link.faviconKey, isClickable: true,
@@ -298,7 +342,8 @@ nonisolated extension PreviewBoard {
     let tb6 = card(6)
     let tb6Inspector = InspectorFacts(
       id: tb6.id, idText: tb6.idText, title: tb6.title, description: tb6Description,
-      descriptionRows: rows(of: tb6Description), status: .done, due: tb6.due, tags: tb6.tags, links: [],
+      descriptionRows: rows(of: tb6Description), status: .done, priority: tb6.priority, due: tb6.due,
+      tags: tb6.tags, links: [],
       parent: nil, subIssues: [], subIssueProgress: nil,
       timeline: [
         .created(id: "created", time: "11/27 09:00"),
@@ -312,7 +357,7 @@ nonisolated extension PreviewBoard {
     let tb7 = card(7)
     let tb7Inspector = InspectorFacts(
       id: tb7.id, idText: tb7.idText, title: tb7.title, description: "", descriptionRows: [], status: .todo,
-      due: tb7.due, tags: tb7.tags, links: [],
+      priority: tb7.priority, due: tb7.due, tags: tb7.tags, links: [],
       parent: ParentCrumb(id: tb5.id, idText: tb5.idText, title: tb5.title), subIssues: [],
       subIssueProgress: nil, timeline: [.created(id: "created", time: "11/29 15:41")])
 
@@ -362,6 +407,31 @@ nonisolated extension PreviewBoard {
         number: 11, title: "リリースノートを書く", status: .done, tags: ["docs"], completedAt: localInstant(11, 18)),
       CardFacts(
         number: 12, title: "古いタグを整理する", status: .done, tags: ["board"], completedAt: localInstant(11, 5)),
+    ]
+    return board
+  }
+}
+
+// MARK: - The seed with every status
+
+nonisolated extension PreviewBoard {
+  /// The seed plus one issue in each of In Review, Canceled and Duplicate (and a second Canceled one), so all seven columns,
+  /// the hidden-columns panel and the list's groups have content. A separate board, so the seed's snapshots keep their
+  /// layout.
+  public static var withEveryStatus: PreviewBoard {
+    var board = seed
+    board.cards += [
+      CardFacts(
+        number: 13, title: "認証まわりのPRをレビューする", status: .inReview, priority: .high, tags: ["links"],
+        createdAt: localInstant(11, 30, 8, 0)),
+      CardFacts(
+        number: 14, title: "古いMCP設定の移行案", status: .canceled, tags: ["mcp"], createdAt: localInstant(11, 21, 9, 0)),
+      CardFacts(
+        number: 15, title: "カードの余白を詰める案", status: .canceled, priority: .low, tags: ["design"],
+        createdAt: localInstant(11, 24, 13, 0)),
+      CardFacts(
+        number: 16, title: "ドロップ後にスクロール位置が戻る (重複)", status: .duplicate, tags: ["bug"],
+        createdAt: localInstant(11, 27, 16, 0)),
     ]
     return board
   }

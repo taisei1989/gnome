@@ -94,9 +94,9 @@ Set `MACOSX_DEPLOYMENT_TARGET = 26.0`, `SWIFT_VERSION = 6`, model types `@MainAc
 | IA element | Gnome treatment (keep) |
 |---|---|
 | Single workspace, one team, ids `TB-n` | Workspace row + "Issues" nav with total count (Linear: team Issues) |
-| Four statuses as ordered board columns with per-column `+` and count | Keep exactly; status-change moves card to the top (`updatedAt` desc), same as Linear's `S` behavior |
+| Four statuses as ordered board columns with per-column `+` and count | Keep exactly; status-change moves card to the top (`updatedAt` desc), same as Linear's `S` behavior. *Superseded 2026-12-01 ([UI map](../adr/0002-ui-map.md) rows 12-14b): seven statuses, columns can be hidden into a "Hidden columns" panel, plus a List layout.* |
 | Cards: id, title, labels (tags), due, no description | Keep; card meta (checklist progress, due) mirrors Linear display properties |
-| Labels as a facet list with counts | Keep as sidebar tag list; single-select filter with toolbar crumb |
+| Labels as a facet list with counts | Keep as sidebar tag list; single-select filter with toolbar crumb. *Superseded 2026-12-01 ([UI map](../adr/0002-ui-map.md) rows 6, 9a-9c): the sidebar has no label list; the toolbar's Filter menu (Status, Priority, Labels, Created) and the active-filter bar replace it, and the UI says "labels", not "tags".* |
 | Issue view order: title, description, properties, sub-issues, activity, composer | Keep order in the inspector |
 | Activity = one chronological feed of system events and comments | Keep (created / run / completed / reopened / comment) |
 | `c` create, `/` search | Keep verbatim (both verified Linear keys) |

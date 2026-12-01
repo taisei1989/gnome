@@ -19,6 +19,16 @@ struct BinaryReplayTests {
   static let names: [String] = clockFree.filter { !$0.timed }.map(\.name)
   static let timedNames: [String] = clockFree.filter(\.timed).map(\.name)
 
+  /// The registry's scenario-independent rewrites (D19, D20) are part of what the replay proves: one that no longer
+  /// changes any golden text is a stale registry entry and fails conformance (not gated on the binary).
+  @Test func everyRegisteredRewriteStillChangesSomeGoldenText() throws {
+    let directory = try #require(Self.directory)
+    let scenarios = try Scenario.loadAll(from: directory)
+    #expect(!DivergenceRegistry.standard.rewrites.isEmpty)
+    let stale = DivergenceRegistry.standard.unusedRewrites(in: scenarios)
+    #expect(stale.isEmpty, "\(stale.joined(separator: "\n"))")
+  }
+
   @Test func aUsefulShareOfTheRecordingsIsClockFree() {
     #expect(Self.clockFree.count >= 20, "only \(Self.clockFree.count) clock-free scenarios")
   }

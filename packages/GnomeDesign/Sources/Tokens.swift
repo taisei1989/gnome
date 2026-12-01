@@ -134,8 +134,11 @@ nonisolated public enum TagPalette {
 
   public static var count: Int { swatches.count }
 
-  public static func color(index: Int) -> Color {
-    Color(nsColor: NSColor(srgbHex: swatches[((index % swatches.count) + swatches.count) % swatches.count]))
+  public static func color(index: Int) -> Color { Color(nsColor: nsColor(index: index)) }
+
+  /// The swatch as an `NSColor` (the menu dot draws with it).
+  static func nsColor(index: Int) -> NSColor {
+    NSColor(srgbHex: swatches[((index % swatches.count) + swatches.count) % swatches.count])
   }
 
   /// The palette slot of a tag (02 section A.8, reference `tagColor`): a 31-multiplier hash over the Unicode scalars
@@ -170,20 +173,70 @@ nonisolated public enum Metric {
   public static let cardPadding = EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
   public static let cardSpacing: CGFloat = 8
   public static let cardInnerSpacing: CGFloat = 6
-  /// NEW (Gnome only, no reference rule): a collapsed column's strip, wide enough for the 28 pt icon button of its header.
-  public static let columnCollapsedWidth: CGFloat = 40
   /// NEW (Gnome only, no reference rule): the footer row at the end of a column body (the Done column's hidden count).
   public static let columnFooterInsets = EdgeInsets(top: 4, leading: 8, bottom: 8, trailing: 8)
 
-  /// The width of each EXPANDED column when `collapsed` of `columns` are strips: the viewport minus the strips and the
-  /// gaps, shared equally, never below `columnMinWidth` (below that the board scrolls). With nothing collapsed this is
-  /// the reference rule, max(232, (w - 3 gaps) / 4). With every column collapsed there is no expanded column to size.
-  public static func expandedColumnWidth(viewport: CGFloat, columns: Int, collapsed: Int) -> CGFloat {
-    let expanded = columns - collapsed
-    guard expanded > 0 else { return columnMinWidth }
-    let free = viewport - CGFloat(collapsed) * columnCollapsedWidth - CGFloat(columns - 1) * columnGap
-    return max(columnMinWidth, free / CGFloat(expanded))
+  // MARK: Backlog card, hidden columns, list, filter bar, palette (NEW, Gnome only, no reference rule)
+
+  /// A Backlog card draws only its title and its label chips, so it is shorter than the 10 / 12 card: 6 pt above and below
+  /// the title (one 18.9 pt line plus 12 pt is a 31 pt card) and 4 pt between the title and its chips. The column packs
+  /// its Backlog cards 4 pt apart instead of `cardSpacing`.
+  public static let backlogCardPadding = EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12)
+  public static let backlogCardInnerSpacing: CGFloat = 4
+  public static let backlogCardSpacing: CGFloat = 4
+
+  /// The "Hidden columns" panel at the right end of the board: its own column surface, narrower than a column. Its header
+  /// is `columnHeaderHeight`; one row per hidden status is `hiddenRowHeight`; an expanded status lists its issues as
+  /// one-line rows of `hiddenIssueRowHeight`.
+  public static let hiddenPanelWidth: CGFloat = 200
+  public static let hiddenRowHeight: CGFloat = 32
+  public static let hiddenIssueRowHeight: CGFloat = 28
+  /// The disclosure chevron of a hidden-panel row and of a list group header (a 9 pt SF Symbol, like the chip's x).
+  public static let disclosureGlyph: CGFloat = 9
+  /// The issue rows of an expanded status start under the status name: the disclosure chevron, the status glyph and the two
+  /// 8 pt gaps of the row above.
+  public static var hiddenIssueIndent: CGFloat { disclosureGlyph + glyphStatus + 16 }
+
+  /// The visible columns share the viewport minus the hidden panel (when there is one) and the gaps between all the
+  /// surfaces, each at least `columnMinWidth` (below that the board scrolls). With no hidden panel and four columns this
+  /// is the reference rule, max(232, (w - 3 gaps) / 4). With no visible column there is nothing to size.
+  public static func visibleColumnWidth(viewport: CGFloat, columns: Int, hiddenPanel: Bool) -> CGFloat {
+    guard columns > 0 else { return columnMinWidth }
+    let surfaces = columns + (hiddenPanel ? 1 : 0)
+    let free = viewport - (hiddenPanel ? hiddenPanelWidth : 0) - CGFloat(surfaces - 1) * columnGap
+    return max(columnMinWidth, free / CGFloat(columns))
   }
+
+  /// The List layout: a row is 32 pt (priority, status, title, chips, due, created date), a group header is a column header.
+  public static let listRowHeight: CGFloat = 32
+  public static let listRowInsets = EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12)
+  public static let listRowSpacing: CGFloat = 8
+  public static let listGroupHeaderHeight: CGFloat = columnHeaderHeight
+  /// A row shows at most this many label chips, then "+N".
+  public static let listMaxChips = 3
+  /// The created-date column of a row (`11月30日`, tabular digits), so the dates line up.
+  public static let listCreatedWidth: CGFloat = 72
+  /// The no-priority dashes of a row are drawn dimmed: most issues have no priority, and the row should not shout it.
+  public static let listNoPriorityOpacity: Double = 0.5
+
+  /// The active-filter bar under the toolbar: one chip per active facet, `chipHeight` tall.
+  public static let filterBarInsets = EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16)
+  public static let filterBarGap: CGFloat = 6
+  public static var filterBarHeight: CGFloat { filterBarInsets.top + chipHeight + filterBarInsets.bottom }
+  /// An active-filter chip is `title: every selected value`, so it may grow past a label chip's 180 pt before it truncates.
+  public static let filterChipMaxWidth: CGFloat = 320
+
+  /// The status and priority palette (a search field over a list of glyph + name + shortcut digit rows) and the
+  /// created-date range popover.
+  public static let paletteWidth: CGFloat = 280
+  public static let paletteSearchHeight: CGFloat = 40
+  public static let paletteRowHeight: CGFloat = 32
+  public static let palettePadding = EdgeInsets(top: 4, leading: 6, bottom: 8, trailing: 6)
+  public static let paletteDigitWidth: CGFloat = 20
+  /// The highlighted row of the palette is the accent at this opacity: a neutral grey would vanish on the sheet's own
+  /// translucent background in one of the two appearances.
+  public static let paletteHighlightOpacity: Double = 0.12
+  public static let customRangeWidth: CGFloat = 280
 
   /// The board column keeps at least 1.5 columns visible between sidebar and inspector (measured in the
   /// split-view spike: a window narrower than the three minimums GROWS when the inspector opens).
@@ -258,7 +311,7 @@ public enum Motion {
     guard animated else { return nil }
     return reduceMotion ? .linear(duration: 0) : .snappy(duration: 0.25)
   }
-  /// A column folding into its strip or opening again: the neighbours' widths follow it.
+  /// A column hiding or showing again: the neighbours' widths follow it.
   public static let columnFold = Animation.snappy(duration: 0.2)
   public static let hover = Animation.easeOut(duration: 0.1)
   public static let dropTarget = Animation.easeOut(duration: 0.12)

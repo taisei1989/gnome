@@ -3,7 +3,8 @@
 Gnome is a native macOS kanban board (`Gnome.app`, [ADR 0002](adr/0002-native-app-layer.md), UI map
 [0002-ui-map](adr/0002-ui-map.md)) plus an MCP server
 (`gnome-mcp`) that is a byte-level drop-in for the reference `mcp-server.mjs` v0.2.0, plus one Gnome-only tool,
-`set_context` (D18; it writes only `context.json`). Both run the **same Swift
+`set_context` (D18; it writes only `context.json`) and two extensions of the board data that leave a board which
+does not use them unchanged on disk and in results: seven statuses (D19) and an optional task priority (D20). Both run the **same Swift
 domain rules** and write the **same files** under `~/.taskboard`, so there is one implementation of every rule and
 two ordinary participants in one file protocol. The app and protocol replay tests are written in Swift. Full reasoning: [ADR 0001](adr/0001-monorepo-architecture.md).
 

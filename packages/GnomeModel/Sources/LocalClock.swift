@@ -4,7 +4,12 @@
 // tick: Observation tracks per property, and `now` is assigned only when the minute actually differs.
 //
 // `recentCutoff` is the same idea one level coarser: the start of the oldest local day the Done column shows. It is
-// assigned only when that instant differs, so the columns that read it re-evaluate once a day, not once a minute.
+// assigned only when that instant differs, so the columns that read it re-evaluate once a day, not once a minute. `today`
+// is the local day itself, assigned only when it changes, for text that needs the year (a list row's created date).
+//
+// The Created filter's "past N" presets are rolling windows that end at `now` (`cutoff(for:)`: calendar arithmetic in the
+// clock's own calendar, so a month is a calendar month and a DST day is a day); its custom range converts the picker's
+// `Date`s to local days and back (`day(of:)`, `date(_:)`).
 //
 // MARK: Usage
 //
@@ -12,6 +17,7 @@
 //   gnome.clock.date(due)                          // native DatePicker value (local zone)
 //   gnome.clock.due(day: pickedDay, time: nil)     // back to a DueValue
 //   gnome.clock.recentCutoff                       // Done cards completed before it are outside the 7-day window
+//   gnome.clock.cutoff(for: .pastWeek)             // the earliest instant "created in the past week" admits
 //   shell: NSWorkspace.didWakeNotification -> gnome.clock.refresh()   (AppKit stays out of this module)
 //   model: `Gnome.start()` runs `tick()` on a model-owned task and `observeSystemChanges()` once
 //   tests: LocalClock(calendar: tokyo, source: { box.date }) then `box.date = ...; clock.refresh()`
@@ -25,6 +31,8 @@ public final class LocalClock {
   nonisolated public static let recentDays = 7
 
   public private(set) var now: LocalMinute
+  /// The local day of `now`. Written only where `now` is, and only when the day changes.
+  public private(set) var today: LocalDay
   /// The start of the oldest local day of the recent window (today and the `recentDays - 1` before it). Written only
   /// where `now` is, and only when it changes, which is when the local day does (or the zone does).
   public private(set) var recentCutoff: Date
@@ -40,6 +48,7 @@ public final class LocalClock {
     self.source = source
     let minute = LocalClock.minute(of: source(), in: calendar)
     now = minute
+    today = LocalClock.day(of: minute)
     recentCutoff = LocalClock.windowStart(of: minute, in: calendar)
   }
 
@@ -48,6 +57,7 @@ public final class LocalClock {
     calendar = .current
     source = { Date() }
     now = fixed
+    today = LocalClock.day(of: fixed)
     recentCutoff = LocalClock.windowStart(of: fixed, in: .current)
   }
 
@@ -73,6 +83,8 @@ public final class LocalClock {
   public func refresh() {
     let next = LocalClock.minute(of: source(), in: calendar)
     if next != now { now = next }
+    let day = LocalClock.day(of: next)
+    if day != today { today = day }
     let cutoff = LocalClock.windowStart(of: next, in: calendar)
     if cutoff != recentCutoff { recentCutoff = cutoff }
   }
@@ -118,6 +130,41 @@ public final class LocalClock {
       year: date.year ?? now.year, month: date.month ?? now.month, day: date.day ?? now.day, hour: clock?.hour,
       minute: clock?.minute)
       ?? DueValue(year: now.year, month: now.month, day: now.day)!  // SAFETY: today is a valid calendar date
+  }
+
+  // Conversions for the Created filter (local zone; the core never sees a Date).
+
+  /// The local calendar day `date` falls on.
+  public func day(of date: Date) -> LocalDay {
+    let parts = calendar.dateComponents([.year, .month, .day], from: date)
+    return LocalDay(year: parts.year ?? 1970, month: parts.month ?? 1, day: parts.day ?? 1)
+      ?? LocalDay(validated: 1970, 1, 1)
+  }
+
+  /// The first instant of `day` (what a native `DatePicker` holds for it). A day the calendar cannot form is today's start.
+  public func date(_ day: LocalDay) -> Date { startOfDay(day) ?? calendar.startOfDay(for: source()) }
+
+  /// The first instant of `day`, nil for a day the calendar cannot form.
+  func startOfDay(_ day: LocalDay) -> Date? {
+    // Noon first, so a day with no midnight (a DST jump at 00:00) still resolves to its own first instant.
+    calendar.date(from: DateComponents(year: day.year, month: day.month, day: day.day, hour: 12))
+      .map { calendar.startOfDay(for: $0) }
+  }
+
+  /// The earliest instant the preset admits: `now` stepped back by the preset's calendar amount (a day, a week, a calendar
+  /// month), inclusive. A moment the calendar cannot form admits everything (`.distantPast`).
+  func cutoff(for preset: CreatedPreset) -> Date {
+    let moment = DateComponents(
+      year: now.year, month: now.month, day: now.day, hour: now.hour, minute: now.minute)
+    let step = preset.step
+    guard let current = calendar.date(from: moment),
+      let earlier = calendar.date(byAdding: step.component, value: -step.value, to: current)
+    else { return .distantPast }
+    return earlier
+  }
+
+  private static func day(of minute: LocalMinute) -> LocalDay {
+    LocalDay(year: minute.year, month: minute.month, day: minute.day) ?? LocalDay(validated: 1970, 1, 1)
   }
 
   /// The start of the local day `recentDays - 1` days before `minute`'s day. Measured from noon so that a day with no

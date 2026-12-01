@@ -23,6 +23,8 @@ public enum TaskboardError: Error, Sendable, Hashable {
   // Domain
   case titleEmpty
   case invalidStatus(JSString)
+  /// A `priority` that is none of the ids and not `none` (D20).
+  case invalidPriority(JSString)
   /// Already sliced to 80 UTF-16 units.
   case invalidLink(JSString)
   /// Already sliced to 80 UTF-16 units.
@@ -72,6 +74,9 @@ public enum TaskboardError: Error, Sendable, Hashable {
     case .titleEmpty: "title must not be empty"
     case .invalidStatus(let v):
       "Invalid status \"" + v + "\". Use one of: " + Status.allCases.map(\.id).joined(separator: ", ")
+    case .invalidPriority(let v):
+      "Invalid priority \"" + v + "\". Use one of: "
+        + (Priority.allCases.map(\.id) + [Priority.noneID]).joined(separator: ", ")
     case .invalidLink(let raw80): "Invalid link (only http/https URLs): " + raw80
     case .invalidDue(let raw80): "due must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time): " + raw80
     case .sourceTooLong: "source must be at most " + JSNumber.toString(Double(TaskSource.maxLength)) + " characters"

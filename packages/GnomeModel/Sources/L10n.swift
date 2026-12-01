@@ -2,8 +2,9 @@
 //
 // Copy principles (Linear-informed UX writing):
 //   1. Sentence case & radical conciseness: direct, scannable labels with zero filler.
-//   2. Direct verb–noun actions & consistent domain taxonomy: `issue` / `sub-issue` / `tag` in English,
-//      `イシュー` / `サブイシュー` / `タグ` in Japanese (no EN/JA mixing).
+//   2. Direct verb–noun actions & consistent domain taxonomy: `issue` / `sub-issue` / `label` in English,
+//      `イシュー` / `サブイシュー` / `ラベル` in Japanese (no EN/JA mixing). The wire and the files keep `tags` (frozen
+//      contract); only what a person reads says label.
 //   3. Calm, utilitarian status & error copy: clear state labels and actionable next steps.
 //
 // MARK: Usage
@@ -90,7 +91,10 @@ nonisolated public struct L10n: Hashable, Sendable {
     case .backlog: pick(ja: "バックログ", en: "Backlog")
     case .todo: pick(ja: "未着手", en: "Todo")
     case .inProgress: pick(ja: "進行中", en: "In Progress")
+    case .inReview: pick(ja: "レビュー中", en: "In Review")
     case .done: pick(ja: "完了", en: "Done")
+    case .canceled: pick(ja: "キャンセル", en: "Canceled")
+    case .duplicate: pick(ja: "重複", en: "Duplicate")
     }
   }
 
@@ -100,25 +104,43 @@ nonisolated public struct L10n: Hashable, Sendable {
   public var settings: String { pick(ja: "設定", en: "Settings") }
   public var searchPrompt: String { pick(ja: "イシューを検索", en: "Search issues") }
   public var newIssue: String { pick(ja: "新しいイシュー", en: "New issue") }
-  public var clearTagFilter: String { pick(ja: "タグの絞り込みを解除", en: "Clear tag filter") }
   public func addToColumn(_ status: StatusID) -> String {
     let name = self.status(status)
     return pick(ja: "\(name)にイシューを追加", en: "Add issue to \(name)")
   }
-  public func collapseColumn(_ status: StatusID) -> String {
+  /// The "hide" button of a column header (the column goes to the "Hidden columns" panel).
+  public func hideColumn(_ status: StatusID) -> String {
+    let name = self.status(status)
+    return pick(ja: "\(name)の列を非表示", en: "Hide \(name) column")
+  }
+  /// The "show" button of a hidden column's row: the column comes back.
+  public func showColumn(_ status: StatusID) -> String {
+    let name = self.status(status)
+    return pick(ja: "\(name)の列を表示", en: "Show \(name) column")
+  }
+  /// The title of the panel at the right end of the board.
+  public var hiddenColumns: String { pick(ja: "非表示の列", en: "Hidden columns") }
+  /// What VoiceOver says for a row of the hidden-columns panel: the status, how many issues it holds (hidden-by-window ones
+  /// included) and whether its issues are listed under it.
+  public func hiddenColumnRow(_ status: StatusID, count: Int, isExpanded: Bool) -> String {
+    let name = self.status(status)
+    return pick(
+      ja: "\(name)、\(count)件、" + (isExpanded ? "展開中" : "折りたたみ中"),
+      en: "\(name), \(count) \(count == 1 ? "issue" : "issues"), " + (isExpanded ? "expanded" : "collapsed"))
+  }
+  /// The disclosure of a list group (a status header in the List layout).
+  public func collapseGroup(_ status: StatusID) -> String {
     let name = self.status(status)
     return pick(ja: "\(name)を折りたたむ", en: "Collapse \(name)")
   }
-  public func expandColumn(_ status: StatusID) -> String {
+  public func expandGroup(_ status: StatusID) -> String {
     let name = self.status(status)
     return pick(ja: "\(name)を展開", en: "Expand \(name)")
   }
-  /// What VoiceOver says for a folded column's strip: the name, how many issues it holds (hidden ones included) and
-  /// that it is folded.
-  public func collapsedColumn(_ status: StatusID, count: Int) -> String {
+  /// What VoiceOver says for a list group's header: the status and how many issues it holds.
+  public func listGroup(_ status: StatusID, count: Int) -> String {
     let name = self.status(status)
-    return pick(
-      ja: "\(name)、\(count)件、折りたたみ中", en: "\(name), \(count) \(count == 1 ? "issue" : "issues"), collapsed")
+    return pick(ja: "\(name)、\(count)件", en: "\(name), \(count) \(count == 1 ? "issue" : "issues")")
   }
   /// The Done column footer's line when the 7-day window hides `count` issues.
   public func completedHidden(_ count: Int) -> String {
@@ -144,11 +166,12 @@ nonisolated public struct L10n: Hashable, Sendable {
   public var titleLabel: String { pick(ja: "タイトル", en: "Title") }
   public var descriptionLabel: String { pick(ja: "説明", en: "Description") }
   public var statusLabel: String { pick(ja: "ステータス", en: "Status") }
-  public var addTag: String { pick(ja: "タグを追加", en: "Add tag") }
-  public var tagLabel: String { pick(ja: "タグ", en: "Tag") }
+  public var addLabel: String { pick(ja: "ラベルを追加", en: "Add label") }
+  /// The inspector's label field (VoiceOver) and the Labels facet's name in the singular.
+  public var labelName: String { pick(ja: "ラベル", en: "Label") }
   public var addURL: String { pick(ja: "URLを追加", en: "Add URL") }
   public var linkLabel: String { pick(ja: "リンク", en: "Link") }
-  public func removeTag(_ tag: String) -> String { pick(ja: "\(tag) を外す", en: "Remove \(tag)") }
+  public func removeLabel(_ label: String) -> String { pick(ja: "\(label) を外す", en: "Remove \(label)") }
   public var removeLink: String { pick(ja: "リンクを削除", en: "Remove link") }
   public var fetchFailed: String { pick(ja: "取得失敗", en: "Failed to load") }
   public var runWithAgent: String { pick(ja: "エージェントに任せる", en: "Hand off to an agent") }
@@ -570,10 +593,119 @@ nonisolated public struct L10n: Hashable, Sendable {
         ja: "context.json は使えません。ボードのファイルと同じパスか、通常のファイルではありません。",
         en: "context.json cannot be used: it is the board file or not a regular file.")
     case .argumentRequired, .argumentNotString, .argumentNotStringOrNull, .argumentNotBoolean, .argumentNotStringArray,
-      .invalidStatus, .sourceTooLong, .noticeNotString, .noticeEmpty, .noticeTooLong:
+      .invalidStatus, .invalidPriority, .sourceTooLong, .noticeNotString, .noticeEmpty, .noticeTooLong:
       error.message.string
     }
   }
+}
+
+// Priority, the Filter menu, the pickers, the layout switch: the Linear-style board (docs/adr/0002-ui-map.md).
+nonisolated extension L10n {
+  // Priority
+  /// `nil` is "No priority".
+  public func priority(_ priority: PriorityID?) -> String {
+    switch priority {
+    case nil: pick(ja: "優先度なし", en: "No priority")
+    case .urgent: pick(ja: "緊急", en: "Urgent")
+    case .high: pick(ja: "高", en: "High")
+    case .medium: pick(ja: "中", en: "Medium")
+    case .low: pick(ja: "低", en: "Low")
+    }
+  }
+  /// The inspector's priority row, the new-issue sheet's picker and the Priority submenus.
+  public var priorityLabel: String { pick(ja: "優先度", en: "Priority") }
+  /// `優先度 高` / `Priority High`, for a card's VoiceOver label.
+  public func priorityAccessibility(_ priority: PriorityID) -> String {
+    pick(ja: "優先度 \(self.priority(priority))", en: "Priority \(self.priority(priority))")
+  }
+
+  // Layout
+  public func layout(_ layout: BoardLayout) -> String {
+    switch layout {
+    case .board: pick(ja: "ボード", en: "Board")
+    case .list: pick(ja: "リスト", en: "List")
+    }
+  }
+  /// The segmented control's VoiceOver label.
+  public var layoutLabel: String { pick(ja: "レイアウト", en: "Layout") }
+
+  // The status and priority palettes
+  public var changeStatusMenu: String { pick(ja: "ステータスを変更…", en: "Change status…") }
+  public var changePriorityMenu: String { pick(ja: "優先度を変更…", en: "Change priority…") }
+  /// The palette's search field placeholder.
+  public func pickerPlaceholder(_ kind: PickerKind) -> String {
+    switch kind {
+    case .status: pick(ja: "ステータスを変更...", en: "Change status...")
+    case .priority: pick(ja: "優先度を変更...", en: "Change priority...")
+    }
+  }
+  public var pickerNoResults: String { pick(ja: "一致する項目がありません", en: "No matches") }
+  /// What VoiceOver says for a palette row: the name, its digit and whether it is the current value.
+  public func pickerRow(label: String, digit: Int, isCurrent: Bool) -> String {
+    label + ", " + String(digit) + (isCurrent ? pick(ja: "、現在の値", en: ", current") : "")
+  }
+
+  // The Filter menu and the active-filter bar
+  public var filter: String { pick(ja: "フィルター", en: "Filter") }
+  /// A facet's name: the submenu title and the chip's title.
+  public func filterFacet(_ facet: FilterFacet) -> String {
+    switch facet {
+    case .status: statusLabel
+    case .priority: priorityLabel
+    case .label: pick(ja: "ラベル", en: "Labels")
+    case .created: pick(ja: "作成日", en: "Created")
+    }
+  }
+  public func createdPreset(_ preset: CreatedPreset) -> String {
+    switch preset {
+    case .pastDay: pick(ja: "過去1日", en: "Past day")
+    case .past3Days: pick(ja: "過去3日", en: "Past 3 days")
+    case .pastWeek: pick(ja: "過去1週間", en: "Past week")
+    case .past2Weeks: pick(ja: "過去2週間", en: "Past 2 weeks")
+    case .pastMonth: pick(ja: "過去1ヶ月", en: "Past month")
+    case .past3Months: pick(ja: "過去3ヶ月", en: "Past 3 months")
+    }
+  }
+  public var customRange: String { pick(ja: "カスタム期間…", en: "Custom range…") }
+  public var rangeFrom: String { pick(ja: "開始日", en: "From") }
+  public var rangeTo: String { pick(ja: "終了日", en: "To") }
+  public var apply: String { pick(ja: "適用", en: "Apply") }
+  public var noLabels: String { pick(ja: "ラベルがありません", en: "No labels") }
+  /// The bar's trailing button: every facet at once.
+  public var clearFilters: String { pick(ja: "クリア", en: "Clear") }
+  /// A chip's x (VoiceOver and tooltip).
+  public func clearFilter(_ facet: FilterFacet) -> String {
+    switch facet {
+    case .status: pick(ja: "ステータスの絞り込みを解除", en: "Clear status filter")
+    case .priority: pick(ja: "優先度の絞り込みを解除", en: "Clear priority filter")
+    case .label: pick(ja: "ラベルの絞り込みを解除", en: "Clear label filter")
+    case .created: pick(ja: "作成日の絞り込みを解除", en: "Clear created filter")
+    }
+  }
+  /// The filter bar's VoiceOver label.
+  public var activeFilters: String { pick(ja: "適用中のフィルター", en: "Active filters") }
+  /// `ステータス: 未着手, 進行中` / `Status: Todo, In Progress`.
+  public func filterChip(_ facet: FilterFacet, value: String) -> String { filterFacet(facet) + ": " + value }
+  /// `2026/11/01 – 2026/11/30`; an open end reads `2026/11/01 以降` / `From 2026/11/01` and `2026/11/30 まで` / `Until 2026/11/30`.
+  public func createdRange(from: LocalDay?, to: LocalDay?) -> String {
+    switch (from, to) {
+    case (let from?, let to?): Presentation.dayText(from) + " – " + Presentation.dayText(to)
+    case (let from?, nil): pick(ja: Presentation.dayText(from) + " 以降", en: "From " + Presentation.dayText(from))
+    case (nil, let to?): pick(ja: Presentation.dayText(to) + " まで", en: "Until " + Presentation.dayText(to))
+    case (nil, nil): ""
+    }
+  }
+  /// A list row's created date: `11月30日` / `Nov 30`; another year than `today`'s adds it (`2025年11月30日` / `Nov 30, 2025`).
+  public func createdShort(_ day: LocalDay, today: LocalDay) -> String {
+    let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    let month = months.indices.contains(day.month - 1) ? months[day.month - 1] : String(day.month)
+    let sameYear = day.year == today.year
+    return pick(
+      ja: (sameYear ? "" : "\(day.year)年") + "\(day.month)月\(day.day)日",
+      en: "\(month) \(day.day)" + (sameYear ? "" : ", \(day.year)"))
+  }
+  /// `作成 11月30日` / `Created Nov 30`, for VoiceOver.
+  public func createdAccessibility(_ text: String) -> String { created + " " + text }
 }
 
 // Settings > コンテキスト: the owner's context (facts that agents read with list_tasks) and the two prompts around it.

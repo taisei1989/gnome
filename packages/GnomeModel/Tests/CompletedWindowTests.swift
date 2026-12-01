@@ -142,16 +142,16 @@ struct CompletedWindowTests {
     #expect(column.count == 6)
   }
 
-  @Test func theTagFilterCountsAndHidesWithinItsOwnMatches() {
+  @Test func theLabelFacetCountsAndHidesWithinItsOwnMatches() {
     var builder = TestBoard()
     completed(&builder, "recent bug", at: cutoff + day, tags: ["bug"])
     completed(&builder, "old bug", at: cutoff - day, tags: ["bug"])
     completed(&builder, "old docs", at: cutoff - day, tags: ["docs"])
     let gnome = gnome(builder)
-    gnome.selectSidebar(gnome.index.sidebarTags.first { $0.title == "bug" }!.item)
+    gnome.setLabelFilter(gnome.index.labelOptions.first { $0.label == "bug" }!.key, selected: true)
     let column = done(gnome)
-    #expect(column.cards.count == 1, "a tag filter does not lift the window")
-    #expect(column.hiddenCount == 1, "the docs issue does not match the tag, so it is not counted as hidden")
+    #expect(column.cards.count == 1, "a label facet does not lift the window")
+    #expect(column.hiddenCount == 1, "the docs issue does not carry the label, so it is not counted as hidden")
     #expect(column.count == 2)
   }
 

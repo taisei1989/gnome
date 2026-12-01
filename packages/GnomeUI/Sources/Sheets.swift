@@ -108,11 +108,14 @@ struct NewIssueSheetView: View {
       Spacer(minLength: 0)
       HStack(spacing: 8) {
         StatusPicker(selection: $state.status, l10n: l10n)
+        PriorityPicker(selection: $state.priority, l10n: l10n)
         Spacer(minLength: 0)
         Button(l10n.cancel, role: .cancel) { gnome.dismissSheet() }.keyboardShortcut(.cancelAction)
-        Button(l10n.createIssue) { gnome.createIssue(title: title, description: description, status: state.status) }
-          .buttonStyle(.glassProminent)
-          .keyboardShortcut(composing ? nil : KeyboardShortcut(.return, modifiers: .command))
+        Button(l10n.createIssue) {
+          gnome.createIssue(title: title, description: description, status: state.status, priority: state.priority)
+        }
+        .buttonStyle(.glassProminent)
+        .keyboardShortcut(composing ? nil : KeyboardShortcut(.return, modifiers: .command))
       }
       .padding(Metric.sheetFooterInsets)
     }
@@ -139,6 +142,29 @@ struct StatusPicker: View {
       }
     } label: {
       Text(verbatim: l10n.statusLabel)
+    }
+    .pickerStyle(.menu).labelsHidden().fixedSize()
+  }
+}
+
+/// A priority menu with glyphs and a checkmark, next to the status one: No priority and the four priorities, the same rows as
+/// the palette and the Issue menu (`nil` is "No priority").
+struct PriorityPicker: View {
+  @Binding var selection: PriorityID?
+  var l10n = L10n(.ja)
+
+  var body: some View {
+    Picker(selection: $selection) {
+      ForEach(PriorityID.menuChoices, id: \.self) { priority in
+        Label {
+          Text(verbatim: l10n.priority(priority))
+        } icon: {
+          PriorityID.glyph(of: priority).menuImage
+        }
+        .tag(priority)
+      }
+    } label: {
+      Text(verbatim: l10n.priorityLabel)
     }
     .pickerStyle(.menu).labelsHidden().fixedSize()
   }

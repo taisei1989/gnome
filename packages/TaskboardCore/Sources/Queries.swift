@@ -14,6 +14,8 @@ public import JSCompat
 
 public struct TaskFilter: Sendable, Hashable {
   public var status: Status?
+  /// nil = no filter (D20). `.only(p)` keeps tasks of that priority, `.unset` keeps tasks without one.
+  public var priority: PriorityMatch?
   /// nil or empty = no filter. Compared by `toLowerCase()` equality, NOT trimmed (" bug" matches nothing).
   public var tag: JSString?
   /// `query.trim().toLowerCase()`; empty = no filter; haystack = [id, title, description, ...tags]
@@ -30,10 +32,11 @@ public struct TaskFilter: Sendable, Hashable {
   public var dueBy: DueDate?
 
   public init(
-    status: Status? = nil, tag: JSString? = nil, query: JSString? = nil, source: JSString? = nil,
-    sourcePrefix: JSString? = nil, overdue: Bool? = nil, dueBy: DueDate? = nil
+    status: Status? = nil, priority: PriorityMatch? = nil, tag: JSString? = nil, query: JSString? = nil,
+    source: JSString? = nil, sourcePrefix: JSString? = nil, overdue: Bool? = nil, dueBy: DueDate? = nil
   ) {
     self.status = status
+    self.priority = priority
     self.tag = tag
     self.query = query
     self.source = source
@@ -42,7 +45,7 @@ public struct TaskFilter: Sendable, Hashable {
     self.dueBy = dueBy
   }
 
-  /// The app's subset of `matches` (status, tag and query only; the UI never sets source/overdue/dueBy) against
+  /// The app's subset of `matches` (status, priority, tag and query only; the UI never sets source/overdue/dueBy) against
   /// a haystack the caller computed ONCE per board snapshot (`BoardTask.searchHaystack`), so a keystroke costs one
   /// `includes` per task. Equal to `matches` whenever source, sourcePrefix, overdue and dueBy are nil.
   public func matches(_ task: BoardTask, haystack: JSString) -> Bool {
@@ -77,9 +80,10 @@ struct PreparedFilter {
   /// `dueEnd(dueBy)`.
   let dueLimit: LocalStamp?
 
-  /// status, tag and query: the part of `filterTasks` the app's search shares.
+  /// status, priority, tag and query: the part of `filterTasks` the app's search shares.
   private func matchesBasics(_ task: BoardTask, haystack: () -> JSString) -> Bool {
     if let status = filter.status, task.status != status { return false }
+    if let priority = filter.priority, !priority.matches(task.priority) { return false }
     if let tag, !task.tags.contains(where: { $0.toLowerCase() == tag }) { return false }
     if let query, !haystack().includes(query) { return false }
     return true
@@ -105,6 +109,20 @@ extension BoardTask {
   /// `[id, title, description, ...tags].join("\n").toLowerCase()`: what `TaskFilter.query` searches.
   public var searchHaystack: JSString {
     ([id.raw, title.value, description] + Array(tags)).joined(separator: "\n").toLowerCase()
+  }
+}
+
+extension Array where Element == BoardTask {
+  /// The `counts` of `list_tasks` for these (already filtered) tasks, in `Status.allCases` order. The reference's four
+  /// statuses are always there, so a board that uses only them answers byte for byte like the reference; In Review,
+  /// Canceled and Duplicate are there only when at least one of the tasks holds them (D19).
+  public func statusCounts() -> [(status: Status, count: Int)] {
+    var counts: [Status: Int] = [:]
+    for task in self { counts[task.status, default: 0] += 1 }
+    return Status.allCases.compactMap { status in
+      let count = counts[status] ?? 0
+      return status.isReference || count > 0 ? (status, count) : nil
+    }
   }
 }
 

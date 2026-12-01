@@ -54,13 +54,16 @@ public enum BoardCommand: Sendable, Hashable {
 }
 
 /// Raw, unvalidated inputs. Domain validation happens inside `applying` (under the lock), in the
-/// reference's order: title, status, links, due, source, parent.
+/// reference's order: title, status, links, due, source, parent; `priority` (D20) is checked right after status.
 public struct NewTask: Sendable, Hashable {
   public var title: JSString
   /// nil becomes "".
   public var description: JSString?
   /// nil becomes "todo"; "" is an error.
   public var status: JSString?
+  /// nil means no priority. `Priority.parse`: an id sets it, `none` leaves it unset, anything else (including "")
+  /// is `.invalidPriority`. Checked right after status.
+  public var priority: JSString?
   public var tags: [JSString]?
   public var links: [JSString]?
   /// `dueInput`: nil or "" means no due; anything else must be a valid `DueDate` (`.invalidDue`).
@@ -72,12 +75,14 @@ public struct NewTask: Sendable, Hashable {
   public var parent: JSString?
 
   public init(
-    title: JSString, description: JSString? = nil, status: JSString? = nil, tags: [JSString]? = nil,
-    links: [JSString]? = nil, due: JSString? = nil, source: JSString? = nil, parent: JSString? = nil
+    title: JSString, description: JSString? = nil, status: JSString? = nil, priority: JSString? = nil,
+    tags: [JSString]? = nil, links: [JSString]? = nil, due: JSString? = nil, source: JSString? = nil,
+    parent: JSString? = nil
   ) {
     self.title = title
     self.description = description
     self.status = status
+    self.priority = priority
     self.tags = tags
     self.links = links
     self.due = due
@@ -93,28 +98,32 @@ public enum FieldPatch<Value: Hashable & Sendable>: Hashable, Sendable {
   case keep
   /// JSON `null`: clear the field.
   case clear
-  /// A value. For `due` and `source` the empty string ALSO clears (`dueInput` / `parseSource`).
+  /// A value. For `due`, `source` and `priority` the empty string ALSO clears (`dueInput` / `parseSource` /
+  /// `Priority.parse`, which also takes `none`).
   case set(Value)
 }
 
 /// Field application order is part of the contract (fixtures 09 and 46):
-/// title, description, status, due, source, tags (replace), addTags, removeTags, removeLinks, addLinks.
+/// title, description, status, priority (D20), due, source, tags (replace), addTags, removeTags, removeLinks, addLinks.
 /// The task must exist: `.taskNotFound` is checked BEFORE any field.
 public struct TaskPatch: Sendable, Hashable {
   public var title, description, status: JSString?
+  /// `.clear` (null), `.set("")` and `.set("none")` all remove the priority; `.set(id)` sets it (`Priority.parse`).
+  public var priority: FieldPatch<JSString> = .keep
   public var due: FieldPatch<JSString> = .keep
   public var source: FieldPatch<JSString> = .keep
   public var tags, addTags, removeTags, addLinks, removeLinks: [JSString]?
 
   public init(
     title: JSString? = nil, description: JSString? = nil, status: JSString? = nil,
-    due: FieldPatch<JSString> = .keep, source: FieldPatch<JSString> = .keep,
+    priority: FieldPatch<JSString> = .keep, due: FieldPatch<JSString> = .keep, source: FieldPatch<JSString> = .keep,
     tags: [JSString]? = nil, addTags: [JSString]? = nil, removeTags: [JSString]? = nil,
     addLinks: [JSString]? = nil, removeLinks: [JSString]? = nil
   ) {
     self.title = title
     self.description = description
     self.status = status
+    self.priority = priority
     self.due = due
     self.source = source
     self.tags = tags
@@ -125,6 +134,9 @@ public struct TaskPatch: Sendable, Hashable {
   }
 
   public static func status(_ s: Status) -> TaskPatch { TaskPatch(status: s.id) }
+
+  /// Sets the priority, or removes it for nil.
+  public static func priority(_ p: Priority?) -> TaskPatch { TaskPatch(priority: p.map { .set($0.id) } ?? .clear) }
 }
 
 /// What the T3 bridge returned, shaped as the reference's `run` object before `parseRun`
@@ -176,6 +188,11 @@ extension Board {
       if let raw = patch.status {
         guard let status = Status(id: raw) else { throw .invalidStatus(raw) }
         task = task.moving(to: status, now: now, in: zone)
+      }
+      switch patch.priority {
+      case .keep: break
+      case .clear: task.priority = nil
+      case .set(let raw): task.priority = try Priority.parse(raw.isEmpty ? Priority.noneID : raw)
       }
       switch patch.due {
       case .keep: break
@@ -275,11 +292,14 @@ extension Board {
     }
   }
 
-  /// `addTask`: validation order is the contract (fixtures 05, 46): title, status, tags, links, due, source, parent.
+  /// `addTask`: validation order is the contract (fixtures 05, 46): title, status, [priority: D20], tags, links, due,
+  /// source, parent.
   private func adding(_ input: NewTask, now: Timestamp) throws(TaskboardError) -> CommandResult {
     guard let title = Title(trimming: input.title) else { throw .titleEmpty }
     let statusText = input.status ?? Status.default.id
     guard let status = Status(id: statusText) else { throw .invalidStatus(statusText) }
+    var priority: Priority?
+    if let raw = input.priority { priority = try Priority.parse(raw) }
     let tags = TagList(normalizing: input.tags ?? [])
     let links = try Board.strictURLs(input.links ?? []).map { Link.new($0) }
     var due: DueDate?
@@ -292,7 +312,7 @@ extension Board {
     // Only a hand-edited board can get here (`Number + 1` stalls at 2^53); never overwrite the existing task.
     if byID[id.raw] != nil { throw .taskIdInUse(id.raw) }
     let task = BoardTask(
-      id: id, title: title, description: input.description ?? "", status: status,
+      id: id, title: title, description: input.description ?? "", status: status, priority: priority,
       tags: tags, links: LinkList(links), timeline: .empty, due: due, source: source, parent: parent,
       createdAt: now, updatedAt: now)
     var next = self

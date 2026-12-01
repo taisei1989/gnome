@@ -95,7 +95,7 @@ Swift package that both processes link (per single-source-of-truth).
   verbatim. `nextNumber` is a `Double`, so precision loss on huge ids matches the reference.
 - Dominant access patterns traced through these structures: get/update/delete by id (O(1));
   list_tasks and the board (filter → stable sort, one `TaskFilter` shared by MCP and the app's search);
-  sidebar tag counts (derived); a poll diff (`added(since:)` via key lookup). Nothing needs an index
+  the label facet's counts (derived); a poll diff (`added(since:)` via key lookup). Nothing needs an index
   added later.
 
 **One mutation path.** `TaskboardStore` is one actor and the deepest module. Its 9 methods

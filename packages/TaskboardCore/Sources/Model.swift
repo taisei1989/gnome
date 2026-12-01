@@ -21,10 +21,14 @@
 public import JSCompat
 internal import OrderedCollections
 
-/// Column order = `counts` key order = `Invalid status` list order = tool schema enum order.
-/// Single source: `allCases`. Everything else derives from it.
+/// Column order = schema enum order = `Invalid status` list order. Single source: `allCases`. Everything else derives
+/// from it.
+///
+/// Seven statuses (D19): the four of the reference v0.2.0 (`backlog`, `todo`, `in_progress`, `done`) and the three
+/// Linear-style ones the owner added (`in_review`, `canceled`, `duplicate`). The reference's four keep their relative
+/// order, so a board that uses only them is unchanged on disk and on the wire.
 public enum Status: CaseIterable, Sendable, Hashable {
-  case backlog, todo, inProgress, done
+  case backlog, todo, inProgress, inReview, done, canceled, duplicate
 
   public static let `default`: Status = .todo
 
@@ -32,12 +36,33 @@ public enum Status: CaseIterable, Sendable, Hashable {
   /// to hand it to an agent).
   public var isUnstarted: Bool { self == .backlog || self == .todo }
 
+  /// Done, Canceled or Duplicate: the task is finished with, so it is never overdue. Only `done` is a completion
+  /// (`complete_task`, the `completed` timeline item); a canceled or duplicate task was closed without being done.
+  public var isClosed: Bool {
+    switch self {
+    case .done, .canceled, .duplicate: true
+    case .backlog, .todo, .inProgress, .inReview: false
+    }
+  }
+
+  /// One of the four statuses of the reference v0.2.0. `list_tasks` always reports the reference's four counts and
+  /// reports the others only when a counted task holds one (`[BoardTask].statusCounts`, D19).
+  public var isReference: Bool {
+    switch self {
+    case .backlog, .todo, .inProgress, .done: true
+    case .inReview, .canceled, .duplicate: false
+    }
+  }
+
   public var id: JSString {
     switch self {
     case .backlog: Status.backlogID
     case .todo: Status.todoID
     case .inProgress: Status.inProgressID
+    case .inReview: Status.inReviewID
     case .done: Status.doneID
+    case .canceled: Status.canceledID
+    case .duplicate: Status.duplicateID
     }
   }
 
@@ -45,14 +70,20 @@ public enum Status: CaseIterable, Sendable, Hashable {
   private static let backlogID: JSString = "backlog"
   private static let todoID: JSString = "todo"
   private static let inProgressID: JSString = "in_progress"
+  private static let inReviewID: JSString = "in_review"
   private static let doneID: JSString = "done"
+  private static let canceledID: JSString = "canceled"
+  private static let duplicateID: JSString = "duplicate"
 
   public var label: JSString {
     switch self {
     case .backlog: "Backlog"
     case .todo: "Todo"
     case .inProgress: "In Progress"
+    case .inReview: "In Review"
     case .done: "Done"
+    case .canceled: "Canceled"
+    case .duplicate: "Duplicate"
     }
   }
 
@@ -60,6 +91,73 @@ public enum Status: CaseIterable, Sendable, Hashable {
   public init?(id: JSString) {
     guard let s = Status.allCases.first(where: { $0.id == id }) else { return nil }
     self = s
+  }
+}
+
+/// A task's priority, Linear style (D20). Not in the reference: a task has none unless one is set, and "no priority"
+/// is `nil` (`BoardTask.priority`), never a case, so a board that sets no priority is unchanged on disk and on the wire.
+/// `allCases` is the order of importance and the one source of the wire ids, the schema enums and the error text.
+public enum Priority: CaseIterable, Sendable, Hashable {
+  case urgent, high, medium, low
+
+  public var id: JSString {
+    switch self {
+    case .urgent: Priority.urgentID
+    case .high: Priority.highID
+    case .medium: Priority.mediumID
+    case .low: Priority.lowID
+    }
+  }
+
+  private static let urgentID: JSString = "urgent"
+  private static let highID: JSString = "high"
+  private static let mediumID: JSString = "medium"
+  private static let lowID: JSString = "low"
+
+  public var label: JSString {
+    switch self {
+    case .urgent: "Urgent"
+    case .high: "High"
+    case .medium: "Medium"
+    case .low: "Low"
+    }
+  }
+
+  /// Exact, case-sensitive (like `Status(id:)`). Used on read: anything else is "no priority" there (repair).
+  public init?(id: JSString) {
+    guard let p = Priority.allCases.first(where: { $0.id == id }) else { return nil }
+    self = p
+  }
+
+  /// The spelling of "no priority" in tool input (`update_task` clears with it, `list_tasks` filters on it).
+  public static let noneID: JSString = "none"
+
+  /// `priority` of `add_task` / `update_task` input: `none` is no priority, an id is that priority, anything else
+  /// (case-sensitive, not trimmed) throws `.invalidPriority(raw)`.
+  public static func parse(_ raw: JSString) throws(TaskboardError) -> Priority? {
+    if raw == noneID { return nil }
+    guard let priority = Priority(id: raw) else { throw .invalidPriority(raw) }
+    return priority
+  }
+}
+
+/// What `TaskFilter.priority` asks for. Two cases instead of a double optional (C3): "tasks of this priority" and
+/// "tasks without one" (the `none` of `list_tasks`).
+public enum PriorityMatch: Hashable, Sendable {
+  case only(Priority)
+  case unset
+
+  /// `priority` of `list_tasks` input: `none` is `.unset`, an id is `.only`, anything else throws `.invalidPriority`.
+  public static func parse(_ raw: JSString) throws(TaskboardError) -> PriorityMatch {
+    if let priority = try Priority.parse(raw) { return .only(priority) }
+    return .unset
+  }
+
+  func matches(_ priority: Priority?) -> Bool {
+    switch self {
+    case .only(let wanted): priority == wanted
+    case .unset: priority == nil
+    }
   }
 }
 
@@ -221,9 +319,9 @@ public struct DueDate: Hashable, Sendable {
   /// `dueEnd(due)`: a bare date means the end of that day (`T23:59`).
   public var endStamp: LocalStamp { isDateOnly ? LocalStamp(raw: raw + "T23:59") : LocalStamp(raw: raw) }
 
-  /// `isOverdue(task, now)` for a task with this due: not done and the due's end is before `now`.
-  /// The one rule: `BoardTask.isOverdue` and the app's due marks both call it.
-  public func isOverdue(status: Status, now: LocalStamp) -> Bool { status != .done && endStamp < now }
+  /// `isOverdue(task, now)` for a task with this due: not closed (done, canceled or duplicate: D19) and the due's end
+  /// is before `now`. The one rule: `BoardTask.isOverdue` and the app's due marks both call it.
+  public func isOverdue(status: Status, now: LocalStamp) -> Bool { !status.isClosed && endStamp < now }
 }
 
 /// A provenance key (`gcal:<event_id>`): trimmed, non-empty, at most 200 UTF-16 units. Not unique:
@@ -601,6 +699,8 @@ public struct BoardTask: Hashable, Sendable, Identifiable {
   /// Verbatim (NOT trimmed), may contain "\n" and Markdown checklist lines.
   public var description: JSString
   public var status: Status
+  /// nil = no priority (D20). Written to disk and to the wire only when set, right after `status`.
+  public var priority: Priority?
   public var tags: TagList
   public var links: LinkList
   public var timeline: Timeline
@@ -612,7 +712,7 @@ public struct BoardTask: Hashable, Sendable, Identifiable {
   public let createdAt: Timestamp
   public var updatedAt: Timestamp
 
-  /// `isOverdue(task, now)`: not done, has a due, and the due's end is before `now`.
+  /// `isOverdue(task, now)`: not closed, has a due, and the due's end is before `now`.
   public func isOverdue(now: LocalStamp) -> Bool {
     guard let due else { return false }
     return due.isOverdue(status: status, now: now)
@@ -620,7 +720,8 @@ public struct BoardTask: Hashable, Sendable, Identifiable {
 
   /// `moveToStatus(task, status, now, report)`: THE rule for what a status change records:
   /// same status = no change; entering done appends `.completed(at: now, report:)`; leaving done
-  /// appends `.reopened(at: now)`; every other move is silent.
+  /// appends `.reopened(at: now)`; every other move is silent (so Canceled and Duplicate record nothing of their own,
+  /// and a move from Done to Canceled is a `reopened` like any other move out of Done).
   public func moving(to status: Status, now: Timestamp, report: JSString = "", in zone: any JSTimeZone) -> BoardTask {
     if status == self.status { return self }
     var moved = self

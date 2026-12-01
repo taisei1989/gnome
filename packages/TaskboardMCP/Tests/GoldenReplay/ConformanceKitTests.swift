@@ -131,6 +131,136 @@ struct ConformanceKitTests {
     #expect(!Verdict.compare(s, run, registry: one).contains { $0.contains("already replaces") })
   }
 
+  // MARK: scenario-independent rewrites (D19, D20)
+
+  /// An entry for every scenario that rewrites `from` to `to` in the goldens.
+  private func rewriteEntry(_ id: String = "DR", _ pairs: (from: String, to: String)...) -> DivergenceRegistry.Entry {
+    DivergenceRegistry.Entry(
+      id: id, scenario: DivergenceRegistry.everyScenario, summary: "test", replies: nil, replace: [:], files: [],
+      rewrite: pairs.map { DivergenceRegistry.Rewrite(from: $0.from, to: $0.to) })
+  }
+
+  private func rewriteEntry(from: String, to: String) -> DivergenceRegistry.Entry {
+    rewriteEntry("DR", (from: from, to: to))
+  }
+
+  @Test func aRewriteChangesTheGoldenSideOfEveryScenarioAndNeverTheRun() throws {
+    let s = try scenario("01-initialize-and-protocol")
+    let registry = DivergenceRegistry(entries: [
+      rewriteEntry(
+        from: "Statuses: backlog, todo, in_progress, done.", to: "Statuses: backlog, todo, in_progress, done, extra.")
+    ])
+    let rewrittenReplies = s.expectedReplies.map { registry.rewritten($0) }
+    #expect(rewrittenReplies != s.expectedReplies)
+    // a server that says the rewritten text passes ...
+    // (scenario 01 holds divergences of its own, so compare against a registry with the rewrite alone)
+    let run = ReplayRun(replies: rewrittenReplies, files: s.expectedFiles)
+    #expect(Verdict.compare(s, run, registry: registry).isEmpty)
+    // ... the unrewritten recording no longer does: only the golden side is rewritten, the run is compared as it is
+    let problems = Verdict.compare(s, perfectRun(s), registry: registry)
+    #expect(problems.contains { $0.contains("Statuses: backlog, todo, in_progress, done, extra.") })
+  }
+
+  @Test func aRewriteReachesExpectedFileContentsToo() throws {
+    let s = try scenario("20-board-repair-persisted-by-add")
+    let board = String(decoding: try #require(s.expectedFiles["board.json"] ?? nil), as: UTF8.self)
+    let registry = DivergenceRegistry(entries: [rewriteEntry(from: "\"nextNumber\"", to: "\"next_number\"")])
+    var files = s.expectedFiles
+    files["board.json"] = .some(Data(board.replacingOccurrences(of: "\"nextNumber\"", with: "\"next_number\"").utf8))
+    #expect(Verdict.compare(s, ReplayRun(replies: s.expectedReplies, files: files), registry: registry).isEmpty)
+    #expect(!Verdict.compare(s, perfectRun(s), registry: registry).isEmpty)
+  }
+
+  @Test func everyOccurrenceIsRewrittenAndRewritesApplyInRegistryOrder() {
+    let registry = DivergenceRegistry(entries: [
+      rewriteEntry("DA", (from: "a", to: "b")), rewriteEntry("DB", (from: "b", to: "c"), (from: "cc", to: "d")),
+    ])
+    #expect(registry.rewritten("aXa") == "cXc")  // a -> b, then b -> c: a later rewrite sees the earlier one's text
+    #expect(registry.rewritten("a a") == "c c")
+    #expect(registry.rewritten("zzz") == "zzz")
+    #expect(registry.rewrites.map(\.id) == ["DA", "DB", "DB"])
+  }
+
+  @Test func theRewritesRunBeforeTheScriptsOfOtherEntriesResolve() throws {
+    // D2 of scenario 01 reorders replies by golden index; the index must resolve to the REWRITTEN line.
+    let s = try scenario("02-malformed-input")
+    let marker = try #require(s.expectedReplies.first)
+    let rewrite = rewriteEntry(from: String(marker.prefix(12)), to: "REWRITTEN....")
+    let script = DivergenceRegistry.Entry(
+      id: "DX", scenario: s.name, summary: "test", replies: s.expectedReplies.indices.reversed().map { .golden($0) },
+      replace: [:], files: [])
+    let registry = DivergenceRegistry(entries: [rewrite, script])
+    let wanted = s.expectedReplies.reversed().map { registry.rewritten($0) }
+    #expect(wanted.last?.hasPrefix("REWRITTEN....") == true)
+    let run = ReplayRun(replies: wanted, files: s.expectedFiles)
+    let problems = Verdict.compare(s, run, registry: registry)
+    #expect(problems.isEmpty, "\(problems)")
+  }
+
+  @Test func aRewriteThatChangesNoGoldenTextIsStale() throws {
+    let goldens = try #require(Scenario.goldensDirectory())
+    let scenarios = try ["01-initialize-and-protocol", "20-board-repair-persisted-by-add"].map {
+      try Scenario.load(name: $0, from: goldens)
+    }
+    let live = rewriteEntry("DL", (from: "Statuses: backlog", to: "Statuses: Backlog"))
+    #expect(DivergenceRegistry(entries: [live]).unusedRewrites(in: scenarios).isEmpty)
+    let dead = rewriteEntry(
+      "DD", (from: "this text is in no golden", to: "x"), (from: "Statuses: backlog", to: "Statuses: Backlog"))
+    let problems = DivergenceRegistry(entries: [dead]).unusedRewrites(in: scenarios)
+    #expect(problems.count == 1 && problems[0].contains("DD") && problems[0].contains("this text is in no golden"))
+    // mapping a text to itself changes nothing, so it is stale too
+    let same = rewriteEntry("DS", (from: "Statuses: backlog", to: "Statuses: backlog"))
+    #expect(DivergenceRegistry(entries: [same]).unusedRewrites(in: scenarios).count == 1)
+    // a rewrite fed by an earlier rewrite is used
+    let chained = DivergenceRegistry(entries: [
+      rewriteEntry("DC", (from: "Statuses: backlog", to: "Statuses: Backlog"), (from: "Statuses: Backlog", to: "S: B"))
+    ])
+    #expect(chained.unusedRewrites(in: scenarios).isEmpty)
+  }
+
+  @Test func theLoaderReadsRewritesAndRefusesMixedOrMalformedEntries() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("gnome-registry-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    func load(_ entry: String) throws -> DivergenceRegistry {
+      let url = directory.appendingPathComponent("divergences.json")
+      try Data(#"{"divergences":[\#(entry)]}"#.utf8).write(to: url)
+      return try DivergenceRegistry.load(from: url)
+    }
+    let ok = try load(
+      #"{"id":"DR","scenario":"*","summary":"s","rewrite":[{"from":"a","to":"b"},{"from":"c","to":""}]}"#)
+    #expect(ok.rewrites.map { [$0.rewrite.from, $0.rewrite.to] } == [["a", "b"], ["c", ""]])
+    #expect(ok.entries(for: "01-initialize-and-protocol").isEmpty)  // not an entry of any one scenario
+    #expect(ok.ids == ["DR"])
+    // an entry for every scenario holds `rewrite` and nothing else
+    #expect(throws: Scenario.LoadError.self) { try load(#"{"id":"DR","scenario":"*","summary":"s"}"#) }
+    #expect(throws: Scenario.LoadError.self) {
+      try load(#"{"id":"DR","scenario":"*","summary":"s","rewrite":[{"from":"a","to":"b"}],"replace":{"0":"x"}}"#)
+    }
+    #expect(throws: Scenario.LoadError.self) {
+      try load(#"{"id":"DR","scenario":"*","summary":"s","rewrite":[{"from":"a","to":"b"}],"replies":[0]}"#)
+    }
+    // `rewrite` belongs to the `*` entry only, and an empty `from` would rewrite everything
+    #expect(throws: Scenario.LoadError.self) {
+      try load(#"{"id":"DR","scenario":"01-initialize-and-protocol","summary":"s","rewrite":[{"from":"a","to":"b"}]}"#)
+    }
+    #expect(throws: Scenario.LoadError.self) {
+      try load(#"{"id":"DR","scenario":"*","summary":"s","rewrite":[{"from":"","to":"b"}]}"#)
+    }
+  }
+
+  @Test func theRegisteredStatusAndPriorityRewritesAreTheOnesTheDocumentationNames() {
+    let registry = DivergenceRegistry.standard
+    let d19 = registry.entries.first { $0.id == "D19" }
+    let d20 = registry.entries.first { $0.id == "D20" }
+    #expect(d19?.scenario == DivergenceRegistry.everyScenario && d20?.scenario == DivergenceRegistry.everyScenario)
+    #expect(d19?.rewrite.isEmpty == false && d20?.rewrite.isEmpty == false)
+    // the one example every reader sees first: the reference's four statuses become seven
+    #expect(
+      registry.rewritten(#""enum":["backlog","todo","in_progress","done"]"#)
+        == #""enum":["backlog","todo","in_progress","in_review","done","canceled","duplicate"]"#)
+  }
+
   @Test func theTimingAssertionsOfARecordingAreEnforced() throws {
     let s = try scenario("11-notify-undelivered")
     let late = ReplayRun(
@@ -179,7 +309,8 @@ struct ConformanceKitTests {
       documented.insert(cells[1])
     }
     #expect(DivergenceRegistry.standard.ids == documented)
-    for entry in DivergenceRegistry.standard.entries where !entry.scenario.isEmpty {
+    for entry in DivergenceRegistry.standard.entries
+    where !entry.scenario.isEmpty && entry.scenario != DivergenceRegistry.everyScenario {
       #expect(Scenario.names(in: goldens).contains(entry.scenario), "\(entry.id): unknown scenario \(entry.scenario)")
     }
   }

@@ -86,18 +86,20 @@ struct CommandBehaviorTests {
     #expect(again.status == .todo)
   }
 
-  @Test func clearTagFilterIsEnabledOnlyWhileFiltered() {
+  @Test func theClearFilterCommandsAreEnabledOnlyWhileTheirFacetIsActive() {
     var builder = TestBoard()
     builder.add("One", tags: ["bug"])
     let gnome = makeGnome()
     deliver(gnome, builder.board)
-    #expect(!gnome.isEnabled(.clearTagFilter))
-    gnome.selectSidebar(gnome.index.sidebarTags[0].item)
-    #expect(gnome.isEnabled(.clearTagFilter))
-    #expect(gnome.sidebarSelection == gnome.index.sidebarTags[0].item)
-    gnome.perform(.clearTagFilter)
-    #expect(gnome.tagFilter == nil)
-    #expect(gnome.sidebarSelection == .issues)
+    #expect(!gnome.isEnabled(.clearFilters))
+    for facet in FilterFacet.allCases { #expect(!gnome.isEnabled(.clearFilter(facet)), "\(facet)") }
+    gnome.setLabelFilter(gnome.index.labelOptions[0].key, selected: true)
+    #expect(gnome.isEnabled(.clearFilters))
+    #expect(gnome.isEnabled(.clearFilter(.label)) && !gnome.isEnabled(.clearFilter(.status)))
+    gnome.perform(.clearFilter(.status))  // disabled: a no-op
+    #expect(gnome.filterSelection.isActive(.label))
+    gnome.perform(.clearFilter(.label))
+    #expect(!gnome.filterSelection.isActive && !gnome.isEnabled(.clearFilters))
   }
 
   @Test func theRunVerbNeedsServicesAndAnIssue() {
@@ -125,13 +127,19 @@ struct CommandBehaviorTests {
     gnome.open(issue(1))
     // The toolbar's and the columns' "new issue" buttons re-run when something they read changes: a card switch must
     // not be one of those things.
-    for command in [AppCommand.newIssue, .addIssue(in: .done), .focusSearch, .clearTagFilter] {
+    for command in [
+      AppCommand.newIssue, .addIssue(in: .done), .focusSearch, .clearFilters, .hideColumn(.done), .showColumn(.done),
+      .setLayout(.list),
+    ] {
       let fired = observes(gnome, read: { _ = gnome.isEnabled(command) }, change: { gnome.open(issue(2)) })
       #expect(!fired, "\(command) must not depend on the selection")
       gnome.open(issue(1))
     }
     // the ones that act on the selected issue do
-    for command in [AppCommand.setStatus(.done), .runWithAgent, .deleteIssue, .closeInspector] {
+    for command in [
+      AppCommand.setStatus(.done), .setPriority(.high), .changeStatus, .changePriority, .runWithAgent, .deleteIssue,
+      .closeInspector,
+    ] {
       let fired = observes(gnome, read: { _ = gnome.isEnabled(command) }, change: { gnome.open(issue(2)) })
       #expect(fired, "\(command) acts on the selected issue")
       gnome.open(issue(1))

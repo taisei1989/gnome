@@ -29,3 +29,16 @@ Domain-free. Root rules ([AGENTS.md](../../AGENTS.md), A-rules) apply; these add
   Its invariants I1-I5 (no state write while marked text exists, no clobbering while focused, Return/Escape only after
   IME resolution, one commit per session, window deactivation does not end editing) are tests that type Japanese.
   **[build]** (no submit callback) + **[test]**
+- **D9** Glyph art has two directories. `Sources/Glyphs/` is the byte-identical copy of `docs/spec/icons` (a drift-guard
+  test compares them); Gnome's own art (In Review, Canceled and Duplicate, the five priority glyphs) is in
+  `Sources/GlyphsGnome/` and never goes into the reference copy. Fixed colours with no `style.css` rule (In Review green,
+  Canceled and Duplicate grey) are baked into the SVG like Done's, not added to `GnomeColor`, so the parity test stays
+  exactly as strict; tinted glyphs carry a `GnomeColor` as `fixedTint`. **[test]** (`GlyphTests`, `StatusPriorityGlyphTests`)
+- **D10** The Linear-style board added three styles and two small views, each because no system control renders the element:
+  `ListRowButtonStyle` (a List row with a selected state: `List` rows draw the system selection capsule, which is chrome, and
+  cannot take the board's tokens; `.row` has no selected state), `PaletteRowButtonStyle` (a row with a keyboard highlight inside a
+  search-field palette: `Menu` and `Picker` hold neither a search field nor digit picks), and the compact flag of
+  `CardButtonStyle` (the Backlog card's padding). `SymbolGlyph` draws an SF Symbol at a `Metric` size (GnomeUI may not state a
+  font size, A5); `TagDot.menuImage` is the label dot as an image for native menus (`Menu` and `Picker` drop custom icon views).
+  Their metrics (`backlogCard*`, `list*`, `palette*`, `hidden*`, `filterChipMaxWidth`) are Gnome-only and say so. **[prose]** +
+  **[test]** (`ListPaletteStyleTests`, `SnapshotTests`)

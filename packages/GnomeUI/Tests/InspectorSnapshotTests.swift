@@ -42,9 +42,12 @@ extension GnomeUISuite {
       Expect.rendered(shots, width: width, height: 1500)
       for shot in shots {
         Expect.pixel(shot, x: 4, y: 700, is: .bg, "inspector background")
-        // the run row's `T3 Code で開く` inline link is accent text; the In Progress glyph is --warn
+        // the run row's `T3 Code で開く` inline link is accent text (below the status and priority rows); the In Progress
+        // glyph is --warn and the High priority bars sit under it
         Expect.contains(
-          shot, .accent, in: CGRect(x: 280, y: 865, width: 200, height: 30), tolerance: 0.15, "T3 Code link")
+          shot, .accent, in: CGRect(x: 280, y: 898, width: 200, height: 34), tolerance: 0.15, "T3 Code link")
+        Expect.contains(
+          shot, .secondary, in: CGRect(x: 20, y: 488, width: 60, height: 24), tolerance: 0.1, "priority glyph")
         Expect.contains(shot, .warn, in: CGRect(x: 20, y: 450, width: 400, height: 40), tolerance: 0.1, "status glyph")
       }
     }

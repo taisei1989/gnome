@@ -1,5 +1,5 @@
-// Sidebar (Linear: workspace, Issues, labels facet). System Liquid Glass; rows come from `index.sidebarIssues` and
-// `index.sidebarTags` (SidebarRow values), so a view never counts or sorts tags.
+// Sidebar (Linear: workspace, Issues). System Liquid Glass; the Issues row comes from `index.sidebarIssues` (a SidebarRow
+// value). Labels are not listed here: the toolbar's Filter menu does that job.
 
 import GnomeDesign
 import GnomeModel
@@ -28,19 +28,6 @@ struct Sidebar: View {
       // List selection does not fire when the selected row is clicked again; the reference's "Issues" also clears the
       // search text, so the row reports every click. [spike: gesture vs List selection]
       .simultaneousGesture(TapGesture().onEnded { gnome.selectSidebar(.issues) })
-      if !gnome.index.sidebarTags.isEmpty {
-        Section {
-          ForEach(gnome.index.sidebarTags) { row in
-            Label {
-              Text(verbatim: row.title)
-            } icon: {
-              TagDot(index: row.paletteIndex ?? 0)
-            }
-            .badge(row.count)
-            .tag(row.item)
-          }
-        }
-      }
     }
     .listStyle(.sidebar)
     // Kept for IA parity with the reference footer; Cmd , is the primary path (docs/adr/0002-ui-map.md row 7).
@@ -68,6 +55,6 @@ struct Sidebar: View {
   }
 
   private var selection: Binding<SidebarItem?> {
-    Binding(get: { gnome.sidebarSelection }, set: { if let item = $0 { gnome.selectSidebar(item) } })
+    Binding(get: { .issues }, set: { if let item = $0 { gnome.selectSidebar(item) } })
   }
 }

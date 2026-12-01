@@ -407,12 +407,16 @@ enum RuleCases {
             path: "packages/TaskboardStore/Sources/Planted.swift", line: 1),
           Expect("\"in_progress\"", line: 2),
           Expect("\"todo\"", line: 5),
+          Expect("\"in_review\"", line: 6),
+          Expect("\"canceled\"", line: 7),
+          Expect("\"duplicate\"", line: 8),
         ]
       ) {
         $0.write(
           "packages/TaskboardStore/Sources/Planted.swift",
           "let a = \"done\"\nlet b = \"in_progress\"\nlet c = \"all done\"\n// let d = \"backlog\"\n"
-            + "let e = \"todo\" // comment\n")
+            + "let e = \"todo\" // comment\n"
+            + "let f = \"in_review\"\nlet g = \"canceled\"\nlet h = [\"duplicate\"]\nlet i = \"duplicated\"\n")
       },
       Check.clean("single-source", "Model.swift, tests and this tool may spell the literals") {
         $0.write("packages/TaskboardStore/Tests/Free.swift", "let a = \"done\"\n")

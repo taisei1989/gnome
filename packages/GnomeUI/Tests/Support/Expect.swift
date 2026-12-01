@@ -61,6 +61,19 @@ enum Expect {
       sourceLocation: sourceLocation)
   }
 
+  /// No pixel of `rect` is any of the eight tag palette swatches.
+  static func lacksSwatches(
+    _ shot: Snapshot.Shot, in rect: CGRect? = nil, tolerance: Double = 0.04,
+    sourceLocation: SourceLocation = #_sourceLocation
+  ) {
+    let swatches: [UInt32] = [0xe5484d, 0xf76b15, 0xf2c94c, 0x30a46c, 0x12a594, 0x3e63dd, 0x8e4ec6, 0xd6409f]
+    for (index, hex) in swatches.enumerated() {
+      #expect(
+        !shot.contains(Snapshot.SRGB(hex: hex), in: rect, tolerance: tolerance),
+        "\(shot.name) \(shot.mode): tag swatch \(index) in the sidebar", sourceLocation: sourceLocation)
+    }
+  }
+
   /// The leftmost x (within `rect`) whose column holds a pixel that differs from `background`.
   static func leftmostInk(_ shot: Snapshot.Shot, in rect: CGRect, background: Snapshot.SRGB, tolerance: Double = 0.08)
     -> Int?

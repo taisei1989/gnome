@@ -1,5 +1,8 @@
 // ToolSpecs: THE one place for every verbatim string of the MCP contract (reference v0.2.0) and for Gnome's own
-// `set_context` (not in the reference: divergence D18).
+// additions: the `set_context` tool (D18), the three extra statuses (D19) and the `priority` field (D20).
+// The strings D19 and D20 touch are DERIVED from `Status.allCases` / `Priority.allCases` here, and the conformance
+// registry rewrites the goldens the same way (`conformance/divergences.json`, `rewrite`), so a reference sentence is
+// never copied twice.
 // Tool names and order, descriptions (mixed English / Japanese), schema property descriptions,
 // `serverInfo`, and `instructions` live here and nowhere else. Conformance goldens
 // (01-initialize-and-protocol, tools/list in every transcript) verify them BYTE-FOR-BYTE against
@@ -43,7 +46,8 @@ enum ServerText {
 enum ToolText {
   static let dueFormat: JSString = "YYYY-MM-DD (whole day) or YYYY-MM-DDTHH:MM, local time without a timezone"
   static let checklistHint: JSString = #"Markdown. Lines such as "- [ ] item" are shown as checkboxes in the app."#
-  static let statusProperty: JSString = "Backlog / Todo / In Progress / Done"
+  /// "Backlog / Todo / In Progress / In Review / Done / Canceled / Duplicate" (D19: the reference's four, then the rest).
+  static let statusProperty: JSString = Status.allCases.map(\.label).joined(separator: " / ")
   static let taskIdProperty: JSString = "Task id such as TB-12"
 
   // list_tasks
@@ -53,11 +57,26 @@ enum ToolText {
   static let listQuery: JSString = "Substring match on id, title, description and tags"
   static let listSource: JSString = "Exact match on the task source key, e.g. gcal:<event_id>"
   static let listSourcePrefix: JSString = #"Case-sensitive prefix match on the task source key, e.g. "gcal:""#
+  /// The reference says "status is not done"; a Canceled or Duplicate task is closed too and never overdue (D19).
   static let listOverdue: JSString =
-    "true: only overdue tasks (due has passed and status is not done). false: leave overdue tasks out"
+    "true: only overdue tasks (due has passed and status is not " + closedStatuses
+    + "). false: leave overdue tasks out"
+  /// "done, canceled or duplicate": the closed statuses (`Status.isClosed`), in `allCases` order.
+  private static var closedStatuses: JSString {
+    let ids = Status.allCases.filter(\.isClosed).map(\.id)
+    guard let last = ids.last, ids.count > 1 else { return ids.first ?? "" }
+    return ids.dropLast().joined(separator: ", ") + " or " + last
+  }
   static let listDueBy: JSString =
     "Only tasks due at or before this moment, inclusive: " + dueFormat
     + ". A bare date means the end of that day. Tasks without due never match."
+
+  // priority (D20). The ids are derived from `Priority.allCases`; `none` is `Priority.noneID`.
+  static let priorityIDs: JSString = Priority.allCases.map(\.id).joined(separator: " / ")
+  static let addPriority: JSString = "Priority: " + priorityIDs + ". Leave it out for no priority."
+  static let updatePriority: JSString = "Priority: " + priorityIDs + #". null, "" or "none" clears it."#
+  static let listPriority: JSString =
+    "Only tasks with this priority: " + priorityIDs + #", or "none" for tasks without one"#
 
   // get_task
   static let getTask: JSString = "Get one task with all fields including link metadata. タスク1件の詳細。"

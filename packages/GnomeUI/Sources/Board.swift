@@ -1,5 +1,6 @@
 // The detail column: toolbar + search (attached HERE, rule U2: never to the split view or the inspector) and the board
-// (status columns of cards).
+// (status columns of cards, the "Hidden columns" panel at their right end) or the List (`ListLayout.swift`), under the
+// active-filter bar (`Filters.swift`).
 //
 // Drag and drop: end detection is the hard part (docs/spec/05 pitfall 7). The drag SOURCE is the board container
 // (`dragContainer` + `draggable(containerItemID:)`, macOS 26) and `onDragSessionUpdated` is attached to that container,
@@ -27,7 +28,7 @@ struct BoardScreen: View {
       case .failed(let reason):
         BoardUnavailable(reason: reason, l10n: l10n) { gnome.retryConnection() }
       case .connecting, .ready:
-        BoardView()
+        BoardContent()
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -38,11 +39,10 @@ struct BoardScreen: View {
     .onChange(of: gnome.searchFocusRequest) { searchFocused = true }
     .toolbar(removing: .title)
     .toolbar {
-      // Crumb chip: shown only while a tag filter is active; its own capsule, no shared glass (docs/adr/0002-ui-map.md row 9).
-      if let tag = gnome.tagFilter {
-        ToolbarItem(placement: .navigation) { TagFilterChip(gnome: gnome, tag: tag) }
-          .sharedBackgroundVisibility(.hidden)
-      }
+      // Board | List and Filter at the leading edge (Linear's header), search and New issue at the trailing one. Both are
+      // derived: the switch from the table's `.setLayout` rows, the menu from `gnome.filterFacts`.
+      ToolbarItem(placement: .navigation) { LayoutSwitch() }
+      ToolbarItem(placement: .navigation) { FilterMenuButton() }
       ToolbarSpacer(.flexible)
       DefaultToolbarItem(kind: .search, placement: .primaryAction)
       ToolbarItem(placement: .primaryAction) {
@@ -75,17 +75,45 @@ struct BoardUnavailable: View {
   }
 }
 
-/// Toolbar crumb: tag dot + label + x (VoiceOver "タグの絞り込みを解除"). Content-layer chip metrics.
-struct TagFilterChip: View {
-  let gnome: Gnome
-  let tag: TagKey
+/// The toolbar's Board | List switch: a native segmented control over the table's `.setLayout` rows (the same two commands
+/// as the View menu, ⌘1 and ⌘2), so its titles, symbols and the write all come from `AppCommand`.
+struct LayoutSwitch: View {
+  @Environment(Gnome.self) private var gnome
 
   var body: some View {
-    Chip(removeLabel: AppCommand.clearTagFilter.spec(in: gnome.language).title) {
-      TagDot(index: gnome.index.sidebarTags.first { $0.item == .tag(tag) }?.paletteIndex ?? 0)
-      Text(verbatim: tag.display).textRole(.bodyMedium)
-    } remove: {
-      gnome.perform(.clearTagFilter)
+    let l10n = gnome.l10n
+    let layouts = AppCommand.items(on: .toolbar).compactMap { command -> BoardLayout? in
+      if case .setLayout(let layout) = command { layout } else { nil }
+    }
+    Picker(selection: Binding(get: { gnome.layout }, set: { gnome.perform(.setLayout($0)) })) {
+      ForEach(layouts) { layout in
+        let spec = AppCommand.setLayout(layout).spec(in: gnome.language)
+        Label {
+          Text(verbatim: spec.title)
+        } icon: {
+          Image(systemName: spec.systemImage ?? "")
+        }
+        .tag(layout)
+      }
+    } label: {
+      Text(verbatim: l10n.layoutLabel)
+    }
+    .pickerStyle(.segmented).labelsHidden()
+    .help(l10n.layoutLabel)
+  }
+}
+
+/// What is under the toolbar: the active-filter bar (only while a facet is set) over the Board or the List.
+struct BoardContent: View {
+  @Environment(Gnome.self) private var gnome
+
+  var body: some View {
+    VStack(spacing: 0) {
+      if gnome.filterSelection.isActive { FilterBar() }
+      switch gnome.layout {
+      case .board: BoardView()
+      case .list: ListView()
+      }
     }
   }
 }
@@ -114,24 +142,23 @@ struct BoardView: View {
   @Environment(Gnome.self) private var gnome
 
   var body: some View {
-    let collapsed = gnome.collapsedColumns
+    let statuses = gnome.visibleStatuses
+    let panel = gnome.hiddenPanel
     ScrollView(.horizontal) {
       HStack(alignment: .top, spacing: Metric.columnGap) {
-        ForEach(StatusID.allCases) { status in
+        ForEach(statuses) { status in
+          // The visible columns share the viewport minus the hidden panel, never below 232: below about 990 pt the board
+          // scrolls.
           ColumnView(status: status)
-            // A folded column is a strip; the others share the rest of the viewport equally, never below 232: below
-            // about 990 pt the board scrolls (reference). One view either way, so folding keeps a column's scroll position.
             .containerRelativeFrame(.horizontal) { viewport, _ in
-              collapsed.contains(status)
-                ? Metric.columnCollapsedWidth
-                : Metric.expandedColumnWidth(
-                  viewport: viewport, columns: StatusID.allCases.count, collapsed: collapsed.count)
+              Metric.visibleColumnWidth(viewport: viewport, columns: statuses.count, hiddenPanel: panel != nil)
             }
         }
+        if let panel { HiddenColumnsPanel(panel: panel) }
       }
       .padding(.top, Metric.boardPadding.top).padding(.bottom, Metric.boardPadding.bottom)
       .frame(maxHeight: .infinity, alignment: .top)
-      .gnomeAnimation(Motion.columnFold, value: collapsed)
+      .gnomeAnimation(Motion.columnFold, value: statuses)
     }
     .contentMargins(.horizontal, Metric.boardPadding.leading, for: .scrollContent)
     .scrollBounceBehavior(.basedOnSize)
@@ -174,33 +201,24 @@ struct ColumnView: View {
 
   var body: some View {
     let column = gnome.index.column(status, matching: gnome.filter)
-    let collapsed = gnome.collapsedColumns.contains(status)
-    Group {
-      if collapsed {
-        CollapsedColumn(status: status, count: column.count)
-      } else {
-        openColumn(column)
+    openColumn(column)
+      .columnSurface(isDropTarget: isDropTarget)
+      .contentShape(.rect)  // header + empty area receive drops (docs/spec/05 pitfall 8)
+      .dropDestination(for: CardDragItem.self) { items, _ in
+        BoardDragRouting.drop(items, on: status, gnome: gnome)
+      } isTargeted: {
+        isDropTarget = $0
       }
-    }
-    .columnSurface(isDropTarget: isDropTarget)
-    .contentShape(.rect)  // header + empty area receive drops (docs/spec/05 pitfall 8), and so does a folded strip
-    .dropDestination(for: CardDragItem.self) { items, _ in
-      BoardDragRouting.drop(items, on: status, gnome: gnome)
-    } isTargeted: {
-      isDropTarget = $0
-    }
-    .accessibilityElement(children: .contain)
-    .accessibilityLabel(
-      Text(
-        verbatim: collapsed
-          ? gnome.l10n.collapsedColumn(status, count: column.count) : gnome.l10n.status(status)))
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel(Text(verbatim: gnome.l10n.status(status)))
   }
 
   private func openColumn(_ column: ColumnFacts) -> some View {
     VStack(spacing: 0) {
       ColumnHeader(status: status, count: column.count)
       ScrollView(.vertical) {
-        LazyVStack(spacing: Metric.cardSpacing) {
+        // The Backlog packs its (title and labels only) cards tighter than the other columns.
+        LazyVStack(spacing: status == .backlog ? Metric.backlogCardSpacing : Metric.cardSpacing) {
           ForEach(column.cards) { CardView(card: $0) }
           if let footer = gnome.footer(of: column) { ColumnFooterRow(footer: footer) }
         }
@@ -216,7 +234,7 @@ struct ColumnView: View {
   }
 }
 
-/// A column header: status glyph, name, the count of every issue that matches (hidden ones included), the fold chevron
+/// A column header: status glyph, name, the count of every issue that matches (hidden ones included), the hide button
 /// and the "+".
 struct ColumnHeader: View {
   @Environment(Gnome.self) private var gnome
@@ -231,7 +249,7 @@ struct ColumnHeader: View {
       Text(count, format: .number).textRole(.meta).foregroundStyle(GnomeColor.secondary.color)
       Spacer(minLength: 0)
       HStack(spacing: 0) {
-        headerButton(.collapseColumn(status))
+        headerButton(.hideColumn(status))
         headerButton(.addIssue(in: status))
       }
     }
@@ -242,31 +260,6 @@ struct ColumnHeader: View {
   private func headerButton(_ command: AppCommand) -> some View {
     CommandButton(gnome: gnome, command: command)
       .labelStyle(.iconOnly).buttonStyle(.icon).help(command.spec(in: gnome.language).title)
-  }
-}
-
-/// A folded column: the expand chevron, the status glyph, the count and the name turned a quarter turn, in a strip as wide
-/// as the header's icon button. A click anywhere on it opens the column; it stays a drop target (`ColumnView`).
-struct CollapsedColumn: View {
-  @Environment(Gnome.self) private var gnome
-  let status: StatusID
-  let count: Int
-
-  var body: some View {
-    VStack(spacing: 0) {
-      CommandButton(gnome: gnome, command: .expandColumn(status))
-        .labelStyle(.iconOnly).buttonStyle(.icon).help(AppCommand.expandColumn(status).spec(in: gnome.language).title)
-        .frame(height: Metric.columnHeaderHeight)
-      VStack(spacing: 8) {
-        status.glyphView.accessibilityHidden(true)
-        Text(count, format: .number).textRole(.meta).foregroundStyle(GnomeColor.secondary.color)
-        QuarterTurn { Text(verbatim: gnome.l10n.status(status)).textRole(.bodyMedium).lineLimit(1) }
-      }
-      Spacer(minLength: 0)
-    }
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    .contentShape(.rect)
-    .onTapGesture { gnome.perform(.expandColumn(status)) }
   }
 }
 
@@ -317,48 +310,67 @@ struct CardBody: View {
   let fresh: Bool
   let lifted: Bool
 
+  /// A Backlog card draws only its title and its labels: no id row, no meta, no links, no hand-off button.
+  private var isCompact: Bool { card.status == .backlog }
+
   var body: some View {
-    let l10n = gnome.l10n
+    // The hand-off button belongs to a Todo card; a Backlog card is the compact one and has none (the context menu and
+    // VoiceOver still offer the verb).
+    let hasRunButton = card.status.isUnstarted && !isCompact
     Button {
       gnome.open(card.id)
     } label: {
-      VStack(alignment: .leading, spacing: Metric.cardInnerSpacing) {
-        CardContent(card: card)
-        // Reserves the row the live button is drawn in below; hidden, so it neither hit-tests nor is announced.
-        if card.status.isUnstarted { runButton.hidden() }
+      if isCompact {
+        CompactCardContent(card: card)
+      } else {
+        VStack(alignment: .leading, spacing: Metric.cardInnerSpacing) {
+          CardContent(card: card)
+          // Reserves the row the live button is drawn in below; hidden, so it neither hit-tests nor is announced.
+          if hasRunButton { runButton.hidden() }
+        }
       }
     }
-    .buttonStyle(.card(selected: selected, fresh: fresh, lifted: lifted))
+    .buttonStyle(.card(selected: selected, fresh: fresh, lifted: lifted, compact: isCompact))
     // A sibling overlay, not a Button nested in the card's label: a click lands on the overlay's own Button and never
     // reaches the card's open action.
     .overlay(alignment: .bottomLeading) {
-      if card.status.isUnstarted { runButton.padding(Metric.cardPadding) }
+      if hasRunButton { runButton.padding(Metric.cardPadding) }
     }
     // The halo is held for 6 s by the model; `.card` fades its removal over 0.4 s (`Motion.freshFade`, Reduce Motion:
     // instant).
     .draggable(containerItemID: card.id)
     // Re-exposes existing actions only (docs/adr/0002-ui-map.md row 20); the rows come from the command table.
     .contextMenu { IssueMenuItems(gnome: gnome, target: card.id, surface: .contextMenu) }
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(
-      Text(verbatim: Presentation.cardAccessibilityLabel(card, now: gnome.clock.now, language: gnome.language))
-    )
-    .accessibilityAddTraits(.isButton)
-    .accessibilityAction { gnome.open(card.id) }
-    // Drag is not VoiceOver-operable: every other status is an action (docs/spec/05 section 5.3).
-    .accessibilityActions {
-      if card.status.isUnstarted {
-        Button(l10n.runWithAgent) { gnome.perform(.runWithAgent, on: card.id) }
+    .issueAccessibility(card: card, gnome: gnome)
+  }
+}
+
+extension View {
+  /// One element per issue for VoiceOver, wherever the issue is drawn (a card, a list row, a hidden-panel row): the combined
+  /// `Presentation` label, "open", and the verbs a drag would otherwise be the only way to reach: every other status, and the
+  /// hand-off of an unstarted one (docs/spec/05 section 5.3, rule U4).
+  func issueAccessibility(card: CardFacts, gnome: Gnome) -> some View {
+    let l10n = gnome.l10n
+    return
+      accessibilityElement(children: .ignore)
+      .accessibilityLabel(
+        Text(verbatim: Presentation.cardAccessibilityLabel(card, now: gnome.clock.now, language: gnome.language))
+      )
+      .accessibilityAddTraits(.isButton)
+      .accessibilityAction { gnome.open(card.id) }
+      .accessibilityActions {
+        if card.status.isUnstarted {
+          Button(l10n.runWithAgent) { gnome.perform(.runWithAgent, on: card.id) }
+        }
+        ForEach(StatusID.allCases.filter { $0 != card.status }) { status in
+          Button(l10n.moveTo(status)) { gnome.perform(.setStatus(status), on: card.id) }
+        }
       }
-      ForEach(StatusID.allCases.filter { $0 != card.status }) { status in
-        Button(l10n.moveTo(status)) { gnome.perform(.setStatus(status), on: card.id) }
-      }
-    }
   }
 }
 
 extension CardBody {
-  /// The hand-off button of a Backlog or Todo card: the table's `.runWithAgent`, small and prominent. System
+  /// The hand-off button of a Todo card: the table's `.runWithAgent`, small and prominent. System
   /// `.borderedProminent`, because glass is banned on cards (A4, A11).
   fileprivate var runButton: some View {
     CommandButton(
@@ -368,8 +380,38 @@ extension CardBody {
   }
 }
 
-/// Card body (02 `.card`): id row (id, agent glyph, meta), title, chips. Equatable input: SwiftUI skips unchanged
-/// cards on a poll.
+/// The Backlog card: the title and the label chips and nothing else, packed with `Metric.backlogCard*` (owner request
+/// 2026-12-01). The accessibility label stays the complete one (`issueAccessibility`).
+struct CompactCardContent: View {
+  let card: CardFacts
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Metric.backlogCardInnerSpacing) {
+      Text(verbatim: card.title).textRole(.cardTitle).foregroundStyle(GnomeColor.text.color)
+        .fixedSize(horizontal: false, vertical: true)
+      if !card.tags.isEmpty { CardChips(tags: card.tags) }
+    }
+  }
+}
+
+/// The label chips of a card: dot and name, wrapping.
+struct CardChips: View {
+  let tags: [TagChip]
+
+  var body: some View {
+    FlowLayout {
+      ForEach(tags, id: \.self) { tag in
+        Chip {
+          TagDot(index: tag.paletteIndex)
+          Text(verbatim: tag.label).textRole(.chip)
+        }
+      }
+    }
+  }
+}
+
+/// Card body (02 `.card`): id row (priority glyph, id, agent glyph, meta), title, chips. Equatable input: SwiftUI skips
+/// unchanged cards on a poll.
 struct CardContent: View {
   @Environment(Gnome.self) private var gnome
   let card: CardFacts
@@ -377,6 +419,10 @@ struct CardContent: View {
   var body: some View {
     VStack(alignment: .leading, spacing: Metric.cardInnerSpacing) {
       HStack(spacing: 6) {
+        // The priority glyph leads the id row; no priority draws nothing here (the List shows its dashes).
+        if let priority = card.priority {
+          PriorityID.glyph(of: priority).image(size: Metric.glyphPriority).accessibilityHidden(true)
+        }
         Text(verbatim: card.idText).textRole(.meta).foregroundStyle(GnomeColor.tertiary.color)
         if card.runCount > 0 {
           GnomeGlyph.agent.image(size: Metric.glyphAgent).foregroundStyle(GnomeColor.secondary.color)
@@ -388,16 +434,7 @@ struct CardContent: View {
       }
       Text(verbatim: card.title).textRole(.cardTitle).foregroundStyle(GnomeColor.text.color)
         .fixedSize(horizontal: false, vertical: true)  // wraps, no line clamp (reference)
-      if !card.tags.isEmpty {
-        FlowLayout {
-          ForEach(card.tags, id: \.self) { tag in
-            Chip {
-              TagDot(index: tag.paletteIndex)
-              Text(verbatim: tag.label).textRole(.chip)
-            }
-          }
-        }
-      }
+      if !card.tags.isEmpty { CardChips(tags: card.tags) }
       if !card.links.isEmpty {
         VStack(alignment: .leading, spacing: 2) {
           ForEach(card.links, id: \.self) { link in CardLinkRow(link: link) }

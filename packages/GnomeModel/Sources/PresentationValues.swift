@@ -4,7 +4,7 @@
 // (cards, columns, sidebar rows) or on demand by `Gnome.inspector` (the open issue), so SwiftUI diffs cards on every
 // poll tick and a view never walks the board.
 //
-// Core types appear only as INTERNAL members (`StatusID.core`, `IssueID.core`, `DueValue.core`, `TagKey.key`):
+// Core types appear only as INTERNAL members (`StatusID.core`, `PriorityID.core`, `IssueID.core`, `DueValue.core`, `TagKey.key`):
 // that is how the model converts back without the UI ever naming a core type.
 //
 // MARK: Usage
@@ -22,27 +22,33 @@ internal import TaskboardCore
 
 // MARK: - Identity
 
-/// The four columns. A presentation mirror of the core `Status`: the same cases in the same order, derived from it
+/// The columns. A presentation mirror of the core `Status`: the same cases in the same order, derived from it
 /// (`init(_:)` and `core` are exhaustive switches, a test asserts `allCases` agrees with `Status.allCases`), never a
 /// second list of status names.
 nonisolated public enum StatusID: CaseIterable, Hashable, Sendable, Identifiable {
-  case backlog, todo, inProgress, done
+  case backlog, todo, inProgress, inReview, done, canceled, duplicate
 
   public var id: Self { self }
   public static let `default`: StatusID = .todo
 
-  /// "Backlog", "Todo", "In Progress", "Done" (verbatim reference labels).
+  /// "Backlog", "Todo", "In Progress", "In Review", "Done", "Canceled", "Duplicate" (the core's labels).
   public var label: String { core.label.string }
 
   /// Backlog or Todo (`Status.isUnstarted`): the cards that offer a hand-off to an agent.
   public var isUnstarted: Bool { core.isUnstarted }
+
+  /// Done, Canceled or Duplicate (`Status.isClosed`): never overdue.
+  public var isClosed: Bool { core.isClosed }
 
   init(_ status: Status) {
     switch status {
     case .backlog: self = .backlog
     case .todo: self = .todo
     case .inProgress: self = .inProgress
+    case .inReview: self = .inReview
     case .done: self = .done
+    case .canceled: self = .canceled
+    case .duplicate: self = .duplicate
     }
   }
 
@@ -51,7 +57,10 @@ nonisolated public enum StatusID: CaseIterable, Hashable, Sendable, Identifiable
     case .backlog: .backlog
     case .todo: .todo
     case .inProgress: .inProgress
+    case .inReview: .inReview
     case .done: .done
+    case .canceled: .canceled
+    case .duplicate: .duplicate
     }
   }
 
@@ -61,6 +70,54 @@ nonisolated public enum StatusID: CaseIterable, Hashable, Sendable, Identifiable
   init?(persistentID: String) {
     guard let status = Status(id: JSString(persistentID)) else { return nil }
     self.init(status)
+  }
+}
+
+/// An issue's priority. A presentation mirror of the core `Priority`, in the same order (the order of importance); "no
+/// priority" is `nil` everywhere (`CardFacts.priority`, `Gnome.setPriority`), never a case, exactly as in the core. The
+/// names are the core's (`label`) and the table's (`L10n.priority`, Japanese and English).
+nonisolated public enum PriorityID: CaseIterable, Hashable, Sendable, Identifiable {
+  case urgent, high, medium, low
+
+  public var id: Self { self }
+
+  /// "Urgent", "High", "Medium", "Low" (the core's labels).
+  public var label: String { core.label.string }
+
+  /// The digit that picks it in the priority palette and shows trailing its row: 1 Urgent ... 4 Low (0 is "No priority").
+  public var shortcutDigit: Int {
+    switch self {
+    case .urgent: 1
+    case .high: 2
+    case .medium: 3
+    case .low: 4
+    }
+  }
+
+  init(_ priority: Priority) {
+    switch priority {
+    case .urgent: self = .urgent
+    case .high: self = .high
+    case .medium: self = .medium
+    case .low: self = .low
+    }
+  }
+
+  var core: Priority {
+    switch self {
+    case .urgent: .urgent
+    case .high: .high
+    case .medium: .medium
+    case .low: .low
+    }
+  }
+
+  /// The wire id of the priority (`urgent`): the stable spelling, derived from the core's.
+  var persistentID: String { core.id.string }
+
+  init?(persistentID: String) {
+    guard let priority = Priority(id: JSString(persistentID)) else { return nil }
+    self.init(priority)
   }
 }
 
@@ -95,21 +152,63 @@ nonisolated public struct TagKey: Hashable, Sendable {
   public func hash(into hasher: inout Hasher) { hasher.combine(key) }
 }
 
-/// The app's filter: tag + query only (the UI never uses source/overdue/dueBy; docs/spec/03 section F). The same
-/// semantics as MCP `list_tasks` (one `TaskFilter`, shared with the server), plus the Done column's age window.
+/// The app's filter: the facets of the Filter menu (statuses, priorities, labels, created date) and the search query, all
+/// ANDed; the values inside one facet are ORed. The query has the same semantics as MCP `list_tasks` (one `TaskFilter`,
+/// shared with the server), plus the Done column's age window. The UI never uses source/overdue/dueBy
+/// (docs/spec/03 section F).
 nonisolated public struct BoardFilter: Hashable, Sendable {
-  public var tag: TagKey?
+  /// Empty = every status. A column of a status outside a non-empty set is empty.
+  public var statuses: Set<StatusID>
+  /// Empty = any priority. `nil` in the set is "No priority".
+  public var priorities: Set<PriorityID?>
+  /// Empty = any label. Case-insensitive label identity (`TagKey`).
+  public var labels: Set<TagKey>
+  /// A "past N days / weeks / months" preset, resolved by the model to the earliest instant it admits (inclusive); nil = none.
+  public var createdSince: Date?
+  /// A custom range, in local calendar days, both ends inclusive; either may be nil.
+  public var createdFrom: LocalDay?
+  public var createdTo: LocalDay?
   public var query: String
   /// The Done column leaves out the issues completed before this instant and counts them in `ColumnFacts.hiddenCount`;
   /// nil = no age window. No other column reads it, and it is not part of `TaskFilter` (MCP `list_tasks` has no such rule).
   public var completedSince: Date?
-  public init(tag: TagKey? = nil, query: String = "", completedSince: Date? = nil) {
-    self.tag = tag
+
+  public init(
+    statuses: Set<StatusID> = [], priorities: Set<PriorityID?> = [], labels: Set<TagKey> = [],
+    createdSince: Date? = nil, createdFrom: LocalDay? = nil, createdTo: LocalDay? = nil, query: String = "",
+    completedSince: Date? = nil
+  ) {
+    self.statuses = statuses
+    self.priorities = priorities
+    self.labels = labels
+    self.createdSince = createdSince
+    self.createdFrom = createdFrom
+    self.createdTo = createdTo
     self.query = query
     self.completedSince = completedSince
   }
 
-  var taskFilter: TaskFilter { TaskFilter(status: nil, tag: tag?.key, query: JSString(query)) }
+  /// What the core's `TaskFilter` can express: the query. The facets are multi-valued and read the card's presentation
+  /// values (`admits`), because `TaskFilter` holds one status, one priority and one tag at most.
+  var taskFilter: TaskFilter { TaskFilter(status: nil, tag: nil, query: JSString(query)) }
+
+  /// Whether a column of `status` can show anything at all.
+  func admits(_ status: StatusID) -> Bool { statuses.isEmpty || statuses.contains(status) }
+
+  /// The facets (everything but the query and the Done window) against one card.
+  func admits(_ card: CardFacts) -> Bool {
+    if !priorities.isEmpty, !priorities.contains(card.priority) { return false }
+    if !labels.isEmpty, !labels.contains(where: { card.tagKeys.contains($0.key) }) { return false }
+    if let createdSince {
+      guard let at = card.createdAt, at >= createdSince else { return false }
+    }
+    if createdFrom != nil || createdTo != nil {
+      guard let day = card.createdDay else { return false }
+      if let createdFrom, day < createdFrom { return false }
+      if let createdTo, day > createdTo { return false }
+    }
+    return true
+  }
 }
 
 // MARK: - Time
@@ -176,10 +275,10 @@ nonisolated public struct DueValue: Hashable, Sendable {
     raw = JSString(text)
   }
 
-  /// `DueDate.isOverdue`, restated on the presentation value so a view-facing mark needs no core object: not done and
+  /// `DueDate.isOverdue`, restated on the presentation value so a view-facing mark needs no core object: not closed and
   /// the due's end (a date-only due ends at 23:59) is before `now`, by `YYYY-MM-DDTHH:MM` string order.
   func isOverdue(status: StatusID, now: LocalMinute) -> Bool {
-    status != .done && (time == nil ? raw + "T23:59" : raw) < now.stamp.raw
+    !status.isClosed && (time == nil ? raw + "T23:59" : raw) < now.stamp.raw
   }
 }
 
@@ -201,6 +300,106 @@ nonisolated public struct LocalMinute: Hashable, Sendable {
     self.minute = minute
     stamp = LocalStamp(year: year, month: month, day: day, hour: hour, minute: minute)
   }
+}
+
+/// A calendar day in LOCAL time, with no time of day: the unit of the custom created-date range and of a card's created
+/// date. Built from components (`init?` checks the Gregorian calendar like `DueValue`) or by `LocalClock.day(of:)`.
+nonisolated public struct LocalDay: Hashable, Sendable, Comparable {
+  public let year: Int
+  public let month: Int
+  public let day: Int
+
+  /// nil when the components are not a valid calendar day (year 0-9999, month 1-12, day within the month).
+  public init?(year: Int, month: Int, day: Int) {
+    guard DueValue(year: year, month: month, day: day) != nil else { return nil }
+    self.year = year
+    self.month = month
+    self.day = day
+  }
+
+  /// For a day that is valid by construction (a literal, a calendar's own components).
+  init(validated year: Int, _ month: Int, _ day: Int) {
+    self.year = year
+    self.month = month
+    self.day = day
+  }
+
+  public static func < (l: LocalDay, r: LocalDay) -> Bool {
+    (l.year, l.month, l.day) < (r.year, r.month, r.day)
+  }
+}
+
+/// "Past day, 3 days, week, 2 weeks, month, 3 months" of the Created date filter: rolling windows that end now. The
+/// model resolves one to the earliest instant it admits (`LocalClock.cutoff(for:)`, calendar arithmetic in the local zone).
+nonisolated public enum CreatedPreset: CaseIterable, Hashable, Sendable, Identifiable {
+  case pastDay, past3Days, pastWeek, past2Weeks, pastMonth, past3Months
+
+  public var id: Self { self }
+
+  /// The calendar step back from now: days, or months for the two longest.
+  var step: (component: Calendar.Component, value: Int) {
+    switch self {
+    case .pastDay: (.day, 1)
+    case .past3Days: (.day, 3)
+    case .pastWeek: (.day, 7)
+    case .past2Weeks: (.day, 14)
+    case .pastMonth: (.month, 1)
+    case .past3Months: (.month, 3)
+    }
+  }
+}
+
+/// The Created facet's value: a preset, or a custom range of local days (either end may be open).
+nonisolated public enum CreatedFilter: Hashable, Sendable {
+  case preset(CreatedPreset)
+  case range(from: LocalDay?, to: LocalDay?)
+}
+
+/// The four facets of the Filter menu, in menu order.
+nonisolated public enum FilterFacet: CaseIterable, Hashable, Sendable, Identifiable {
+  case status, priority, label, created
+
+  public var id: Self { self }
+}
+
+/// What the Filter menu has selected. Transient (not persisted, like the search query): written only by the filter
+/// intents of `Gnome`. A label that leaves the board is dropped (`Gnome.receive`).
+nonisolated public struct FilterSelection: Hashable, Sendable {
+  public internal(set) var statuses: Set<StatusID> = []
+  public internal(set) var priorities: Set<PriorityID?> = []
+  public internal(set) var labels: Set<TagKey> = []
+  public internal(set) var created: CreatedFilter?
+
+  public init() {}
+
+  public func isActive(_ facet: FilterFacet) -> Bool {
+    switch facet {
+    case .status: !statuses.isEmpty
+    case .priority: !priorities.isEmpty
+    case .label: !labels.isEmpty
+    case .created: created != nil
+    }
+  }
+
+  /// Any facet at all.
+  public var isActive: Bool { FilterFacet.allCases.contains(where: isActive) }
+
+  mutating func clear(_ facet: FilterFacet) {
+    switch facet {
+    case .status: statuses = []
+    case .priority: priorities = []
+    case .label: labels = []
+    case .created: created = nil
+    }
+  }
+}
+
+/// The two ways the board window lays the issues out (View menu, toolbar segmented control). Persisted
+/// (`Preferences.layout`, "gnome-layout"); the Board is the default.
+nonisolated public enum BoardLayout: String, CaseIterable, Hashable, Sendable, Identifiable {
+  case board, list
+
+  public var id: Self { self }
 }
 
 // MARK: - Board
@@ -233,6 +432,8 @@ nonisolated public struct CardFacts: Identifiable, Hashable, Sendable {
   public let idText: String
   public let title: String
   public let status: StatusID
+  /// nil = no priority.
+  public let priority: PriorityID?
   /// The agent glyph and its tooltip "エージェント実行 N件".
   public let runCount: Int
   /// nil: the description has no checklist items, so no progress item.
@@ -240,6 +441,11 @@ nonisolated public struct CardFacts: Identifiable, Hashable, Sendable {
   public let due: DueValue?
   public let tags: [TagChip]
   public let links: [LinkChip]
+  /// The local calendar day the issue was created, in the model's zone (`Presentation.createdText` words it); nil when the
+  /// stamp cannot be placed.
+  public let createdDay: LocalDay?
+  /// `createdAt` as an instant, for the "past N days" presets of the Created filter; nil when the stamp cannot be placed.
+  let createdAt: Date?
   /// `BoardTask.searchHaystack`, for the query filter.
   let haystack: JSString
   let tagKeys: Set<JSString>
@@ -277,16 +483,23 @@ nonisolated public enum ColumnFooter: Hashable, Sendable {
 
 nonisolated public enum SidebarItem: Hashable, Sendable {
   case issues
-  case tag(TagKey)
 }
 
 nonisolated public struct SidebarRow: Identifiable, Hashable, Sendable {
   public let item: SidebarItem
   public let title: String
   public let count: Int
-  /// nil for "Issues".
-  public let paletteIndex: Int?
   public var id: SidebarItem { item }
+}
+
+/// One label on the board, for the Filter menu's Labels submenu: the first-seen spelling, how many issues carry it and
+/// its swatch. `key` is what `Gnome.toggleLabelFilter(_:)` takes.
+nonisolated public struct LabelOption: Identifiable, Hashable, Sendable {
+  public let key: TagKey
+  public let label: String
+  public let count: Int
+  public let paletteIndex: Int
+  public var id: TagKey { key }
 }
 
 nonisolated public struct LinkErrorCount: Hashable, Sendable {
@@ -370,6 +583,8 @@ nonisolated public struct InspectorFacts: Identifiable, Hashable, Sendable {
   public let descriptionIsBlank: Bool
   public let descriptionRows: [DescriptionRow]
   public let status: StatusID
+  /// nil = no priority.
+  public let priority: PriorityID?
   public let due: DueValue?
   public let tags: [TagChip]
   public let links: [LinkRow]
@@ -395,6 +610,7 @@ nonisolated public struct InspectorFacts: Identifiable, Hashable, Sendable {
     descriptionIsBlank = task.description.trim().isEmpty  // JS `trim()`, which is not Foundation's whitespace set
     descriptionRows = Presentation.descriptionRows(task.description)
     status = StatusID(task.status)
+    priority = task.priority.map(PriorityID.init)
     due = task.due.map(DueValue.init)
     tags = task.tags.map { TagChip(label: $0.string, paletteIndex: tagPaletteIndex($0)) }
     links = task.links.map { LinkRow($0, language: language) }
@@ -504,9 +720,11 @@ nonisolated extension CardFacts {
   /// the run count is the number of `run` timeline items, and the haystack is the one the MCP `list_tasks` query uses.
   init(task: BoardTask, zone: any JSTimeZone) {
     let progress = checklistProgress(task.description)
+    let created = CardFacts.createdInstant(of: task, in: zone)
     self.init(
       id: IssueID(task.id), idText: task.id.raw.string, title: task.title.value.string,
-      status: StatusID(task.status), runCount: task.timeline.filter { if case .run = $0 { true } else { false } }.count,
+      status: StatusID(task.status), priority: task.priority.map(PriorityID.init),
+      runCount: task.timeline.filter { if case .run = $0 { true } else { false } }.count,
       checklist: progress.total > 0 ? ChecklistFraction(done: progress.done, total: progress.total) : nil,
       due: task.due.map(DueValue.init),
       tags: task.tags.map { TagChip(label: $0.string, paletteIndex: tagPaletteIndex($0)) },
@@ -514,8 +732,23 @@ nonisolated extension CardFacts {
         LinkChip(
           label: linkLabel($0).string, url: $0.url.href.string, faviconKey: FaviconKey.of($0.url).string)
       },
+      createdDay: created.day, createdAt: created.instant,
       haystack: task.searchHaystack, tagKeys: Set(task.tags.map { TagList.key($0) }),
       completedAt: CardFacts.completionInstant(of: task, in: zone))
+  }
+
+  /// When the task was created: the instant, and the local calendar day it falls on in `zone` (`Date.parse` semantics, so
+  /// a zone-less stamp is read in `zone`). Both nil when the stamp does not parse.
+  static func createdInstant(of task: BoardTask, in zone: any JSTimeZone) -> (instant: Date?, day: LocalDay?) {
+    let milliseconds = task.createdAt.epochMilliseconds(in: zone)
+    guard !milliseconds.isNaN else { return (nil, nil) }
+    // "<year>-MM-DDTHH:MM" (the year may have more than four digits): the day is everything before the "T".
+    let stamp = JSDate.localStamp(epochMilliseconds: milliseconds, in: zone).string
+    let parts = stamp.prefix { $0 != "T" }.split(separator: "-", omittingEmptySubsequences: false)
+    guard parts.count == 3, let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]) else {
+      return (Date(timeIntervalSince1970: milliseconds / 1000), nil)
+    }
+    return (Date(timeIntervalSince1970: milliseconds / 1000), LocalDay(year: year, month: month, day: day))
   }
 }
 

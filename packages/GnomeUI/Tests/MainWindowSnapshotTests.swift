@@ -59,7 +59,7 @@ extension GnomeUISuite {
       layers.append(
         Snapshot.Layer(
           rep: Snapshot.render(mode: mode, size: CGSize(width: boardWidth, height: bodyHeight)) {
-            BoardView().environment(gnome).background(GnomeColor.bg.color).tint(GnomeColor.accent.color)
+            BoardContent().environment(gnome).background(GnomeColor.bg.color).tint(GnomeColor.accent.color)
           }, origin: CGPoint(x: sidebarWidth, y: Self.titleBar)))
       if inspectorOpen {
         layers.append(
@@ -90,14 +90,49 @@ extension GnomeUISuite {
         for (name, size) in [("main-928-inspector-closed", Self.narrow), ("main-1280-inspector-closed", Self.wide)] {
           let shot = realWindow(name, size: size, mode: mode)
           Expect.rendered([shot], width: Int(size.width), height: Int(size.height), minInk: 0.02)
-          // the board background below the cards, and the four column headers' glyph colours at 1280
+          // the board background below the cards, and the In Progress and Done column headers' glyph colours at 1280: the
+          // visible columns (the seed hides Canceled and Duplicate) sit at their shared width
           Expect.pixel(shot, x: Int(size.width) - 40, y: Int(size.height) - 20, is: .bg, "board background")
           if size == Self.wide {
+            let viewport =
+              size.width - Metric.sidebarWidth.ideal - Metric.boardPadding.leading - Metric.boardPadding.trailing
+            let visible = Fixture.gnome().visibleStatuses
+            let hasPanel = Fixture.gnome().hiddenPanel != nil
+            let width = Metric.visibleColumnWidth(
+              viewport: viewport, columns: visible.count, hiddenPanel: hasPanel)
+            func columnX(_ status: StatusID) -> CGFloat {
+              let index = visible.firstIndex(of: status) ?? 0
+              return Metric.sidebarWidth.ideal + Metric.boardPadding.leading + CGFloat(index)
+                * (width + Metric.columnGap)
+            }
             Expect.contains(
-              shot, .warn, in: CGRect(x: 760, y: 60, width: 40, height: 40), tolerance: 0.1, "In Progress glyph")
+              shot, .warn, in: CGRect(x: columnX(.inProgress), y: 60, width: 40, height: 40), tolerance: 0.1,
+              "In Progress glyph")
             Expect.contains(
-              shot, .accent, in: CGRect(x: 1020, y: 60, width: 40, height: 40), tolerance: 0.1, "Done glyph")
+              shot, .accent, in: CGRect(x: columnX(.done), y: 60, width: 40, height: 40), tolerance: 0.1, "Done glyph")
           }
+        }
+      }
+    }
+
+    @Test(
+      .enabled("needs a display that holds a 1280 pt window (CI has 1024x768)") {
+        await Snapshot.displayHolds(MainWindowSnapshots.wide)
+      })
+    func realWindowInTheListLayoutAt928And1280() {
+      for mode in Snapshot.plainModes {
+        for (name, size) in [("main-928-list", Self.narrow), ("main-1280-list", Self.wide)] {
+          let gnome = Fixture.gnome(board: .withEveryStatus)
+          gnome.perform(.setLayout(.list))
+          let shot = realWindow(name, size: size, mode: mode, gnome: gnome)
+          Expect.rendered([shot], width: Int(size.width), height: Int(size.height), minInk: 0.02)
+          // the In Progress group's glyph (--warn) is in the list, under the toolbar
+          Expect.contains(
+            shot, .warn,
+            in: CGRect(
+              x: Metric.sidebarWidth.ideal, y: Self.titleBar, width: size.width - Metric.sidebarWidth.ideal, height: 400
+            ),
+            tolerance: 0.1, "In Progress group glyph")
         }
       }
     }
@@ -137,33 +172,37 @@ extension GnomeUISuite {
       }
     }
 
-    @Test func composedWindowsWithDoneFoldedAt928And1280() {
+    @Test func composedWindowsWithDoneHiddenAt928And1280() {
       for mode in Snapshot.standardModes {
         for (width, size) in [("928", Self.narrow), ("1280", Self.wide)] {
           let strip = realWindow("main-strip-\(width)", size: size, mode: mode)
           let gnome = Fixture.gnome(board: .withOldCompletions)
-          gnome.collapseColumn(.done)
+          gnome.perform(.hideColumn(.done))
+          let visible = gnome.visibleStatuses
+          #expect(!visible.contains(.done))
           let shot = composed(
-            "main-composed-\(width)-done-folded", size: size, mode: mode, inspectorOpen: false, titleStrip: strip,
+            "main-composed-\(width)-done-hidden", size: size, mode: mode, inspectorOpen: false, titleStrip: strip,
             gnome: gnome)
           Expect.rendered([shot], width: Int(size.width), height: Int(size.height), minInk: 0.02)
-          // The first row of the board is the column headers. The three open columns share what the strip leaves, never
-          // below the minimum, so In Progress starts at the arithmetic's x and the Done strip is the last item.
+          // The first row of the board is the column headers. The visible columns share the viewport, never below the
+          // minimum, so In Progress starts at the arithmetic's x.
           let board = size.width - Metric.sidebarWidth.ideal
           let viewport = board - Metric.boardPadding.leading - Metric.boardPadding.trailing
-          let open = Metric.expandedColumnWidth(viewport: viewport, columns: 4, collapsed: 1)
+          let each = Metric.visibleColumnWidth(
+            viewport: viewport, columns: visible.count, hiddenPanel: gnome.hiddenPanel != nil)
           let headerY = Self.titleBar + Metric.boardPadding.top + Metric.columnHeaderHeight / 2
-          let inProgressX = Metric.sidebarWidth.ideal + Metric.boardPadding.leading + 2 * (open + Metric.columnGap)
+          let inProgressIndex = visible.firstIndex(of: .inProgress) ?? 0
+          let inProgressX =
+            Metric.sidebarWidth.ideal + Metric.boardPadding.leading + CGFloat(inProgressIndex)
+            * (each + Metric.columnGap)
           Expect.contains(
             shot, .warn, in: CGRect(x: inProgressX, y: headerY - 12, width: 30, height: 24), tolerance: 0.1,
-            "In Progress glyph at the first of the open columns' shared width")
-          if size == Self.wide {
-            let stripX = Metric.sidebarWidth.ideal + Metric.boardPadding.leading + 3 * (open + Metric.columnGap)
-            Expect.contains(
-              shot, .accent,
-              in: CGRect(x: stripX, y: headerY + 4, width: Metric.columnCollapsedWidth, height: 30), tolerance: 0.1,
-              "the Done glyph in the folded strip, which fits at 1280")
-          }
+            "In Progress glyph at the visible columns' shared width")
+          // no Done glyph (accent disc) in any header: the column is gone, not folded
+          let headers = CGRect(x: Metric.sidebarWidth.ideal, y: headerY - 12, width: board, height: 24)
+          #expect(
+            !shot.contains(Snapshot.resolve(GnomeColor.accent.nsColor, in: mode), in: headers, tolerance: 0.05),
+            "\(mode): no Done glyph in the headers")
         }
       }
       for mode in Snapshot.standardModes {
@@ -174,20 +213,58 @@ extension GnomeUISuite {
       }
     }
 
-    @Test(
-      .enabled("needs a display that holds a 1280 pt window (CI has 1024x768)") {
-        await Snapshot.displayHolds(MainWindowSnapshots.wide)
-      })
-    func theTagFilterShowsTheCrumbChipInTheToolbar() {
-      let gnome = Fixture.gnome()
-      gnome.selectSidebar(gnome.index.sidebarTags[0].item)  // links
-      for mode in Snapshot.plainModes {
-        let shot = realWindow("main-1280-tag-filter", size: Self.wide, mode: mode, gnome: gnome)
-        Expect.rendered([shot], width: Int(Self.wide.width), height: Int(Self.wide.height), minInk: 0.02)
+    /// The strips are intermediates, not deliverables.
+    private func removeStrips(modes: [Snapshot.Mode]) {
+      for mode in modes {
+        for width in ["928", "1280"] {
+          try? FileManager.default.removeItem(
+            at: Snapshot.directory.appending(path: "main-strip-\(width)-\(mode.rawValue).png"))
+        }
       }
-      // the filtered board holds exactly the three `links` issues
-      let ids = StatusID.allCases.flatMap { gnome.index.column($0, matching: gnome.filter).cards.map(\.idText) }
-      #expect(Set(ids) == ["TB-5", "TB-7", "TB-8"])
+    }
+
+    @Test func composedListLayoutAt928And1280() {
+      for mode in Snapshot.plainModes {
+        for (width, size) in [("928", Self.narrow), ("1280", Self.wide)] {
+          for open in [false, true] {
+            let gnome = Fixture.gnome(open: open ? "TB-5" : nil, board: .withEveryStatus)
+            gnome.perform(.setLayout(.list))
+            let strip = realWindow("main-strip-\(width)", size: size, mode: mode, gnome: gnome)
+            let shot = composed(
+              "main-composed-\(width)-list-inspector-\(open ? "open" : "closed")", size: size, mode: mode,
+              inspectorOpen: open, titleStrip: strip, gnome: gnome)
+            Expect.rendered([shot], width: Int(size.width), height: Int(size.height), minInk: 0.02)
+            // the In Progress group's glyph (--warn) is in the content area, under the toolbar
+            let boardWidth = size.width - Metric.sidebarWidth.ideal - (open ? Metric.inspectorWidth.min : 0)
+            Expect.contains(
+              shot, .warn,
+              in: CGRect(x: Metric.sidebarWidth.ideal, y: Self.titleBar, width: boardWidth, height: 400),
+              tolerance: 0.1,
+              "In Progress group glyph")
+          }
+        }
+      }
+      removeStrips(modes: Snapshot.plainModes)
+    }
+
+    @Test func composedBoardWithTheHiddenColumnsPanelAndAFilterAt928And1280() {
+      for mode in Snapshot.plainModes {
+        for (width, size) in [("928", Self.narrow), ("1280", Self.wide)] {
+          let gnome = Fixture.gnome(board: .withEveryStatus)
+          gnome.perform(.hideColumn(.inReview))
+          gnome.perform(.hideColumn(.done))
+          gnome.setHiddenRowExpanded(.canceled, true)
+          gnome.setPriorityFilter(.high, selected: true)
+          gnome.setPriorityFilter(nil, selected: true)
+          let strip = realWindow("main-strip-\(width)", size: size, mode: mode, gnome: gnome)
+          let shot = composed(
+            "main-composed-\(width)-hidden-panel-filtered", size: size, mode: mode, inspectorOpen: false,
+            titleStrip: strip, gnome: gnome)
+          Expect.rendered([shot], width: Int(size.width), height: Int(size.height), minInk: 0.02)
+          #expect(gnome.hiddenPanel != nil && gnome.filterFacts.chips.count == 1)
+        }
+      }
+      removeStrips(modes: Snapshot.plainModes)
     }
 
     @Test(.tags(.timing)) func openingAndClosingCardsAt930PointsKeepsTheWindowWidth() throws {

@@ -54,19 +54,78 @@ extension GnomeUISuite {
       }
     }
 
-    @Test func backlogAndTodoCardsOfferTheHandOffAtTheBottomLeadingCorner() {
-      // The same card (TB-4, Todo) before and after it starts: accent fill only while unstarted.
+    @Test func onlyTodoCardsOfferTheHandOffAtTheBottomLeadingCorner() {
+      // The same card (TB-4, Todo) before and after it starts: accent fill only while it is Todo. A Backlog card is the
+      // compact one (title and labels only) and has no button.
       let started = Fixture.gnome()
       started.setStatus(Fixture.issue(4), .inProgress)
       let corner = CGRect(x: 16, y: 70, width: 98, height: 86)
-      for (number, name) in [(4, "card-handoff-todo"), (1, "card-handoff-backlog")] {
-        for shot in cardShots(name, number: number, height: 160) {
-          Expect.contains(shot, .accent, in: corner, tolerance: 0.06, "\(name) hand-off button")
-        }
+      for shot in cardShots("card-handoff-todo", number: 4, height: 160) {
+        Expect.contains(shot, .accent, in: corner, tolerance: 0.06, "card-handoff-todo hand-off button")
+      }
+      for shot in cardShots("card-handoff-backlog", number: 1, height: 160) {
+        let accent = Snapshot.resolve(GnomeColor.accent.nsColor, in: shot.mode)
+        #expect(!shot.contains(accent, in: corner, tolerance: 0.06), "\(shot.mode): a Backlog card has no button")
       }
       for shot in cardShots("card-handoff-started", number: 4, height: 160, gnome: started) {
         let accent = Snapshot.resolve(GnomeColor.accent.nsColor, in: shot.mode)
         #expect(!shot.contains(accent, in: corner, tolerance: 0.06), "\(shot.mode): an In Progress card has no button")
+      }
+    }
+
+    @Test func aBacklogCardShowsOnlyItsTitleAndLabelsAndIsShorterThanTheOthers() {
+      // TB-1 is Backlog with a priority (Low), a due, a link and a label: all of that but the label stays off the card.
+      let gnome = Fixture.gnome()
+      let backlog = Fixture.card(1, in: gnome)
+      #expect(backlog.status == .backlog && backlog.priority != nil && backlog.due != nil && !backlog.links.isEmpty)
+      let shots = cardShots("card-backlog-compact", number: 1, height: 110)
+      Expect.rendered(shots, width: 264, height: 110)
+      for shot in shots {
+        // the label chip's dot is there; the due's danger colour (TB-1's due is in the future, so check the link tile and
+        // the id row instead): nothing but the title and the chip row, so the card ends right under the chips
+        Expect.containsSwatch(
+          shot, index: TagPalette.index(for: "design"), in: CGRect(x: 16, y: 16, width: 140, height: 90))
+      }
+      // the same issue as a Todo card is taller: it adds the id row, the due, the link and the hand-off button
+      let compactHeight = Self.cardHeight(of: shots[0])
+      let normal = Fixture.gnome()
+      normal.setStatus(Fixture.issue(1), .todo)
+      let tall = Self.cardHeight(of: cardShots("card-backlog-as-todo", number: 1, height: 220, gnome: normal)[0])
+      #expect(tall > compactHeight + 50, "\(tall) vs \(compactHeight)")
+      // a one-line title and one chip: 6 + 19 + 4 + 22 + 6 plus the borders
+      let oneLine = Self.cardHeight(of: cardShots("card-backlog-one-line", number: 2, height: 96)[0])
+      #expect(oneLine < 64, "a one-line Backlog card is \(oneLine) pt")
+    }
+
+    /// The height of the card in a 16 pt gutter: rows from the top border down to the last row that is not the board's.
+    private static func cardHeight(of shot: Snapshot.Shot) -> Int {
+      let bg = Snapshot.resolve(GnomeColor.bg.nsColor, in: shot.mode)
+      var last = 16
+      for y in 16..<shot.pixelsHigh where !shot.color(x: 40, y: y).isClose(to: bg, tolerance: 0.004) { last = y }
+      return last - 16 + 1
+    }
+
+    @Test func aCardWithAPriorityLeadsItsIdRowWithTheGlyph() {
+      // TB-3 (Urgent) and TB-7 (High): the glyph is the first thing of the id row (a 14 pt box after the 12 pt padding),
+      // then a 6 pt gap and the id text. TB-4 has no priority: its id text starts at the padding.
+      let idRow = CGRect(x: 28, y: 28, width: 40, height: 16)
+      for (number, name) in [(3, "card-priority-urgent"), (7, "card-priority-high")] {
+        for shot in cardShots(name, number: number, height: 130) {
+          let card = Snapshot.resolve(GnomeColor.card.nsColor, in: shot.mode)
+          func ink(_ rect: CGRect) -> Int {
+            shot.pixels(in: rect).filter { !$0.isClose(to: card, tolerance: 0.1) }.count
+          }
+          #expect(ink(CGRect(x: 28, y: 28, width: 14, height: 14)) > 12, "\(name) \(shot.mode): the glyph is drawn")
+          #expect(ink(CGRect(x: 43, y: 28, width: 4, height: 16)) == 0, "\(name) \(shot.mode): the gap before the id")
+          #expect(ink(idRow) > 0)
+        }
+      }
+      for shot in cardShots("card-priority-none", number: 4, height: 130) {
+        let card = Snapshot.resolve(GnomeColor.card.nsColor, in: shot.mode)
+        let first = shot.pixels(in: CGRect(x: 28, y: 28, width: 6, height: 16)).filter {
+          !$0.isClose(to: card, tolerance: 0.1)
+        }
+        #expect(!first.isEmpty, "\(shot.mode): the id text starts at the padding when there is no priority")
       }
     }
 
@@ -123,10 +182,12 @@ extension GnomeUISuite {
 
     @Test func columnHeadersShowGlyphNameCountAndPlus() {
       let gnome = Fixture.gnome()
+      // the reference's four columns: the glyph rows below are checked by position
+      let statuses: [StatusID] = [.backlog, .todo, .inProgress, .done]
       let shots = Snapshot.captureAll("column-headers", size: CGSize(width: 264, height: 4 * 36 + 32)) {
         OnBoard(gnome) {
           VStack(spacing: 0) {
-            ForEach(StatusID.allCases) { status in
+            ForEach(statuses) { status in
               ColumnHeader(status: status, count: gnome.index.column(status, matching: gnome.filter).count)
                 .frame(width: Metric.columnMinWidth)
             }
@@ -179,7 +240,9 @@ extension GnomeUISuite {
         ) {
           OnBoard(gnome) { ColumnView(status: status).frame(width: Metric.columnMinWidth, height: 488) }
         }
-        Expect.rendered(shots, width: 264, height: 520, minInk: 0.01)
+        // the seed has no card in the statuses added later (D19): their columns are a header and an empty body
+        let empty = gnome.index.column(status, matching: gnome.filter).cards.isEmpty
+        Expect.rendered(shots, width: 264, height: 520, minInk: empty ? 0.003 : 0.01)
       }
     }
 
@@ -216,21 +279,14 @@ extension GnomeUISuite {
       }
     }
 
-    @Test func sidebarShowsWorkspaceIssuesTagsAndSettings() {
+    @Test func sidebarShowsWorkspaceIssuesAndSettingsButNoLabelList() {
       let gnome = Fixture.gnome()
       let plain = Snapshot.captureAll("sidebar", size: CGSize(width: 232, height: 460)) { Sidebar().environment(gnome) }
       Expect.rendered(plain, width: 232, height: 460)
-      let tagged = Fixture.gnome()
-      tagged.selectSidebar(tagged.index.sidebarTags[1].item)
-      let selected = Snapshot.captureAll(
-        "sidebar-tag-selected", modes: Snapshot.plainModes, size: CGSize(width: 232, height: 460)
-      ) {
-        Sidebar().environment(tagged)
-      }
-      Expect.rendered(selected, width: 232, height: 460)
       for shot in plain {
-        // tag dots: links (palette 1: orange) is the first, most used tag
-        Expect.containsSwatch(shot, index: PreviewBoardPalette.links, in: CGRect(x: 10, y: 80, width: 40, height: 40))
+        // labels are not listed here (the toolbar's Filter menu does that job): below the Issues row there is room and no
+        // label dot, whatever labels the board has
+        Expect.lacksSwatches(shot, in: CGRect(x: 0, y: 130, width: 232, height: 250))
       }
     }
 

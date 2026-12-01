@@ -62,7 +62,15 @@ struct CodecEquivalenceTests {
       var fields = ["\"id\":\"TB-\(number)\"", "\"title\":\"t\(number) x\""]
       if rng.next(2) == 0 { fields.append("\"title\":" + text(&rng)) }  // a duplicate key: the last one wins
       fields.append("\"description\":" + text(&rng))
-      fields.append("\"status\":\"" + rng.pick(["backlog", "todo", "in_progress", "done", "bogus"]) + "\"")
+      fields.append(
+        "\"status\":\""
+          + rng.pick(["backlog", "todo", "in_progress", "in_review", "done", "canceled", "duplicate", "bogus"]) + "\"")
+      // D20: a valid id, a bad one and a wrong type decode to a priority or to none; the encoders must agree either way
+      if rng.next(2) == 0 {
+        fields.append(
+          "\"priority\":"
+            + rng.pick(["\"urgent\"", "\"high\"", "\"medium\"", "\"low\"", "\"none\"", "\"HIGH\"", "5", "null"]))
+      }
       fields.append("\"tags\":[" + (0..<rng.next(4)).map { _ in text(&rng) }.joined(separator: ",") + "]")
       var links: [String] = []
       for _ in 0..<rng.next(4) {
@@ -121,7 +129,7 @@ struct CodecEquivalenceTests {
       JSString(
         """
         {"nextNumber":9,"tasks":[
-        {"id":"TB-1","title":"Everything","description":"- [ ] a\\n- [x] b","status":"in_progress","tags":["Bug","ui"],
+        {"id":"TB-1","title":"Everything","description":"- [ ] a\\n- [x] b","status":"in_progress","priority":"urgent","tags":["Bug","ui"],
          "links":[{"url":"https://github.com/a/b/issues/1","title":"#1","state":"ok"},
                   {"url":"https://notion.so/x","state":"error","error":"timeout"},
                   {"url":"https://slack.com/y","state":"error"},

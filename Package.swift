@@ -70,7 +70,8 @@ let targets: [Target] = [
   // ---- the app layer (ADR 0002) -------------------------------------------------------------
   .target(
     name: "GnomeDesign", dependencies: [],
-    path: "packages/GnomeDesign/Sources", resources: [.copy("Glyphs"), .copy("ThirdPartyNotices.txt")],
+    path: "packages/GnomeDesign/Sources",
+    resources: [.copy("Glyphs"), .copy("GlyphsGnome"), .copy("ThirdPartyNotices.txt")],
     swiftSettings: appLayer),
   .target(
     name: "GnomeModel",
