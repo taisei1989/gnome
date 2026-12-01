@@ -277,11 +277,12 @@ enum AppLayerCases {
         ]
       ) { $0.write(board, "v.keyboardShortcut(\"n\")\nv.keyboardShortcut(\"f\", modifiers: [.command, .shift])\n") },
       Check.fails(
-        "banned", "A8: .onKeyPress only in the description read view (Inspector.swift)",
+        "banned", "A8: .onKeyPress only in the description read view (Inspector.swift) and the palette (Pickers.swift)",
         expect: [Expect("`.onKeyPress` is banned here: A8", path: board, line: 1)]
       ) { $0.write(board, "v.onKeyPress(.return) { .handled }\n") },
-      Check.clean("banned", "A8: .onKeyPress in Inspector.swift and monitors in KeyboardRouter.swift") {
+      Check.clean("banned", "A8: .onKeyPress in Inspector.swift and Pickers.swift, monitors in KeyboardRouter.swift") {
         $0.write(AppLayerBans.inspectorFile, "v.onKeyPress(.return) { .handled }\n")
+        $0.write(AppLayerBans.pickersFile, "v.onKeyPress(.downArrow) { .handled }\n")
         $0.write(
           AppLayerBans.keyboardRouterFile, "let m = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { $0 }\n")
       },

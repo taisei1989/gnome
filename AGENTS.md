@@ -154,8 +154,10 @@ Enforcement tags as above; "banned" means a group of repo-checks `banned` (`tool
   sign-off. **[prose]** (A19 enforces it for commands)
 - **A8** Keys have one owner each (UI map section 4). A menu shortcut needs command or control (no `modifiers: []`, no
   command-delete: it means "delete to line start" in text); bare keys live only in `KeyboardRouter.swift`
-  (`addLocalMonitorForEvents` nowhere else); `.onKeyPress` only in `Inspector.swift`, for the description read view.
-  **[tool]** (banned: `ui-bare-key-shortcuts`, `ui-onkeypress`, `event-monitors`)
+  (`addLocalMonitorForEvents` nowhere else); `.onKeyPress` only in `Inspector.swift`, for the description read view, and
+  in `Pickers.swift`, for the status / priority palette's search field (arrows and digits inside its sheet: the router
+  ignores a window with an attached sheet and never acts while a text view has focus, so it cannot own them; the file's
+  header says so). **[tool]** (banned: `ui-bare-key-shortcuts`, `ui-onkeypress`, `event-monitors`)
 - **A9** Multi-line text input is `GrowingTextView` and only that: no `TextEditor(`, no `axis: .vertical`. Its
   invariants (no write during IME composition, no clobbering while focused, Return/Escape after IME resolution) are UI
   tests that type Japanese. **[tool]** (banned: `text-input`) **[test]**

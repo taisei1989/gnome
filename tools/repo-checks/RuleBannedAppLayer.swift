@@ -17,6 +17,7 @@ enum AppLayerBans {
   static let gnomeFile = "\(model)/Gnome.swift"
   static let keyboardRouterFile = "\(ui)/KeyboardRouter.swift"
   static let inspectorFile = "\(ui)/Inspector.swift"
+  static let pickersFile = "\(ui)/Pickers.swift"
   static let boardFile = "\(ui)/Board.swift"
   static let mainWindowFile = "\(ui)/MainWindow.swift"
   static let integrationsPaneFile = "\(ui)/IntegrationsPane.swift"
@@ -129,8 +130,9 @@ enum AppLayerBans {
       patterns: [BannedPattern(#"\.onKeyPress\b"#)],
       message:
         "A8: .onKeyPress only on a focused non-text view for that view's own activation (the description read "
-        + "view in Inspector.swift); window-wide keys live in KeyboardRouter",
-      exceptFiles: [inspectorFile]
+        + "view in Inspector.swift) or on the palette's search field (Pickers.swift: arrows and digits inside its "
+        + "sheet, which the router ignores); window-wide keys live in KeyboardRouter",
+      exceptFiles: [inspectorFile, pickersFile]
     ),
     BannedGroup(
       name: "ui-single-window",

@@ -218,6 +218,23 @@ struct PropertiesSection: View {
         Text(verbatim: l10n.statusLabel)
       }
       .pickerStyle(.menu).labelsHidden().fixedSize()
+      // The priority row under the status row: the same native pop-up with glyphs, written through the table's
+      // `.setPriority` like the Issue menu's rows.
+      Picker(
+        selection: Binding(get: { issue.priority }, set: { gnome.perform(.setPriority($0), on: issue.id) })
+      ) {
+        ForEach(PriorityID.menuChoices, id: \.self) { priority in
+          Label {
+            Text(verbatim: l10n.priority(priority))
+          } icon: {
+            PriorityID.glyph(of: priority).menuImage
+          }
+          .tag(priority)
+        }
+      } label: {
+        Text(verbatim: l10n.priorityLabel)
+      }
+      .pickerStyle(.menu).labelsHidden().fixedSize()
       DueRow(issue: issue)
       TagEditor(issue: issue)
       LinkList(issue: issue)

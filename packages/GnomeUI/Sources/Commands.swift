@@ -227,6 +227,9 @@ extension StatusID {
 }
 
 extension PriorityID {
+  /// No priority first, then Urgent to Low: the rows of every priority menu (a `Picker`'s tags are optionals).
+  static var menuChoices: [PriorityID?] { [nil] + PriorityID.allCases.map { Optional($0) } }
+
   /// Which glyph draws a priority; `nil` is "No priority" (three dashes).
   static func glyph(of priority: PriorityID?) -> GnomeGlyph {
     switch priority {

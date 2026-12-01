@@ -3,8 +3,9 @@
 // Hard parts owned here (ADR 0002 "Hard parts"):
 //   - The detail column contains the board and, while the selected issue exists, its resizable inspector.
 //   - The window minimum and the inspector's width range come from Metric. BoardScreen owns the toolbar and search.
-//   - Keyboard: menu shortcuts in `.commands` (derived from AppCommand); bare `c` / `/` and not-editing Esc in
-//     KeyboardRouter; text-editing keys inside GrowingTextView. Three owners, no overlap.
+//   - Keyboard: menu shortcuts in `.commands` (derived from AppCommand); bare `c` / `/` / `s` / `p` and not-editing Esc
+//     in KeyboardRouter; text-editing keys inside GrowingTextView; the palette's arrows, digits and Return inside its
+//     own sheet (Pickers.swift). No overlap.
 
 import GnomeDesign
 import GnomeModel
@@ -32,6 +33,8 @@ struct MainWindow: View {
       BoardScreen().modifier(InspectorGate())
     }
     .sheet(item: sheetBinding(sheet)) { SheetHost(sheet: $0) }
+    // The status / priority palette: a sheet bound to `gnome.picker` (Pickers.swift).
+    .modifier(PaletteSheet())
     .confirmationDialog(
       l10n.deleteConfirm, isPresented: deleteConfirmationPresented(deleting), titleVisibility: .visible
     ) {

@@ -8,8 +8,10 @@
 //   `- MainWindow
 //      NavigationSplitView -- sidebar: Sidebar (List .sidebar, Liquid Glass)
 //                          `- detail:  HSplitView
-//                                       BoardScreen (.searchable and toolbar items) | InspectorHost (while selected)
+//                                       BoardScreen (.searchable and toolbar items: Board|List, Filter) | InspectorHost
+//                                       (while selected); BoardScreen shows FilterBar over BoardView or ListView
 //      .sheet(item: gnome.sheet)  -> NewIssueSheetView | RunSheetView
+//      .sheet(isPresented: gnome.picker) -> PaletteView (the status / priority palette)
 //      .confirmationDialog        -> the ONE delete confirmation
 //      ToastHost overlay, KeyboardRouter background, focusedSceneValue(\.boardWindow)
 //   Settings                              一般 / 連携 / MCP (TabView, Form .grouped), Cmd , automatic
