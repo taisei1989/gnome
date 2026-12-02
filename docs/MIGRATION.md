@@ -178,6 +178,62 @@ in place, and an agent that briefly runs the old v0.2.0 server is still correct.
 Keep the legacy files and the backups for at least two weeks. After that the human may delete `backups/`.
 `mcp-server.mjs` can stay indefinitely, because it is the rollback path.
 
+## Session hooks (optional, human only; ADR 0005)
+
+Once `gnome-mcp` is installed (Phase 1), the owner can have T3 Code threads keep their Gnome ticket up to date (the hook
+command is `~/.taskboard/bin/gnome-mcp session-hook <event> --agent <agent>`; see
+[ADR 0005](adr/0005-session-tracking.md) for what it does). The hooks live in each agent's own hook file, so they are
+installed per agent, exactly like `register`, and coding agents are denied it (rule R6):
+
+```sh
+~/.taskboard/bin/gnome-mcp hooks install --dry-run   # per file: what would change (+ added, - removed), nothing written
+~/.taskboard/bin/gnome-mcp hooks install             # every discovered agent profile; --agent claude|claude:<dir>|codex|codex:<home>|antigravity|antigravity:<dir> for one
+~/.taskboard/bin/gnome-mcp hooks status              # installed / partial / not installed / file unreadable, per target (exit 1 unless all installed)
+~/.taskboard/bin/gnome-mcp hooks uninstall           # removes only our entries
+```
+
+For automatic merge detection while no sessions are active, run `scripts/session-tracking.sh install` from this
+checkout after installing the binary. This installs the profile hooks and loads a per-user LaunchAgent that runs
+`session-hook --sweep` at login and every 15 minutes. Use `scripts/session-tracking.sh uninstall` to remove both.
+
+**Which profiles.** T3 Code does not necessarily run the agents from their default homes: a Codex instance of its own
+may use `~/.codex-t3/personal-standalone`, a second Claude Code `~/.claude_personal`, and Antigravity keeps one private
+profile per account under `~/.t3/userdata/providers/antigravity/<hash>/`. `hooks install` therefore reads T3's own
+settings (`~/.t3/userdata/settings.json`, `providerInstances`: the ENABLED instances and their `homePath`; read-only) and
+installs into those profiles as well as the default homes that exist (`~/.claude`, `~/.codex`, `~/.gemini`), each once.
+A profile whose directory does not exist yet (the agent never ran there) is skipped by `all`. `hooks status` and
+`hooks install --dry-run` list every target by name (`codex:<home>`, `antigravity:<profile>`, `claude:<dir>`, `claude`,
+...), so check them first. The commands of a profile only T3 Code uses (`codex:<home>`, `antigravity:<dir>`) end in
+`--t3`, which tells the hook that every session there is a T3 Code session.
+
+| Agent | File | Hooks |
+|---|---|---|
+| Claude Code (each profile) | `<config dir>/settings.json`, e.g. `~/.claude/settings.json`, `~/.claude_personal/settings.json` | `SessionStart`, `UserPromptSubmit`, `PostToolUse` (matcher `Bash\|mcp__.*`), `Stop`, `SessionEnd`; `async`, timeout 5 |
+| Codex (the default home and each T3 home) | `<CODEX_HOME>/hooks.json`, e.g. `~/.codex/hooks.json`, `~/.codex-t3/personal-standalone/hooks.json` (created if missing) | `SessionStart` (matcher `startup\|resume`), `UserPromptSubmit`, `PostToolUse` (matcher `^Bash$\|^mcp__`), `Stop`; `async`, timeout 5 |
+| Antigravity (`agy`; the default profile and each T3 profile) | `<profile>/config/hooks.json`, e.g. `~/.gemini/config/hooks.json`, the definition `gnome-session-tracking` | `SessionStart`, `PreInvocation`, `PostToolUse` (matcher `run_command\|call_mcp_tool\|mcp_.*`), `Stop`; timeout 5 |
+
+- **Codex runs hooks that its own configuration does not manage only after you trust them once, for each Codex home.**
+  After `hooks install`, start Codex on the T3 home with `CODEX_HOME=~/.codex-t3/personal-standalone codex` and run
+  `/hooks` (for the default home, plain `codex`); the trust is pinned to each hook's hash, so repeat it when a later
+  `hooks install` changes the entries (for example after the binary path moves). Until then Codex silently skips them.
+  `hooks install` prints the exact command for each home it changed.
+- **Not verified:** whether T3 Code's private Antigravity profile loads `config/hooks.json` from its own directory. The
+  file is written where `agy` looks for it; if the tickets of Antigravity threads do not follow, that is the first thing
+  to check ([ADR 0005](adr/0005-session-tracking.md), Review).
+- **Nothing else in those files is touched.** Our entries are the ones whose command has exactly the shape
+  `<binary> session-hook <event> --agent <agent> [--t3]` (`<binary>` is `gnome-mcp` or a path ending in `/gnome-mcp`);
+  `install` replaces them in place (so a moved binary or an older install is updated) and adds the missing ones, every
+  other entry and key is verified unchanged after the write, and a second run says `unchanged` and writes nothing. Before
+  a write the file is copied to `~/.taskboard/bin/backups/<ISO>/` (mode 0600), and if another program wrote the file in
+  the meantime nothing is written (run the command again). The file is re-written as two-space JSON, so a hand-formatted
+  file is reflowed (its contents are not). A file that is not valid JSON, or whose `hooks` is not an object, is refused
+  and left alone; fix it and run the command again. An Antigravity definition named `gnome-session-tracking` that holds
+  anything else is refused too; the first release's `gnome` definition is replaced by the new one only if it is
+  entirely ours.
+- **A hook never blocks the agent.** Claude Code and Codex run it `async`, and it exits 0 within milliseconds and does
+  nothing outside a T3 Code session. To turn it off without uninstalling, set `GNOME_SESSION_HOOK=off` in the agent's
+  environment.
+
 ## Rollback (any time, any granularity)
 
 | Situation | Command | Effect |

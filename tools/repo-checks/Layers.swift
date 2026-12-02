@@ -55,9 +55,14 @@ enum Layers {
       system: ["Foundation", "Synchronization", "Darwin", "CryptoKit"],
       dependencies: ["JSCompat", "TaskboardParity"],
       testSystem: ["CryptoKit"]),
+    // T3 Code session tracking (ADR docs/adr/0005-session-tracking.md): hook payloads, per-thread records beside the
+    // board, the planner, `gh` / git / classifier children (explicit argv, no shell), the detached worker spawn.
+    "GnomeSessions": Layer(
+      system: ["Foundation", "Darwin", "Dispatch", "Synchronization"],
+      dependencies: ["TaskboardStore", "TaskboardCore", "JSCompat"]),
     "MCPCommand": Layer(
       system: ["Foundation", "Synchronization", "Darwin"],
-      dependencies: ["TaskboardMCP", "TaskboardStore", "GnomeInstall", "JSCompat"],
+      dependencies: ["TaskboardMCP", "TaskboardStore", "GnomeInstall", "GnomeSessions", "JSCompat"],
       testSystem: ["CryptoKit"]),
     "gnome-mcp": Layer(
       system: ["Foundation", "Darwin"],

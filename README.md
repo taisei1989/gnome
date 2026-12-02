@@ -32,6 +32,11 @@ TASKBOARD_FILE=.gnome-dev/board.json .build/debug/gnome-mcp   # stdio MCP; .mcp.
 Moving your agents (Claude Code ×2 profiles, Codex) from the legacy Node server is a human step:
 `make migrate` (see [docs/MIGRATION.md](docs/MIGRATION.md); agents are denied it).
 
+To have T3 Code threads keep their ticket up to date ([ADR 0005](docs/adr/0005-session-tracking.md)), the human then runs
+`scripts/session-tracking.sh install` from this checkout. It installs the profile hooks and a per-user LaunchAgent
+that checks for merges every 15 minutes. In each Codex home, trust the hooks once with `/hooks`
+([docs/MIGRATION.md](docs/MIGRATION.md#session-hooks-optional-human-only-adr-0005)).
+
 ## Link previews and privacy
 
 Board files stay on the local machine. When a link is present, the app can contact the linked site or its GitHub, Notion or Slack API to resolve a title. Connected account credentials are stored in the macOS Keychain. When Google is connected, the app sends the Drive file ids found in board links to the Google Drive API, with your token, to read the file names. For supported services, icon requests send Google only a fixed service domain. Other hosts use the local fallback icon. Starting an agent run sends the selected task prompt to the configured T3 provider.

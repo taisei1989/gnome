@@ -15,6 +15,12 @@ final class Capture: @unchecked Sendable {  // SAFETY: every access goes through
 
   func writeOut(_ line: String) { lock.withLock { out.append(line) } }
   func writeErr(_ line: String) { lock.withLock { err.append(line) } }
+  func reset() {
+    lock.withLock {
+      out = []
+      err = []
+    }
+  }
   var stdout: [String] { lock.withLock { out } }
   var stderr: [String] { lock.withLock { err } }
 }

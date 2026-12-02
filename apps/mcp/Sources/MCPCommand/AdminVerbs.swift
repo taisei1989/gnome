@@ -11,9 +11,11 @@
 //   gnome-mcp doctor [--json] [--shadow] [--agent ...]
 //   gnome-mcp agents                                      the discovered agent keys, one per line, in cut-over order (read-only)
 //   gnome-mcp rollback [--to <sha12>]
+//   gnome-mcp hooks install|uninstall|status [--agent ...] [--dry-run]   session hooks in each agent's hook file (HookVerbs.swift)
 //   gnome-mcp app-update check [--json] [--repo <owner/name>]          latest GitHub release vs this binary's version
 //   gnome-mcp app-update fetch --to <dir> [--version <x.y.z>] [--repo ...]   download + verify + unpack; prints the bundle path
 //   gnome-mcp app-update apply --staged <app> --target <app> [--wait-pid <pid>] [--relaunch] [--wait-timeout <s>]
+//   gnome-mcp session-hook <event> --agent <agent> | --worker <key> | --sweep | link|unlink|ignore|status   (SessionVerbs.swift)
 //
 // Exit codes: 0 ok / unchanged, 1 failure, 2 usage. `--dry-run` prints ONLY the commands to stdout (copy-pasteable,
 // exactly as docs/MIGRATION.md Phase 3 has them) and its commentary to stderr.
@@ -72,6 +74,8 @@ enum AdminVerbs {
            gnome-mcp doctor [--json] [--shadow] [--agent claude|claude:<dir>|codex|all]
            gnome-mcp agents
            gnome-mcp rollback [--to <sha12>]
+           gnome-mcp hooks install|uninstall [--agent claude|claude:<dir>|codex|codex:<home>|antigravity|antigravity:<dir>|all] [--dry-run]
+           gnome-mcp hooks status [--agent claude|claude:<dir>|codex|codex:<home>|antigravity|antigravity:<dir>|all]
            gnome-mcp app-update check [--json] [--repo <owner/name>]
            gnome-mcp app-update fetch --to <dir> [--version <x.y.z>] [--repo <owner/name>]
            gnome-mcp app-update apply --staged <app> --target <app> [--wait-pid <pid>] [--relaunch] [--wait-timeout <seconds>]
@@ -100,7 +104,9 @@ enum AdminVerbs {
       case "doctor": return try await doctor(rest, context)
       case "agents": return try agents(rest, context)
       case "rollback": return try rollback(rest, context)
+      case "hooks": return try hooks(rest, context)
       case "app-update": return try appUpdate(rest, context)
+      case "session-hook": return await sessionHook(rest, context)
       default: throw UsageError(message: "unknown command '\(verb)'")
       }
     } catch let error as UsageError {

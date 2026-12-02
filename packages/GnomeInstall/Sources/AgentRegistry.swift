@@ -77,19 +77,24 @@ public enum RegistrationOutcome: Sendable, Equatable {
 }
 
 /// The agents' command line tools. Absolute paths; nil means "not installed" (a registration then fails with a
-/// clear error, and a dry run still prints the commands).
+/// clear error, and a dry run still prints the commands). `agy` (Antigravity) is never run: its presence only tells
+/// `hooks` discovery that the agent exists (HookRegistry.swift).
 public struct AgentTools: Sendable {
   public var claude: String?
   public var codex: String?
+  public var agy: String?
 
-  public init(claude: String? = nil, codex: String? = nil) {
+  public init(claude: String? = nil, codex: String? = nil, agy: String? = nil) {
     self.claude = claude
     self.codex = codex
+    self.agy = agy
   }
 
-  /// Looks the two tools up through PATH, `<home>/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`.
+  /// Looks the tools up through PATH, `<home>/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`.
   public static func lookup(home: String) -> AgentTools {
-    AgentTools(claude: ToolLookup.find("claude", home: home), codex: ToolLookup.find("codex", home: home))
+    AgentTools(
+      claude: ToolLookup.find("claude", home: home), codex: ToolLookup.find("codex", home: home),
+      agy: ToolLookup.find("agy", home: home))
   }
 }
 

@@ -244,7 +244,8 @@ public final class RunSession {
     }
     storedPhase = .starting
     let request = StartRequest(
-      selection: selection, title: task.id.raw.string + " " + task.title.value.string, message: text.string)
+      selection: selection, title: task.id.raw.string + " " + task.title.value.string,
+      message: "[Gnome " + task.id.raw.string + "]\n" + text.string)
     owner.spawn { [self] in await run(request) }
   }
 

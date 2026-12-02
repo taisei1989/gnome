@@ -24,6 +24,7 @@ public enum InstallError: Error, Sendable, Equatable, CustomStringConvertible {
   case registrationVerificationFailed(agent: String, differences: [String], backup: String?)
   case nothingRecorded(agent: String)
   case unknownAgent(String)
+  case unknownHookAgent(String)
   case lockBusy(path: String, holder: Int32?)
   case io(String)
 
@@ -55,6 +56,8 @@ public enum InstallError: Error, Sendable, Equatable, CustomStringConvertible {
     case .nothingRecorded(let agent):
       "\(agent): install-state.json records no previous entry to restore (was it registered with `gnome-mcp register`?)"
     case .unknownAgent(let spec): "unknown agent `\(spec)` (use claude, claude:<dir>, codex or all)"
+    case .unknownHookAgent(let spec):
+      "unknown agent `\(spec)` (use claude, claude:<dir>, codex, codex:<home>, antigravity, antigravity:<dir> or all; a directory is absolute or starts with ~/)"
     case .lockBusy(let path, let holder):
       "another gnome-mcp install, register, unregister or rollback"
         + (holder.map { " (pid \($0))" } ?? "")
@@ -109,11 +112,22 @@ enum Files {
     }
   }
 
-  /// Write `data` to `path` atomically (tmp file in the same directory + rename), with `mode`.
-  static func writeAtomically(_ data: Data, to path: String, mode: Int = 0o600) throws(InstallError) {
+  /// Write `data` to `path` atomically (tmp file in the same directory + rename), with `mode`. `check` runs after the
+  /// tmp file is complete and immediately before the rename; when it throws, nothing is renamed and the tmp file goes.
+  static func writeAtomically(
+    _ data: Data, to path: String, mode: Int = 0o600, check: (() throws(InstallError) -> Void)? = nil
+  ) throws(InstallError) {
     let tmp = path + ".tmp-" + UUID().uuidString.prefix(8)
     guard FileManager.default.createFile(atPath: tmp, contents: data, attributes: [.posixPermissions: mode]) else {
       throw .io("cannot write \(tmp)")
+    }
+    if let check {
+      do throws(InstallError) {
+        try check()
+      } catch {
+        try? FileManager.default.removeItem(atPath: tmp)
+        throw error
+      }
     }
     if Darwin.rename(tmp, path) != 0 {
       let reason = String(cString: strerror(errno))
@@ -125,22 +139,34 @@ enum Files {
   /// Replace the file at `path` with `data`, atomically (tmp file beside it, then rename), the way an editor that cares
   /// would: a symlinked `path` is followed so the link stays a link and the edit lands in its target, the target's mode
   /// is kept (`defaultMode` for a new file), and nothing is written when the file is no longer `original` (nil: still
-  /// absent), which means another process wrote it since it was read.
-  static func replaceContents(of path: String, expecting original: Data?, with data: Data, defaultMode: Int = 0o600)
-    throws(InstallError)
-  {
+  /// absent), which means another process wrote it since it was read. The file is read once more after the new bytes are
+  /// staged and immediately before the rename, so the window another writer can fall into is the rename's own, not the
+  /// whole edit. (No lock a foreign editor would honour exists: that last gap cannot be closed.) `beforeRename` runs
+  /// between the staging and that last read; tests use it to write the file at the worst moment.
+  static func replaceContents(
+    of path: String, expecting original: Data?, with data: Data, defaultMode: Int = 0o600,
+    beforeRename: (@Sendable () -> Void)? = nil
+  ) throws(InstallError) {
     var target = path
     if isSymlink(path) {
       guard let real = realpath(path, nil) else { throw .io("\(path) is a symlink to a file that does not exist") }
       defer { free(real) }
       target = String(cString: real)
     }
-    guard read(target) == original else {
-      throw .io("\(target) changed while gnome-mcp was editing it; nothing was written (run the command again)")
+    func unchanged() throws(InstallError) {
+      guard read(target) == original else {
+        throw .io("\(target) changed while gnome-mcp was editing it; nothing was written (run the command again)")
+      }
     }
+    try unchanged()
     let mode = ((try? FileManager.default.attributesOfItem(atPath: target)[.posixPermissions]) as? Int) ?? defaultMode
     try makeDirectory(parent(target))
-    try writeAtomically(data, to: target, mode: mode)
+    try writeAtomically(
+      data, to: target, mode: mode,
+      check: { () throws(InstallError) in
+        beforeRename?()
+        try unchanged()
+      })
   }
 
   /// Atomically point `link` at `destination` (symlink to a tmp name, then rename over `link`).

@@ -17,8 +17,12 @@ block() {
 
 is_live_path() {
   case "$1" in
-    */.taskboard/*|*/.claude.json|*/.claude.json.*|*/.claude_personal/*|*/.codex/*) return 0 ;;
-    "~/.taskboard"*|"~/.claude.json"*|"~/.claude_personal"*|"~/.codex"*) return 0 ;;
+    */.taskboard/*|*/.claude.json|*/.claude.json.*|*/.claude_personal/*|*/.codex/*|*/.gemini/*) return 0 ;;
+    # T3 Code's own agent profiles (a Codex home of its own, its private Antigravity profiles): `gnome-mcp hooks` writes
+    # into them, so they are as off-limits as the shared homes. ~/.t3/userdata/settings.json is not (it is only read).
+    */.codex-t3|*/.codex-t3/*|*/.t3/userdata/providers|*/.t3/userdata/providers/*) return 0 ;;
+    "~/.taskboard"*|"~/.claude.json"*|"~/.claude_personal"*|"~/.codex"*|"~/.gemini"*) return 0 ;;
+    "~/.t3/userdata/providers"*) return 0 ;;
   esac
   return 1
 }
@@ -28,7 +32,8 @@ case "$input" in
     cmd=$(field command)
     case "$cmd" in
       *'.taskboard/board.json'*|*'.taskboard/notifications.json'*|*'.taskboard/config.json'*|*'.taskboard/favicons.json'* \
-        |*'.taskboard/bin'*|*'.claude.json'*|*'.claude_personal'*|*'.codex/'*)
+        |*'.taskboard/bin'*|*'.claude.json'*|*'.claude_personal'*|*'.codex/'*|*'.gemini/'* \
+        |*'.codex-t3'*|*'.t3/userdata/providers'*)
         block "that command's target" ;;
     esac
     ;;

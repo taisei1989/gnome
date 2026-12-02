@@ -174,7 +174,7 @@ struct RunDialogTests {
     #expect(await eventually { harness.gnome.sheet == nil })
     let request = try #require(harness.bridge.requests.first)
     #expect(request.title == "TB-1 Fix scroll")
-    #expect(request.message == "go")  // trimmed
+    #expect(request.message == "[Gnome TB-1]\ngo")  // trimmed
     #expect(
       (request.selection.projectId, request.selection.providerId, request.selection.modelId) == ("p1", "codex", "gpt-5")
     )

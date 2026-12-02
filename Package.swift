@@ -9,6 +9,7 @@
 //   JSCompat <- TaskboardCore <- TaskboardStore <- TaskboardMCP <- MCPCommand <- gnome-mcp
 //                                      ^                              ^
 //                      GnomeIntegrations                GnomeInstall -+
+//   GnomeSessions (TaskboardStore, TaskboardCore, JSCompat; ADR 0005) -> MCPCommand, the `session-hook` verb
 //   TaskboardParity (the comparator; Foundation only) <- GnomeInstall (`doctor --shadow`), ConformanceKit
 //   ConformanceKit (dev only: frozen clock, scenario replay) <- taskboard-testhost, TaskboardMCPTests
 //
@@ -67,6 +68,10 @@ let targets: [Target] = [
   .target(
     name: "GnomeInstall", dependencies: ["JSCompat", "TaskboardParity"],
     path: "packages/GnomeInstall/Sources", swiftSettings: swift6),
+  // T3 Code sessions keep their ticket up to date (ADR 0005): hook payloads, session records, the planner, `gh`.
+  .target(
+    name: "GnomeSessions", dependencies: ["TaskboardStore", "TaskboardCore", "JSCompat"],
+    path: "packages/GnomeSessions/Sources", swiftSettings: swift6),
   // ---- the app layer (ADR 0002) -------------------------------------------------------------
   .target(
     name: "GnomeDesign", dependencies: [],
@@ -82,7 +87,8 @@ let targets: [Target] = [
     path: "packages/GnomeUI/Sources", swiftSettings: appLayer),
   // ---- executables ------------------------------------------------------------------------
   .target(
-    name: "MCPCommand", dependencies: ["TaskboardMCP", "TaskboardStore", "GnomeInstall", "JSCompat"],
+    name: "MCPCommand",
+    dependencies: ["TaskboardMCP", "TaskboardStore", "GnomeInstall", "GnomeSessions", "JSCompat"],
     path: "apps/mcp/Sources/MCPCommand", swiftSettings: swift6),
   .executableTarget(
     name: "gnome-mcp", dependencies: ["MCPCommand"],
@@ -127,6 +133,10 @@ let targets: [Target] = [
   .testTarget(
     name: "GnomeInstallTests", dependencies: ["GnomeInstall"],
     path: "packages/GnomeInstall/Tests", swiftSettings: swift6),
+  .testTarget(
+    name: "GnomeSessionsTests",
+    dependencies: ["GnomeSessions", "TaskboardStore", "TaskboardCore", "JSCompat"],
+    path: "packages/GnomeSessions/Tests", swiftSettings: swift6),
   .testTarget(
     name: "GnomeDesignTests", dependencies: ["GnomeDesign"],
     path: "packages/GnomeDesign/Tests", swiftSettings: swift6),
