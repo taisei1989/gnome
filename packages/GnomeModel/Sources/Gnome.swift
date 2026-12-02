@@ -17,7 +17,8 @@
 //   expandedHiddenRows, listGroupOverrides  <- Columns.swift only (transient view state of the hidden panel and the list)
 //   favicons        <- the enricher's favicon stream only
 //   mcpEnabled      <- refreshConfig() only (config.json is not on the event stream)
-//   attention / clock / preferences / integrations / context / automations  <- their own objects, owned here for the app's lifetime
+//   attention / clock / preferences / integrations / context / automations / agentSkills  <- their own objects, owned here for the app's lifetime
+//   catalog         <- noteCatalog(_:) only (the run sheet and Settings > エージェント each fetch one; it also caches the projects)
 //   update, pendingOffer, checkInFlight  <- the update intents (Update.swift) only
 //
 // Derived, never stored (derive, do not sync):
@@ -203,6 +204,8 @@ public final class Gnome {
   public var automationsFacts: AutomationsFacts {
     automations.facts { index.card(IssueID(text: $0)) }
   }
+  /// What Settings > エージェント shows: the cached projects with the skills each requires.
+  public var agentSkillsFacts: AgentSkillsFacts { agentSkills.facts }
 
   // MARK: Owned sub-models (app lifetime)
 
@@ -212,6 +215,7 @@ public final class Gnome {
   public let integrations: IntegrationsModel
   public let context: ContextModel
   public let automations: AutomationsModel
+  public let agentSkills: AgentSkillsModel
 
   // MARK: Private
 
@@ -239,7 +243,8 @@ public final class Gnome {
   /// When the update check first runs after launch, and how often after that (`Attention.Timing`, injectable).
   @ObservationIgnored let updateTiming: (first: Duration, every: Duration)
   /// T3 catalog cache (in memory, refreshed on every run-sheet open). Private: views get display rows. Written only by
-  /// `RunSession.refreshCatalog`.
+  /// `noteCatalog(_:)` (the run sheet's `refreshCatalog` and the Settings > エージェント refresh). The project list is ALSO kept
+  /// in `preferences.projectCache`, which survives a launch.
   var catalog: T3Catalog?
   /// The provider and model display names of the cached catalog (run labels of the Activity feed).
   var catalogNames: T3CatalogNames? { catalog.map(T3CatalogNames.init) }
@@ -263,7 +268,11 @@ public final class Gnome {
     automations = AutomationsModel(
       services: services, preferences: preferences, zone: zone ?? services?.zone ?? SystemTimeZone(),
       spawn: { Gnome.spawn($0) })
+    agentSkills = AgentSkillsModel(
+      services: services, preferences: preferences, zone: zone ?? services?.zone ?? SystemTimeZone(),
+      spawn: { Gnome.spawn($0) })
     context.showError = { [weak self] error in self?.showContextError(error) }
+    agentSkills.adoptCatalog = { [weak self] catalog in self?.noteCatalog(catalog) }
   }
 
   isolated deinit {
@@ -287,6 +296,7 @@ public final class Gnome {
     gnome.integrations.applyPreview(boards, notifications: initial.notifications)
     gnome.context.applyPreview(Dictionary(uniqueKeysWithValues: boards.map { ($0.key, $0.value.context) }))
     gnome.automations.applyPreview(Dictionary(uniqueKeysWithValues: boards.map { ($0.key, $0.value.automations) }))
+    gnome.agentSkills.applyPreview(Dictionary(uniqueKeysWithValues: boards.map { ($0.key, $0.value.agentSkills) }))
     gnome.update = initial.update
     return gnome
   }
@@ -532,10 +542,25 @@ public final class Gnome {
     settingsRequest += 1
   }
 
-  /// The Settings tab bar's binding. Selecting 定期実行 reads the schedulers again (the files are not on `store.events()`).
+  /// The Settings tab bar's binding. Selecting 定期実行 reads the schedulers again (the files are not on `store.events()`);
+  /// selecting エージェント reads the installed skills again and refreshes the project list when it is old or missing.
   public func selectSettingsTab(_ tab: SettingsTab) {
     settingsTab = tab
     if tab == .automations { automations.refresh(loadVisible: true) }
+    if tab == .agents { agentSkills.appeared() }
+  }
+
+  /// Settings appeared with エージェント already the tab showing (it is transient, but the window can be closed and opened
+  /// again): the same read and refresh as selecting it.
+  public func refreshAgentSkills() {
+    if settingsTab == .agents { agentSkills.appeared() }
+  }
+
+  /// A catalog was just fetched from T3 Code: the in-memory cache, and the project list for the next launch. The only writer
+  /// of `catalog`.
+  func noteCatalog(_ fresh: T3Catalog) {
+    catalog = fresh
+    preferences.cacheProjects(fresh.projects.map { CachedProject($0) }, at: Date())
   }
 
   /// Settings appeared or the app became active: read the schedulers again; the text of the open file only while the
@@ -720,7 +745,7 @@ public typealias Completion = @MainActor @Sendable (Bool) -> Void
 
 /// The tabs of the Settings window, in tab-bar order.
 public enum SettingsTab: Hashable, CaseIterable, Sendable {
-  case general, integrations, context, mcp, automations
+  case general, integrations, context, mcp, automations, agents
 }
 
 /// What the window presents as a sheet. Identity is stable for the presentation's lifetime.

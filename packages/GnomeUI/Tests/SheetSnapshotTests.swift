@@ -25,7 +25,7 @@ extension GnomeUISuite {
           ],
           selected: "medium"),
         .toggle(id: "fastMode", label: "fastMode", isOn: true),
-      ]
+      ], skills: [String] = ["ranga-ship"]
     ) -> RunForm {
       RunForm(
         projects: [
@@ -39,7 +39,7 @@ extension GnomeUISuite {
         ],
         models: [.init(id: "sonnet", label: "Sonnet 5.5"), .init(id: "opus", label: "Opus 5")],
         options: options, projectID: "p1", providerID: "claude", modelID: "sonnet",
-        projectRoot: "/example/projects/gnome")
+        projectRoot: "/example/projects/gnome", skills: skills)
     }
 
     private func runSheet(_ name: String, phase: RunSession.Phase, height: Int) -> [Snapshot.Shot] {
@@ -82,6 +82,40 @@ extension GnomeUISuite {
 
     @Test func runSheetReady() {
       let shots = runSheet("sheet-run-ready", phase: .ready(Self.form()), height: 520)
+      Expect.rendered(shots, width: Int(Metric.sheetWidth.run), height: 520, minInk: 0.01)
+    }
+
+    @Test func runSheetShowsTheRequiredSkillsDirectlyUnderTheMessage() {
+      let many = ["ranga-ship", "swiftui-pro", "git-commit", "a-skill-with-a-rather-long-name", "another-skill"]
+      let shots = runSheet("sheet-run-skills", phase: .ready(Self.form(skills: many)), height: 560)
+      Expect.rendered(shots, width: Int(Metric.sheetWidth.run), height: 560, minInk: 0.01)
+      let none = runSheet("sheet-run-skills-none", phase: .ready(Self.form(skills: [])), height: 520)
+      Expect.rendered(none, width: Int(Metric.sheetWidth.run), height: 520, minInk: 0.01)
+      let single = runSheet("sheet-run-skills-one", phase: .ready(Self.form()), height: 520)
+      // The skills row sits directly under the message editor: against the form that says 「なし」, the header and the editor
+      // above are identical, the band under the editor differs (chips against plain text), and everything from the Project
+      // field down is identical, so the row takes the same room whatever it holds.
+      let width = CGFloat(Metric.sheetWidth.run)
+      let above = CGRect(x: 0, y: 0, width: width, height: 196)
+      let band = CGRect(x: 0, y: 196, width: width, height: 36)
+      let below = CGRect(x: 0, y: 232, width: width, height: 520 - 232)
+      for (chips, empty) in zip(single, none) {
+        #expect(chips.pixels(in: above) == empty.pixels(in: above), "\(chips.mode): above the row nothing changes")
+        #expect(chips.pixels(in: band) != empty.pixels(in: band), "\(chips.mode): the row changes with the skills")
+        #expect(chips.pixels(in: below) == empty.pixels(in: below), "\(chips.mode): below the row nothing changes")
+      }
+    }
+
+    @Test func runSheetSkillsRowReadsInEnglish() {
+      let gnome = Fixture.gnome(language: .en)
+      let session = RunSession(
+        previewTaskID: "TB-5", message: "# TB-5 Fetch link titles", phase: .ready(Self.form()), owner: gnome)
+      let shots = Snapshot.captureAll(
+        "sheet-run-skills-en", modes: Snapshot.plainModes,
+        size: CGSize(width: Int(Metric.sheetWidth.run), height: 520)
+      ) {
+        RunSheetView(session: session).environment(gnome).background(GnomeColor.bg.color).tint(GnomeColor.accent.color)
+      }
       Expect.rendered(shots, width: Int(Metric.sheetWidth.run), height: 520, minInk: 0.01)
     }
 

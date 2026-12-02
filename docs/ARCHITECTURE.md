@@ -97,6 +97,14 @@ the store or the core: `GnomeUI` imports only `GnomeModel` and `GnomeDesign`.
   frozen `taskboard` contract). `GnomeIntegrations.AutomationReader` reads manifests, run records, `launchctl print`
   output (through `ProcessRunner`), heartbeats, log tails and prompt files; `AutomationsModel` turns them into the 定期実行 settings tab's
   facts and into a task id -> touches index that the inspector merges into a card's timeline. It writes nothing.
+- **Required skills (エージェント).** A hand-off ("エージェントに任せる") can require skills per T3 Code project. `t3 thread start`
+  has no skill flag and the bridge contract is frozen, so `RunSession.start()` appends a directive to the message instead
+  (`messageWithRequiredSkills`); the sheet shows the skills directly under the message editor. The owner chooses them in
+  Settings > エージェント (`AgentSkillsModel`): `Preferences` keeps the project list of the last catalog fetch
+  (`gnome-t3-projects`, with when) so the tab lists projects while T3 Code is not running, and the explicit choices
+  (`gnome-required-skills`, `{projectId: [skill]}`); a project without a choice falls back to `RequiredSkillPolicy` (ranga
+  requires `ranga-ship`). `GnomeIntegrations.discoverSkills` finds the installed skills (a directory with a `SKILL.md` under
+  `~/.agents/skills`, `~/.claude/skills` and the project's own `.claude/skills` / `.agents/skills`), read-only.
 - **Time.** `now` and the time zone are injected (`TimestampClock`, `JSTimeZone`): the zone is a conformance input
   (due, overdue, timeline order of zone-less dates). Waiting (lock retries, lock timeout and staleness, notify
   polling) goes through an injected `StoreTimer`, real in production, manual in unit tests.

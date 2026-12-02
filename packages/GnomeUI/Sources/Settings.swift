@@ -1,4 +1,5 @@
-// The Settings scene (CHANGE: a native Settings window with toolbar tabs replaces the 880x620 modal): 一般, 連携, コンテキスト, MCP, 定期実行.
+// The Settings scene (CHANGE: a native Settings window with toolbar tabs replaces the 880x620 modal): 一般, 連携, コンテキスト, MCP, 定期実行,
+// エージェント (AgentSkillsPane.swift: the skills a hand-off requires, per T3 Code project).
 // 一般 ends with the アップデート section (ADR 0003). 連携 lives in IntegrationsPane.swift (the only GnomeUI file that may
 // `await`). 定期実行 (Automations.swift) is the fifth tab: `Gnome.settingsTab` selects it from the View menu and from a card's
 // timeline row, and the window takes that tab's own minimum height.
@@ -21,6 +22,7 @@ struct SettingsWindow: View {
       Tab(l10n.automations, systemImage: "clock.arrow.2.circlepath", value: SettingsTab.automations) {
         AutomationsPane()
       }
+      Tab(l10n.agents, systemImage: "wand.and.stars", value: SettingsTab.agents) { AgentSkillsPane() }
     }
     .frame(width: Metric.settingsWidth)
     // reserve rows while 確認中… so the window does not jump (pitfall 18); the window resizes per tab
@@ -34,6 +36,7 @@ struct SettingsWindow: View {
       gnome.context.refresh()
       gnome.refreshConfig()
       gnome.refreshAutomations()
+      gnome.refreshAgentSkills()
     }
   }
 

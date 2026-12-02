@@ -48,3 +48,8 @@ Root rules ([AGENTS.md](../../AGENTS.md)) apply; these add to them.
   counted), `launchctl print gui/<uid>/<label>` through `ProcessRunner` (a non-zero exit or "Could not find service" is not loaded;
   anything unparsable is unknown), heartbeat mtime, log tail, prompt text capped at 256 KB. Unknown fields are ignored; a broken
   manifest is listed, never fatal. Tests use temp directories and a canned `Launchctl`. **[test]** (`AutomationReaderTests`)
+- **I12** `discoverSkills` (`SkillDirectory.swift`) is read-only (rule I3): a skill is a directory (or a link to one) holding a `SKILL.md`,
+  under `<home>/.agents/skills`, `<home>/.claude/skills` and, for a project, `<root>/.claude/skills` and `<root>/.agents/skills`; a
+  dot-named entry, a plain file and a missing directory are not skills. The result is unique and sorted. The `async` overload over
+  several project roots is `@concurrent` (the reads never run on the caller's main actor). Tests use temp directories, never the
+  real `~/.claude` or `~/.agents`. **[test]** (`SkillDirectoryTests`)

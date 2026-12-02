@@ -11,9 +11,15 @@
 //   // the layout and the hidden columns, written only by Gnome.setLayout / hideColumn / showColumn
 //   gnome.preferences.layout                                        // .board (default) or .list
 //   gnome.preferences.hiddenColumns                                 // Set<StatusID>; canceled + duplicate until the user chooses
+//   // the T3 project list of the last catalog fetch, and the skills each project REQUIRES on a hand-off (Settings > エージェント)
+//   preferences.cacheProjects(catalog.projects.map(CachedProject.init), at: Date())  // written on every fetched catalog
+//   preferences.projectCache?.projects                                               // read at launch: no T3 Code needed
+//   preferences.setRequiredSkills(["ranga-ship"], for: "p1")                         // an explicit choice, even an empty one
+//   preferences.requiredSkills(projectID: "p1", title: "ranga", root: "/work/ranga") // explicit, else the built-in default
 
 public import Foundation
 internal import GnomeIntegrations
+internal import JSCompat
 public import Observation
 
 @MainActor @Observable
@@ -41,6 +47,14 @@ public final class Preferences {
   /// Written only by `setHidden` (`Gnome.hideColumn` / `showColumn`). The old "gnome-collapsed-columns" key (columns folded
   /// into a strip) is ignored.
   public private(set) var hiddenColumns: Set<StatusID>
+
+  /// "gnome-t3-projects": the project list of the last T3 catalog fetched and when, so Settings > エージェント lists the projects
+  /// while T3 Code is not running. Written only by `cacheProjects(_:at:)`, which every catalog fetch calls (the run sheet and
+  /// the settings pane); nil when never fetched or unreadable.
+  private(set) var projectCache: ProjectCache?
+  /// "gnome-required-skills": `{projectId: [skill]}`, the owner's explicit choices. A project WITH an entry (even an empty
+  /// one) never falls back to the built-in default (`RequiredSkillPolicy`). Written only by `setRequiredSkills(_:for:)`.
+  private(set) var requiredSkillChoices: [String: [String]]
 
   /// The concrete UI language (`ja` or `en`), resolving `.system` against `preferredLanguages`.
   public var resolvedLanguage: AppLanguage {
@@ -70,6 +84,8 @@ public final class Preferences {
   static let updateAutoKey = "gnome-update-auto"
   static let layoutKey = "gnome-layout"
   static let hiddenColumnsKey = "gnome-hidden-columns"
+  static let projectsKey = "gnome-t3-projects"
+  static let requiredSkillsKey = "gnome-required-skills"
   /// Hidden until the user chooses otherwise: the two closed-without-doing statuses.
   static let defaultHiddenColumns: Set<StatusID> = [.canceled, .duplicate]
 
@@ -90,6 +106,9 @@ public final class Preferences {
     hiddenColumns =
       defaults.stringArray(forKey: Self.hiddenColumnsKey).map { Set($0.compactMap(StatusID.init(persistentID:))) }
       ?? Self.defaultHiddenColumns
+    projectCache = defaults.string(forKey: Self.projectsKey).flatMap { ProjectCache.decode($0) }
+    requiredSkillChoices =
+      defaults.string(forKey: Self.requiredSkillsKey).flatMap { Self.decodeChoices($0) } ?? [:]
   }
 
   /// Switches the layout. Idempotent: the same layout writes nothing.
@@ -123,5 +142,74 @@ public final class Preferences {
     guard let data = try? encoder.encode(selection), let json = String(data: data, encoding: .utf8) else { return }
     savedRunSelectionJSON = json
     defaults.set(json, forKey: Self.runKey)
+  }
+
+  // MARK: T3 projects and required skills
+
+  /// Remembers the project list of a catalog just fetched (and when). Every fetch writes, even an unchanged list: the time is
+  /// the point ("last updated", and the one-hour staleness rule of Settings > エージェント).
+  func cacheProjects(_ projects: [CachedProject], at date: Date) {
+    let cache = ProjectCache(projects: projects, cachedAt: date.timeIntervalSince1970)
+    projectCache = cache
+    defaults.set(cache.json, forKey: Self.projectsKey)
+  }
+
+  /// The skills `project` requires: the owner's explicit choice when there is one, else the built-in default. The ONE
+  /// resolver; the run sheet and the settings pane both call it.
+  func requiredSkills(projectID: String, title: String, root: String) -> [String] {
+    requiredSkillChoices[projectID] ?? RequiredSkillPolicy.defaultSkills(title: title, root: root)
+  }
+
+  /// Whether the owner has chosen for `projectID` (so the built-in default does not apply to it).
+  func hasExplicitSkills(projectID: String) -> Bool { requiredSkillChoices[projectID] != nil }
+
+  /// Stores the owner's choice for a project, normalized (`normalizedSkillNames`). An empty list is a choice: "none, whatever
+  /// the default says". Idempotent: the same list writes nothing.
+  func setRequiredSkills(_ skills: [String], for projectID: String) {
+    let names = normalizedSkillNames(skills)
+    guard requiredSkillChoices[projectID] != names else { return }
+    requiredSkillChoices[projectID] = names
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    guard let data = try? encoder.encode(requiredSkillChoices), let json = String(data: data, encoding: .utf8) else {
+      return
+    }
+    defaults.set(json, forKey: Self.requiredSkillsKey)
+  }
+
+  /// A malformed value reads as no choices at all (the built-in defaults apply again), never as a crash.
+  private static func decodeChoices(_ json: String) -> [String: [String]]? {
+    try? JSONDecoder().decode([String: [String]].self, from: Data(json.utf8))
+  }
+}
+
+/// One project of a T3 catalog as Settings remembers it.
+struct CachedProject: Codable, Equatable, Sendable {
+  let id: String
+  let title: String
+  let root: String
+}
+
+extension CachedProject {
+  init(_ project: T3Catalog.Project) {
+    self.init(id: project.id.string, title: project.title.string, root: project.root.string)
+  }
+}
+
+/// "gnome-t3-projects": `{"projects":[{"id","title","root"}],"cachedAt":<seconds since 1970>}`.
+struct ProjectCache: Codable, Equatable, Sendable {
+  let projects: [CachedProject]
+  let cachedAt: Double
+
+  var date: Date { Date(timeIntervalSince1970: cachedAt) }
+
+  var json: String {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    return (try? encoder.encode(self)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+  }
+
+  static func decode(_ json: String) -> ProjectCache? {
+    try? JSONDecoder().decode(ProjectCache.self, from: Data(json.utf8))
   }
 }

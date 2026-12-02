@@ -51,7 +51,9 @@ public final class RunSession {
     let language = preferences.resolvedLanguage
     let l10n = L10n(language)
     let currentForm = catalog.flatMap { cat in
-      selection.flatMap { RunSession.form(catalog: cat, selection: $0, language: language) }
+      selection.flatMap {
+        RunSession.form(catalog: cat, selection: $0, language: language, requiredSkills: { skills(for: $0) })
+      }
     }
     switch storedPhase {
     case .loading:
@@ -126,7 +128,7 @@ public final class RunSession {
     owner.spawn { [self] in
       do throws(BridgeError) {
         let fresh = try await owner.requiredServices.bridge.catalog()
-        owner.catalog = fresh  // the Activity feed's run labels follow the cache
+        owner.noteCatalog(fresh)  // the Activity feed's run labels and Settings > エージェント follow the cache
         guard owner.isPresenting(self), !isStarting else { return }
         applyCatalog(fresh)
       } catch {
@@ -219,10 +221,25 @@ public final class RunSession {
 
   private var isStarting: Bool { storedPhase == .starting }
 
+  /// The skills `project` requires (the owner's choice in Settings, else the built-in default). Read from `preferences` each
+  /// time `phase` is built, so a change made in Settings while the sheet is open shows at once.
+  private func skills(for project: T3Catalog.Project) -> [String] {
+    preferences.requiredSkills(projectID: project.id.string, title: project.title.string, root: project.root.string)
+  }
+
+  /// What the form shows for the selected project and what `start()` appends to the message: one list, so the directive is
+  /// exactly the skills the owner saw under the message.
+  private var currentSkills: [String] {
+    guard let project = catalog?.projects.first(where: { $0.id.string == selection?.projectId }) else { return [] }
+    return skills(for: project)
+  }
+
   // MARK: Start
 
   /// `.ready`, or `.failed` with a form (an earlier validation or start failure). An empty (trimmed) message:
-  /// `.failed(instructionRequired, form)`. Then on a model task: bridge.start, save the selection ("gnome-agent-run"),
+  /// `.failed(instructionRequired, form)`. The message sent is the trimmed one plus the required-skills directive of the
+  /// selected project (`messageWithRequiredSkills`; nothing is added when it requires none); the title is unchanged. Then on a
+  /// model task: bridge.start, save the selection ("gnome-agent-run"),
   /// `.recordRun` (addRun + backlog/todo to in_progress, one write), close the sheet if it is still this session, toast
   /// `runStarted`. A record failure: close + toast `runNotRecorded`. A start failure: `.failed(msg, form)` if still
   /// open, else a toast.
@@ -244,7 +261,8 @@ public final class RunSession {
     }
     storedPhase = .starting
     let request = StartRequest(
-      selection: selection, title: task.id.raw.string + " " + task.title.value.string, message: text.string)
+      selection: selection, title: task.id.raw.string + " " + task.title.value.string,
+      message: messageWithRequiredSkills(text.string, skills: currentSkills))
     owner.spawn { [self] in await run(request) }
   }
 
@@ -280,7 +298,11 @@ public final class RunSession {
 
   /// The display projection of (catalog, selection): project, provider, model and option controls. Nil only when the
   /// selection does not name a project, provider and model of the catalog (`reconcileRun` never produces that).
-  static func form(catalog: T3Catalog, selection: RunSelection, language: AppLanguage = .ja) -> RunForm? {
+  /// `requiredSkills` resolves the skills the selected project requires (the session passes `Preferences.requiredSkills`).
+  static func form(
+    catalog: T3Catalog, selection: RunSelection, language: AppLanguage = .ja,
+    requiredSkills: (T3Catalog.Project) -> [String] = { _ in [] }
+  ) -> RunForm? {
     let l10n = L10n(language)
     guard let project = catalog.projects.first(where: { $0.id.string == selection.projectId }),
       let provider = catalog.providers.first(where: { $0.id.string == selection.providerId }),
@@ -295,7 +317,7 @@ public final class RunSession {
       models: provider.models.map { RunForm.Choice(id: $0.id.string, label: $0.label.string) },
       options: model.options.compactMap { control(for: $0, chosen: selection.options[$0.id.string], l10n: l10n) },
       projectID: project.id.string, providerID: provider.id.string, modelID: model.id.string,
-      projectRoot: project.root.string)
+      projectRoot: project.root.string, skills: requiredSkills(project))
   }
 
   /// One control per option with MORE THAN ONE value (a single-value option is hidden but still sent: it is in
@@ -381,6 +403,9 @@ public struct RunForm: Equatable, Sendable {
   public let modelID: String
   /// Mono hint under the project picker.
   public let projectRoot: String
+  /// The skills the selected project requires: shown under the message ("適用されるスキル") and appended to it, as a
+  /// directive, when the run starts. Follows the project choice.
+  public let skills: [String]
 }
 
 public enum RunOptionChoiceValue: Hashable, Sendable { case bool(Bool), string(String) }
