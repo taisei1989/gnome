@@ -295,4 +295,97 @@ struct RunDialogTests {
     #expect(await eventually { harness.gnome.attention.toast?.text == L10n(.ja).runStarted })
     #expect(try await harness.task("TB-1")?.status == .inProgress)
   }
+
+  // MARK: Required skills
+
+  /// The standard catalog with its projects replaced: ranga (a default skill by title) and a project that requires nothing.
+  private var rangaCatalog: T3Catalog {
+    let standard = TestCatalog.standard
+    return T3Catalog(
+      environmentID: standard.environmentID,
+      projects: [
+        T3Catalog.Project(id: "p1", title: "Gnome", root: "/work/gnome"),
+        T3Catalog.Project(id: "p3", title: "ranga", root: "/work/ranga-app"),
+      ], providers: standard.providers)
+  }
+
+  @Test func theFormShowsTheSkillsOfTheSelectedProjectAndFollowsTheChoice() async throws {
+    let harness = try await seededHarness(bridge: FakeBridge(catalog: .success(rangaCatalog)))
+    defer { harness.finish() }
+    harness.gnome.presentRun(issue(1))
+    let session = try openSession(harness)
+    #expect(await eventually { formOf(session) != nil })
+    #expect(formOf(session)?.projectID == "p1")
+    #expect(formOf(session)?.skills == [])
+    session.chooseProject("p3")
+    #expect(formOf(session)?.skills == ["ranga-ship"])
+    session.chooseProject("p1")
+    #expect(formOf(session)?.skills == [])
+  }
+
+  @Test func aChoiceMadeInSettingsReachesTheOpenFormAtOnce() async throws {
+    let harness = try await seededHarness(bridge: FakeBridge(catalog: .success(rangaCatalog)))
+    defer { harness.finish() }
+    harness.gnome.presentRun(issue(1))
+    let session = try openSession(harness)
+    #expect(await eventually { formOf(session) != nil })
+    session.chooseProject("p3")
+    harness.gnome.preferences.setRequiredSkills(["ranga-ship", "swiftui"], for: "p3")
+    #expect(formOf(session)?.skills == ["ranga-ship", "swiftui"])
+    harness.gnome.preferences.setRequiredSkills([], for: "p3")  // an explicit "none" beats the default
+    #expect(formOf(session)?.skills == [])
+  }
+
+  @Test func startingAppendsTheDirectiveOfTheSelectedProjectAndNothingElseChanges() async throws {
+    let harness = try await seededHarness(bridge: FakeBridge(catalog: .success(rangaCatalog)))
+    defer { harness.finish() }
+    harness.gnome.presentRun(issue(1))
+    let session = try openSession(harness)
+    #expect(await eventually { formOf(session) != nil })
+    session.chooseProject("p3")
+    session.message = "  go  "
+    session.start()
+    #expect(await eventually { harness.gnome.sheet == nil })
+    let request = try #require(harness.bridge.requests.first)
+    #expect(request.selection.projectId == "p3")
+    #expect(request.title == "TB-1 Fix scroll")
+    #expect(request.message == messageWithRequiredSkills("go", skills: ["ranga-ship"]))
+    #expect(request.message.hasPrefix("go\n\n---\nRequired skills:") && request.message.hasSuffix("`ranga-ship`"))
+    // the editable message never held the directive
+    #expect(session.message == "  go  ")
+  }
+
+  @Test func theDirectiveNamesEveryChosenSkillAndAProjectWithoutOneSendsTheMessageAsItIs() async throws {
+    let harness = try await seededHarness(bridge: FakeBridge(catalog: .success(rangaCatalog)))
+    defer { harness.finish() }
+    harness.gnome.preferences.setRequiredSkills(["zeta", "alpha"], for: "p1")
+    harness.gnome.presentRun(issue(1))
+    var session = try openSession(harness)
+    #expect(await eventually { formOf(session) != nil })
+    session.message = "first"
+    session.start()
+    #expect(await eventually { harness.gnome.sheet == nil })
+    #expect(harness.bridge.requests.first?.message.hasSuffix("`alpha`, `zeta`") == true)
+
+    harness.gnome.preferences.setRequiredSkills([], for: "p1")
+    harness.gnome.presentRun(issue(1))
+    session = try openSession(harness)
+    #expect(await eventually { formOf(session) != nil })
+    session.message = "second"
+    session.start()
+    #expect(await eventually { harness.gnome.sheet == nil })
+    #expect(harness.bridge.requests.last?.message == "second")
+  }
+
+  @Test func everyFetchedCatalogCachesTheProjectsForSettings() async throws {
+    let harness = try await seededHarness(bridge: FakeBridge(catalog: .success(rangaCatalog)))
+    defer { harness.finish() }
+    #expect(harness.gnome.preferences.projectCache == nil)
+    harness.gnome.presentRun(issue(1))
+    #expect(await eventually { harness.gnome.preferences.projectCache != nil })
+    #expect(harness.gnome.preferences.projectCache?.projects.map(\.title) == ["Gnome", "ranga"])
+    #expect(harness.gnome.catalog != nil)
+    // and the next launch reads it from the stored defaults
+    #expect(Preferences(defaults: harness.defaults).projectCache?.projects.map(\.id) == ["p1", "p3"])
+  }
 }
