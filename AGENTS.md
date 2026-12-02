@@ -26,7 +26,7 @@ make release VERSION=x.y.z   # HUMAN ONLY: bump both versions, check, commit, ta
 `make install` is not a stub: it builds the release `gnome-mcp` and installs it to `~/.taskboard/bin` (agent configs
 untouched); `make migrate` runs `scripts/migrate.sh` (install, `doctor --shadow`, register the agents; see
 [MIGRATION.md](docs/MIGRATION.md)). Both write live data: a human runs them, never an agent (Claude Code `deny` rules and
-the guard hook). `make release` publishes (through a tag and the release workflow): human only too. `make install-app` writes
+the guard hook), as does `~/.taskboard/bin/gnome-mcp hooks install` (session hooks in the agents' hook files). `make release` publishes (through a tag and the release workflow): human only too. `make install-app` writes
 only `~/Applications` and the updater's own log, so an agent may run it. `make check` covers the packages; `make app` and `make app-test` cover the Xcode shell (CI job `app`).
 
 ## Where things live
@@ -38,9 +38,10 @@ only `~/Applications` and the updater's own log, so an agent may run it. `make c
 | MCP wire (framing, JSON-RPC, tool specs and handlers) | `TaskboardMCP` |
 | JavaScript / WHATWG semantics (`JSString`, JSON, `Date.parse`, URL, number formatting) | `JSCompat` |
 | T3 bridge, `gh`, web titles, favicons, child processes, the schedulers' manifests and run records ([docs/AUTOMATIONS.md](docs/AUTOMATIONS.md)), the installed agent skills (`discoverSkills`) | `GnomeIntegrations` |
-| Install layout, agent registration, `doctor` | `GnomeInstall` |
+| Install layout, agent registration, session-hook files (`gnome-mcp hooks`), `doctor` | `GnomeInstall` |
 | App updates: check, download, verify, swap, rollback (`AppUpdater`, `gnome-mcp app-update`) | `GnomeInstall` |
-| The `gnome-mcp` process (`apps/mcp`) | `MCPCommand` (+ a one-line `main.swift`) |
+| T3 Code sessions keep their ticket up to date: hook payloads, session records, the planner, the classifier, `gh`/git probes, the detached worker ([ADR 0005](docs/adr/0005-session-tracking.md)) | `GnomeSessions` |
+| The `gnome-mcp` process (`apps/mcp`; its verbs, `session-hook` included) | `MCPCommand` (+ a one-line `main.swift`) |
 | Design tokens, type scale, component styles, glyphs, the multi-line text editor, toast, app icon art | `GnomeDesign` |
 | App state, intents, the command table (`AppCommand`), presentation values (`CardFacts`, ...), `L10n` strings | `GnomeModel` |
 | Scenes, menus, toolbar, views, the bare-key router | `GnomeUI` |
@@ -79,9 +80,12 @@ A rule an agent can break by copying the nearest file should be [tool].
   from the oracle. If a golden "is wrong", the Swift side is wrong. **[tool]** (repo-checks `oracle-pins`, a Claude Code
   `deny` rule)
 - **R6** Never read or write the live `~/.taskboard` or the agents' configs (`~/.claude.json`, `~/.claude_personal`,
-  `~/.codex`) while developing. Use `TASKBOARD_FILE=.gnome-dev/board.json` (the `taskboard-dev` server in `.mcp.json`,
-  `scripts/dev-mcp.sh`). Tests use a temp directory. `make install` and `gnome-mcp register|install` are for the
-  human. **[tool]** (`.claude/settings.json` deny rules, `scripts/hooks/guard-live-data.sh`)
+  `~/.codex`, `~/.gemini`) or T3 Code's own agent profiles (`~/.codex-t3`, `~/.t3/userdata/providers`) while developing.
+  Use `TASKBOARD_FILE=.gnome-dev/board.json` (the `taskboard-dev` server in `.mcp.json`, `scripts/dev-mcp.sh`). Tests use
+  a temp directory (a temp home with a fake `.t3/userdata/settings.json` where T3's settings matter). `make install`,
+  `gnome-mcp register|install` and `gnome-mcp hooks install|uninstall` (which write the agents' hook files, in those
+  profiles too, [ADR 0005](docs/adr/0005-session-tracking.md)) are for the human. **[tool]** (`.claude/settings.json` deny
+  rules, `scripts/hooks/guard-live-data.sh`)
 - **R7** Single source of truth: statuses = `Status.allCases`, tools = `ToolName.allCases`, error text =
   `TaskboardError.message`, verbatim tool strings = `ToolSpecs.swift`. Derive; never re-list. **[tool]** (repo-checks
   `single-source` for status ids)

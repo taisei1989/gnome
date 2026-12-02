@@ -67,10 +67,11 @@ enum BannedRule {
   /// Modules whose text is wire text: the frozen contract is JavaScript string semantics, never Foundation's.
   static let wireModules: Set<String> = ["JSCompat", "TaskboardCore", "TaskboardStore", "TaskboardMCP"]
 
-  /// Only these targets mutate files: the board protocol and the install layout (plus dev tooling that works
-  /// in temporary directories).
+  /// Only these targets mutate files: the board protocol, the install layout and the session records beside the board
+  /// (`<board dir>/sessions`, ADR 0005; never board.json, which only `TaskboardStore.apply` writes), plus dev tooling that
+  /// works in temporary directories.
   static let fileMutators: Set<String> = [
-    "TaskboardStore", "GnomeInstall", "ConformanceKit", "taskboard-testhost", "repo-checks",
+    "TaskboardStore", "GnomeInstall", "GnomeSessions", "ConformanceKit", "taskboard-testhost", "repo-checks",
   ]
 
   /// The targets of the app layer: no file mutation, no processes, no shells (the product's intents are named like
@@ -120,8 +121,8 @@ enum BannedRule {
         BannedPattern(#"\.write\(toFile"#),
       ],
       message:
-        "only TaskboardStore (board protocol) and GnomeInstall (install layout) mutate files; "
-        + "go through them instead of touching the file system here"
+        "only TaskboardStore (board protocol), GnomeInstall (install layout) and GnomeSessions (session records) "
+        + "mutate files; go through them instead of touching the file system here"
     ),
     // A bare `rename(` is the POSIX call, except in the app layer, where `Gnome.rename(_:to:)` is the title intent
     // (the app layer is still covered by `Darwin.rename(` above and by every other file-mutation pattern).
@@ -129,13 +130,15 @@ enum BannedRule {
       name: "file-mutation-rename",
       scope: .allNonTestTargetsExcept(fileMutators.union(appLayerTargets)),
       patterns: [BannedPattern(#"\brename\("#)],
-      message: "only TaskboardStore (board protocol) and GnomeInstall (install layout) mutate files"
+      message:
+        "only TaskboardStore (board protocol), GnomeInstall (install layout) and GnomeSessions (session records) "
+        + "mutate files"
     ),
     BannedGroup(
       name: "shell",
       scope: .targets([
-        "GnomeIntegrations", "GnomeInstall", "MCPCommand", "TaskboardStore", "TaskboardMCP", "GnomeModel", "GnomeUI",
-        "GnomeDesign",
+        "GnomeIntegrations", "GnomeInstall", "GnomeSessions", "MCPCommand", "TaskboardStore", "TaskboardMCP",
+        "GnomeModel", "GnomeUI", "GnomeDesign",
       ]),
       patterns: [BannedPattern(#""/bin/(sh|bash|zsh|dash)""#, view: .text)],
       message: "spawn with explicit argv through ProcessRunner (GnomeIntegrations), never a shell string"

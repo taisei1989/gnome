@@ -11,6 +11,8 @@
 //
 // Files: this file = layout, version, `Installer`. AgentRegistry.swift = targets, status, register / restore
 // (Claude through its CLI, Codex by an in-place table edit). Doctor.swift = `doctor`; Shadow.swift = `doctor --shadow`.
+// HookRegistry.swift / HookDocument.swift = `hooks install|uninstall|status`: the session hooks in each agent's own hook
+// file (ADR 0005, rule N15).
 // InstallState.swift = install-state.json. TOMLLite.swift = the Codex config reader and table editor.
 // ChildProcess.swift / MCPSession.swift = argv spawning and the stdio MCP probe. InstallSupport.swift = errors, file
 // helpers, the install lock, SHA-256.

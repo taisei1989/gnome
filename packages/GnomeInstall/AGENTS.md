@@ -15,7 +15,7 @@ Root rules ([AGENTS.md](../../AGENTS.md)) apply; these add to them.
   with fake CLIs]**
 - **N2** Every verb is idempotent: a second run is a no-op that reports `unchanged`. **[tool]** (tests)
 - **N3** Tests and development use a temp home and a fake agent CLI. Never the live `~/.taskboard` or the real agent
-  configs; `register`, `install` and `rollback` are for the human. **[tool]** (Claude Code deny rules and guard hook)
+  configs; `register`, `install`, `rollback` and `hooks install|uninstall` are for the human. **[tool]** (Claude Code deny rules and guard hook)
 - **N4** `MCPVersion` is the product version, not the wire `serverInfo.version` (that is the frozen reference
   `0.2.0`, `TaskboardMCP.ServerText.wireVersion`). **[tool]** (repo-checks `version-sync`)
 - **N5** `status()` and `doctor` are read-only: they parse the config files and ask a server `initialize`, `tools/list`
@@ -59,3 +59,31 @@ Root rules ([AGENTS.md](../../AGENTS.md)) apply; these add to them.
 - **N14** `UpdateErrorCode` raw values are a contract: printed by `gnome-mcp app-update --json`, kept in `Gnome.update`, mapped to
   text by the exhaustive `L10n.updateFailure`. A new code needs its text there. Every step is a line in
   `~/Library/Logs/Gnome/update.log` (the detached `apply` has no other voice). **[build]** (exhaustive switch) + **[test]**
+- **N15** Session hooks ([ADR 0005](../../docs/adr/0005-session-tracking.md)): `HookRegistry` (+ `HookDocument`) is the only code
+  that writes the agents' hook files, through `gnome-mcp hooks install|uninstall|status` (human only, R6): Claude Code
+  `<config dir>/settings.json` (the default profile's is `~/.claude/settings.json`, NOT `~/.claude.json`), Codex
+  `<CODEX_HOME>/hooks.json` (`~/.codex`, or the `homePath` of a T3 instance), Antigravity `<profile>/config/hooks.json`
+  (`~/.gemini`, or a private profile of T3). Where T3 Code's own agents live is `T3Profiles` (`<home>/.t3/userdata/
+  settings.json`, `providerInstances`: ENABLED instances only, `~` expanded, a missing or broken file is no instances; the
+  private Antigravity profiles are `<home>/.t3/userdata/providers/antigravity/*/`): `--agent all` is those plus the
+  default homes that exist, de-duplicated by real path, a T3 profile whose directory does not exist left out; the specs
+  are `claude`, `claude:<dir>`, `codex`, `codex:<home>`, `antigravity`, `antigravity:<dir>`, `all`. The command written is
+  `<stable binary> session-hook <event> --agent <agent>`, plus `--t3` when the Codex home or Antigravity profile is one
+  only T3 Code uses (every `codex:` / `antigravity:` target that is not the shared default). Our handlers are
+  `"async": true` in Claude Code and Codex (the timeout stays; Codex omits synchronous `SessionEnd`); Antigravity has no
+  async. Our entries are recognized ONLY by that exact shape (`isOurs`: `gnome-mcp` or a path ending `/gnome-mcp`, bare or
+  quoted, `session-hook`, one of the five events, `--agent`, one of the three agents, optional `--t3`, nothing else): a
+  command that merely mentions `gnome-mcp session-hook` is the owner's. `install` replaces ours in place (a moved binary or
+  an older install is updated, a second run is `unchanged` and writes nothing, no backup either) and adds the missing
+  ones; `uninstall` removes only ours and the groups and events it emptied. Every other entry and key stays: the file is
+  parsed as strict JSON (numbers pass through IEEE doubles, as in every JavaScript reader of these files), a byte backup
+  goes to `backups/<ISO>/` first, the write is atomic (mode kept, a symlinked file followed) under the install lock and
+  re-reads the file after the new bytes are staged and immediately before the rename (changed since the backup: abort,
+  nothing written), and the re-read after the write must show our entries as intended and everything else deep-equal to
+  before (else the original is put back). A file that is not a JSON object, whose `hooks` is not an object, or whose
+  managed event is not an array is REFUSED untouched. Antigravity's `gnome-session-tracking` definition is ours entirely
+  (replaced and deleted as a unit; one that holds anything that is not ours, or is not an object, is refused untouched);
+  the first release's `gnome` definition is migrated (deleted) only while entirely ours and otherwise left alone. Codex
+  runs non-managed hooks only after the owner trusts them in `/hooks`, per `CODEX_HOME`. Tests use a temp home with a fake
+  `.t3/userdata/settings.json` and fake profile directories, never a real `~/.claude`, `~/.codex`, `~/.codex-t3`,
+  `~/.gemini` or `~/.t3/userdata`. **[test]**

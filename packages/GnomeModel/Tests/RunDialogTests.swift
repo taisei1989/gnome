@@ -174,7 +174,7 @@ struct RunDialogTests {
     #expect(await eventually { harness.gnome.sheet == nil })
     let request = try #require(harness.bridge.requests.first)
     #expect(request.title == "TB-1 Fix scroll")
-    #expect(request.message == "go")  // trimmed
+    #expect(request.message == "[Gnome TB-1]\ngo")  // trimmed
     #expect(
       (request.selection.projectId, request.selection.providerId, request.selection.modelId) == ("p1", "codex", "gpt-5")
     )
@@ -349,8 +349,10 @@ struct RunDialogTests {
     let request = try #require(harness.bridge.requests.first)
     #expect(request.selection.projectId == "p3")
     #expect(request.title == "TB-1 Fix scroll")
-    #expect(request.message == messageWithRequiredSkills("go", skills: ["ranga-ship"]))
-    #expect(request.message.hasPrefix("go\n\n---\nRequired skills:") && request.message.hasSuffix("`ranga-ship`"))
+    #expect(request.message == "[Gnome TB-1]\n" + messageWithRequiredSkills("go", skills: ["ranga-ship"]))
+    #expect(
+      request.message.hasPrefix("[Gnome TB-1]\ngo\n\n---\nRequired skills:")
+        && request.message.hasSuffix("`ranga-ship`"))
     // the editable message never held the directive
     #expect(session.message == "  go  ")
   }
@@ -374,7 +376,7 @@ struct RunDialogTests {
     session.message = "second"
     session.start()
     #expect(await eventually { harness.gnome.sheet == nil })
-    #expect(harness.bridge.requests.last?.message == "second")
+    #expect(harness.bridge.requests.last?.message == "[Gnome TB-1]\nsecond")
   }
 
   @Test func everyFetchedCatalogCachesTheProjectsForSettings() async throws {

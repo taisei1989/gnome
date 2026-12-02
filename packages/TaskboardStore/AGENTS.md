@@ -22,8 +22,8 @@ Root rules ([AGENTS.md](../../AGENTS.md)) apply; these add to them.
   (`SystemTimer`, the real clock, in production and in the testhost). Only persisted timestamps and `localNow()` read
   the injected `TimestampClock` (frozen in the testhost, as `Date.now()` stays real under `freeze.cjs`). Never call
   `Task.sleep` or read the clock directly in the lock or notify code. **[tool]** (conformance)
-- **S6** Only this module (and `GnomeInstall` for its own layout) creates, renames or removes files. **[tool]**
-  (repo-checks `banned`)
+- **S6** Only this module (and `GnomeInstall` for its own layout, `GnomeSessions` for `<board dir>/sessions`) creates, renames
+  or removes files; board.json only ever changes through `apply`. **[tool]** (repo-checks `banned`)
 - **S7** Tests use a temp directory per test. Never the live `~/.taskboard`. **[tool]** (Claude Code guard hook)
 - **S8** A test that depends on elapsed time injects a manual `StoreTimer` and asserts the protocol (retries, poll
   ticks, staleness), never a wall-clock bound. A test that must stay in real time (cross-process, golden replay) lives

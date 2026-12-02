@@ -24,6 +24,8 @@ The Xcode project `apps/macos/Gnome.xcodeproj` is a thin shell that references t
               ^
  GnomeInstall --> MCPCommand --> gnome-mcp     install/register/doctor | the process agents spawn
  (JSCompat, TaskboardParity) (library)  (1-line main)
+ GnomeSessions --> MCPCommand                    T3 session tracking: hook payloads, session records, planner,
+ (Store, Core, JSCompat)                         classifier, gh/git probes, detached worker (ADR 0005)
  TaskboardParity (Foundation only, ships)       the comparator: clock/notice-id normalization + diff, shared by
                                                 `doctor --shadow` and conformance/kit; never uses the code under test
 
@@ -55,6 +57,7 @@ table in `tools/repo-checks/Layers.swift`: changing the graph is a reviewed chan
 | `trim`, `toLowerCase`, `Date.parse`, URL normalization, number formatting | `JSCompat` |
 | Run a task in T3 Code, resolve a link title (GitHub, web, Notion, Slack, Google), fetch a favicon, Keychain secrets | `GnomeIntegrations` |
 | Put `gnome-mcp` on disk, register it with an agent, diagnose | `GnomeInstall` |
+| Keep a T3 Code thread's ticket up to date (`gnome-mcp session-hook`: payloads, session records, the planner, `gh`/git probes, the classifier) | `GnomeSessions` (ADR 0005) |
 | Find, download, verify and swap in a newer Gnome.app (`AppUpdater`; `gnome-mcp app-update`) | `GnomeInstall` (ADR 0003) |
 | Colours, type scale, metrics, button styles, glyphs, the text editor (content layer only) | `GnomeDesign` |
 | App state, a user verb, the command table, what a card or inspector row shows, every UI string | `GnomeModel` |

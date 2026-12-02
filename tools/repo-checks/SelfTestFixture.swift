@@ -58,7 +58,7 @@ struct Fixture {
   static let packages = [
     "CPinnedHTTPS",
     "JSCompat", "TaskboardCore", "TaskboardStore", "TaskboardMCP", "TaskboardParity", "GnomeIntegrations",
-    "GnomeInstall", "GnomeDesign", "GnomeModel", "GnomeUI",
+    "GnomeInstall", "GnomeSessions", "GnomeDesign", "GnomeModel", "GnomeUI",
   ]
 
   static let referencePath = "conformance/wire-version.txt"
@@ -96,6 +96,9 @@ struct Fixture {
       target("TaskboardParity", .regular, "packages/TaskboardParity/Sources", []),
       target(
         "GnomeInstall", .regular, "packages/GnomeInstall/Sources", [.target("JSCompat"), .target("TaskboardParity")]),
+      target(
+        "GnomeSessions", .regular, "packages/GnomeSessions/Sources",
+        [.target("TaskboardStore"), .target("TaskboardCore"), .target("JSCompat")]),
       target("GnomeDesign", .regular, "packages/GnomeDesign/Sources", []),
       target(
         "GnomeModel", .regular, "packages/GnomeModel/Sources",
@@ -106,7 +109,10 @@ struct Fixture {
       target("GnomeUI", .regular, "packages/GnomeUI/Sources", [.target("GnomeModel"), .target("GnomeDesign")]),
       target(
         "MCPCommand", .regular, "apps/mcp/Sources/MCPCommand",
-        [.target("TaskboardMCP"), .target("TaskboardStore"), .target("GnomeInstall"), .target("JSCompat")]),
+        [
+          .target("TaskboardMCP"), .target("TaskboardStore"), .target("GnomeInstall"), .target("GnomeSessions"),
+          .target("JSCompat"),
+        ]),
       target("gnome-mcp", .executable, "apps/mcp/Sources/gnome-mcp", [.target("MCPCommand")]),
       target(
         "ConformanceKit", .regular, "conformance/kit",
@@ -129,6 +135,7 @@ struct Fixture {
       tests("GnomeIntegrations", ["GnomeIntegrations", "TaskboardCore", "JSCompat"]),
       tests("TaskboardParity", ["TaskboardParity"]),
       tests("GnomeInstall", ["GnomeInstall"]),
+      tests("GnomeSessions", ["GnomeSessions", "TaskboardStore", "TaskboardCore", "JSCompat"]),
       tests("GnomeDesign", ["GnomeDesign"]),
       tests("GnomeModel", ["GnomeModel", "TaskboardCore", "JSCompat"]),
       tests("GnomeUI", ["GnomeUI", "GnomeModel", "GnomeDesign"]),
