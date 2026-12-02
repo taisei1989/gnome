@@ -220,7 +220,10 @@ extension GnomeUISuite {
       gnome.integrations.refresh()
       gnome.context.refresh()
       gnome.refreshConfig()
-      for pane in [AnyView(GeneralPane()), AnyView(IntegrationsPane()), AnyView(ContextPane()), AnyView(MCPPane())] {
+      for pane in [
+        AnyView(GeneralPane()), AnyView(IntegrationsPane()), AnyView(ContextPane()), AnyView(MCPPane()),
+        AnyView(AgentSkillsPane()),
+      ] {
         let host = Snapshot.Host(
           content: pane.environment(gnome).frame(width: 560, height: 300), size: CGSize(width: 560, height: 300),
           mode: .light)

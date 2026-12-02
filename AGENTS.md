@@ -37,7 +37,7 @@ only `~/Applications` and the updater's own log, so an agent may run it. `make c
 | Anything on disk under `~/.taskboard` (paths, lock, atomic write, notify handshake, events) | `TaskboardStore` |
 | MCP wire (framing, JSON-RPC, tool specs and handlers) | `TaskboardMCP` |
 | JavaScript / WHATWG semantics (`JSString`, JSON, `Date.parse`, URL, number formatting) | `JSCompat` |
-| T3 bridge, `gh`, web titles, favicons, child processes, the schedulers' manifests and run records ([docs/AUTOMATIONS.md](docs/AUTOMATIONS.md)) | `GnomeIntegrations` |
+| T3 bridge, `gh`, web titles, favicons, child processes, the schedulers' manifests and run records ([docs/AUTOMATIONS.md](docs/AUTOMATIONS.md)), the installed agent skills (`discoverSkills`) | `GnomeIntegrations` |
 | Install layout, agent registration, session-hook files (`gnome-mcp hooks`), `doctor` | `GnomeInstall` |
 | App updates: check, download, verify, swap, rollback (`AppUpdater`, `gnome-mcp app-update`) | `GnomeInstall` |
 | T3 Code sessions keep their ticket up to date: hook payloads, session records, the planner, the classifier, `gh`/git probes, the detached worker ([ADR 0005](docs/adr/0005-session-tracking.md)) | `GnomeSessions` |

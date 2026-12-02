@@ -41,6 +41,8 @@ nonisolated public struct PreviewBoard: Sendable {
   public var context = ContextFacts(load: .empty)
   /// What the 定期実行 settings tab shows.
   public var automations = AutomationsFacts(load: .loaded, directory: "~/.taskboard/automations")
+  /// What the エージェント settings tab shows.
+  public var agentSkills = AgentSkillsFacts()
   /// The update flow the fixture window shows (Settings > 一般 > アップデート, the sidebar row).
   public var update: UpdateState = .upToDate(ProductVersion.text)
   /// Why the fixture cannot install an update (L10n text); nil = it can.
@@ -629,6 +631,57 @@ nonisolated extension PreviewBoard {
             schedulerID: "meeting-to-gnome", runID: "2026-12-01T10:31:40+09:00")
         ])
     }
+    return board
+  }
+}
+
+// MARK: - The seed with required skills (Settings > エージェント)
+
+nonisolated extension AgentSkillsFacts {
+  /// Three cached projects as the tab draws them: ranga on its built-in default (`ranga-ship`, so the 既定 note shows), a project
+  /// whose owner chose two skills, and one with no installed skill to offer (a disabled menu, nothing required).
+  public static func sample(language: AppLanguage = .ja) -> AgentSkillsFacts {
+    let l10n = L10n(language)
+    func choices(_ names: [String], required: Set<String>) -> [SkillChoice] {
+      names.map { SkillChoice(name: $0, isRequired: required.contains($0)) }
+    }
+    let installed = ["git-commit", "ranga-ship", "swiftui-pro"]
+    return AgentSkillsFacts(
+      projects: [
+        ProjectRow(
+          id: "p-ranga", title: "ranga", root: "/Users/me/work/ranga", required: ["ranga-ship"], isDefault: true,
+          choices: choices(installed, required: ["ranga-ship"])),
+        ProjectRow(
+          id: "p-gnome", title: "gnome", root: "/Users/me/work/gnome", required: ["git-commit", "swiftui-pro"],
+          isDefault: false, choices: choices(installed, required: ["git-commit", "swiftui-pro"])),
+        ProjectRow(
+          id: "p-docs", title: "docs-with-a-rather-long-project-title", root: "/Users/me/work/docs", required: [],
+          isDefault: false, choices: []),
+      ], updatedLabel: l10n.agentSkillsUpdated("12/2 10:30"))
+  }
+
+  /// No project cached yet; `refreshing` shows the fetch in flight, `error` the bridge's text.
+  public static func empty(
+    language: AppLanguage = .ja, refreshing: Bool = false, error: String? = nil
+  ) -> AgentSkillsFacts {
+    AgentSkillsFacts(
+      projects: [], updatedLabel: L10n(language).agentSkillsNeverUpdated, isRefreshing: refreshing, error: error)
+  }
+
+  /// The same facts with a fetch in flight, or with a failed one (the cache stays).
+  public func with(refreshing: Bool, error: String? = nil) -> AgentSkillsFacts {
+    var copy = self
+    copy.isRefreshing = refreshing
+    copy.error = error
+    return copy
+  }
+}
+
+nonisolated extension PreviewBoard {
+  /// The seed with Settings > エージェント showing `agentSkills`.
+  public static func withAgentSkills(_ agentSkills: AgentSkillsFacts, language: AppLanguage = .ja) -> PreviewBoard {
+    var board = seed(language: language)
+    board.agentSkills = agentSkills
     return board
   }
 }

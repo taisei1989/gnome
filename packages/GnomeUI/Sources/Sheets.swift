@@ -256,16 +256,21 @@ struct RunFormView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      // Spellcheck is off (reference).
-      GrowingTextView(
-        .draft($session.message), placeholder: "", returnKey: .newline,
-        minHeight: Metric.runMessageHeight.min, maxHeight: Metric.runMessageHeight.max, spellcheck: false
-      )
-      .activity($activity)
-      .textRole(.prose)
-      .padding(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
-      .contentBox(radius: Radius.control, focused: activity.isFocused)
-      .accessibilityLabel(Text(verbatim: l10n.agentInstruction))
+      VStack(alignment: .leading, spacing: 8) {
+        // Spellcheck is off (reference).
+        GrowingTextView(
+          .draft($session.message), placeholder: "", returnKey: .newline,
+          minHeight: Metric.runMessageHeight.min, maxHeight: Metric.runMessageHeight.max, spellcheck: false
+        )
+        .activity($activity)
+        .textRole(.prose)
+        .padding(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
+        .contentBox(radius: Radius.control, focused: activity.isFocused)
+        .accessibilityLabel(Text(verbatim: l10n.agentInstruction))
+        // Directly under the message: the skills the selected project requires. They are appended to the message as a
+        // directive when the run starts; the editor above never holds them.
+        RunSkillsRow(skills: form.skills, l10n: l10n)
+      }
       Grid(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 12) {
         GridRow {
           field(l10n.project) {
@@ -327,6 +332,30 @@ struct RunFormView: View {
         }
       }
     }
+  }
+}
+
+/// 「適用されるスキル」: the skills the selected project requires, as chips, or 「なし」. Read-only here: Settings > エージェント
+/// chooses them.
+struct RunSkillsRow: View {
+  let skills: [String]
+  var l10n = L10n(.ja)
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 8) {
+      Text(verbatim: l10n.skillsApplied).textRole(.meta).foregroundStyle(GnomeColor.secondary.color)
+        .frame(height: Metric.chipHeight)
+      if skills.isEmpty {
+        Text(verbatim: l10n.skillsNone).textRole(.meta).foregroundStyle(GnomeColor.tertiary.color)
+          .frame(height: Metric.chipHeight)
+      } else {
+        FlowLayout {
+          ForEach(skills, id: \.self) { name in Chip { Text(verbatim: name) } }
+        }
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .accessibilityElement(children: .combine)
   }
 }
 

@@ -235,6 +235,9 @@ nonisolated public struct L10n: Hashable, Sendable {
   // Run sheet
   public var connectingT3: String { pick(ja: "T3 Code に接続中…", en: "Connecting to T3 Code…") }
   public var agentInstruction: String { pick(ja: "エージェントへの指示", en: "Agent instructions") }
+  /// The row under the message editor: the skills the selected project requires, appended to the message as a directive.
+  public var skillsApplied: String { pick(ja: "適用されるスキル", en: "Skills applied") }
+  public var skillsNone: String { pick(ja: "なし", en: "None") }
   public var project: String { pick(ja: "プロジェクト", en: "Project") }
   public var provider: String { pick(ja: "プロバイダー", en: "Provider") }
   public var model: String { pick(ja: "モデル", en: "Model") }
@@ -272,6 +275,7 @@ nonisolated public struct L10n: Hashable, Sendable {
   public var integrations: String { pick(ja: "連携", en: "Integrations") }
   public var context: String { pick(ja: "コンテキスト", en: "Context") }
   public var mcp: String { "MCP" }
+  public var agents: String { pick(ja: "エージェント", en: "Agents") }
   public var theme: String { pick(ja: "テーマ", en: "Theme") }
   public var languageLabel: String { pick(ja: "言語", en: "Language") }
   public var system: String { pick(ja: "システム", en: "System") }
@@ -984,4 +988,29 @@ nonisolated extension L10n {
     pick(ja: "\(name) が\(automationsAction(action))", en: "\(name) \(automationsAction(action))")
   }
   public var automationsTimelineHelp: String { pick(ja: "定期実行で、この実行を表示", en: "Show this run in Automations") }
+
+  // Settings > エージェント
+  public func agentSkillsUpdated(_ time: String) -> String { pick(ja: "最終更新: \(time)", en: "Last updated: \(time)") }
+  public var agentSkillsNeverUpdated: String { pick(ja: "最終更新: なし", en: "Last updated: never") }
+  public var agentSkillsReload: String { pick(ja: "プロジェクトを再読み込み", en: "Reload projects") }
+  public var agentSkillsRefreshing: String { pick(ja: "T3 Code から読み込み中…", en: "Loading from T3 Code…") }
+  public var agentSkillsIntro: String {
+    pick(
+      ja: "「エージェントに任せる」で、ここで選んだスキルを必ず使うよう、指示の末尾に追記します。",
+      en:
+        "When a card is handed to an agent, the skills chosen here are added to the end of the instructions as required."
+    )
+  }
+  public var agentSkillsRequired: String { pick(ja: "必須スキル", en: "Required skills") }
+  public var agentSkillsDefault: String { pick(ja: "既定", en: "Default") }
+  public var agentSkillsChoose: String { pick(ja: "スキルを選ぶ", en: "Choose skills") }
+  public var agentSkillsNoneInstalled: String {
+    pick(ja: "インストール済みのスキルが見つかりません", en: "No installed skills found")
+  }
+  public var agentSkillsEmptyTitle: String { pick(ja: "プロジェクトがまだありません", en: "No projects yet") }
+  public var agentSkillsEmptyBody: String {
+    pick(
+      ja: "T3 Code を起動して「プロジェクトを再読み込み」を押すと、ここに一覧が表示されます。",
+      en: "Start T3 Code and press \"Reload projects\" to list them here.")
+  }
 }

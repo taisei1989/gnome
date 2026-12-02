@@ -35,7 +35,7 @@ render and forward; they decide nothing. Root rules ([AGENTS.md](../../AGENTS.md
   `.checkForUpdates` and `.installUpdate` through `CommandButton`; the sidebar offer row calls `gnome.presentUpdatePrompt()` and
   exists only while `gnome.updateFacts.offer` does; the release notes are plain text in `ReleaseNotesBox`. **[test]** (snapshots,
   the command-surface tests) + **[prose]**
-- **U10** 定期実行: the fifth Settings tab. `AutomationsPane` (`Automations.swift`, one column at the Settings width) reads
+- **U10** 定期実行: the fifth Settings tab (エージェント is the sixth, U13). `AutomationsPane` (`Automations.swift`, one column at the Settings width) reads
   `gnome.automationsFacts` and forwards verbs to `gnome.automations` / `gnome.openFromAutomations`; a chip also calls
   `openWindow(id: WindowID.main)`, and Settings stays open. File text (prompts, logs, summaries) is `Text(verbatim:)`, never
   Markdown. Settings opens on it only through `gnome.showAutomations(scheduler:run:)` (`AppCommand.showAutomations`, View menu
@@ -51,3 +51,8 @@ render and forward; they decide nothing. Root rules ([AGENTS.md](../../AGENTS.md
   never toggles blind. A custom-range or other popover holds only drafts in view `@State` (U3). Every issue drawn anywhere (a
   card, a list row, a hidden-panel row) gets its VoiceOver element from `issueAccessibility(card:gnome:)`, so the label and the
   move-to actions cannot differ between surfaces (U4). **[prose]** + **[test]** (snapshots, the command-surface tests)
+- **U13** エージェント: the sixth Settings tab. `AgentSkillsPane` (`AgentSkillsPane.swift`, one column at the Settings width) reads
+  `gnome.agentSkillsFacts` and forwards verbs to `gnome.agentSkills` (`appeared()` from `onAppear`, `reload()`, `setSkill`); it asks T3
+  Code for nothing and reads no file itself (A1, A2). Titles, roots and skill names are `Text(verbatim:)`, the skills are `Chip`s in a
+  `FlowLayout`, the change menu is a `Menu` of `Toggle`s. The run sheet's `RunSkillsRow` shows `RunForm.skills` directly under the
+  message editor and is read-only. **[test]** (`AgentSkillsSnapshots`, `SheetSnapshots`)

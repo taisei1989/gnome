@@ -2,7 +2,7 @@
 
 All app state and policy, with NO UI framework: `Gnome` (the one state owner and every intent), `AppCommand` (the command
 table), `BoardIndex` (derived once per snapshot), the presentation values and functions (`Presentation`, `L10n`),
-`Attention`, `LocalClock`, `Preferences`, `RunSession`, `IntegrationsModel`, `ContextModel`, `AutomationsModel`. It is the only module that talks to the
+`Attention`, `LocalClock`, `Preferences`, `RunSession`, `IntegrationsModel`, `ContextModel`, `AutomationsModel`, `AgentSkillsModel`. It is the only module that talks to the
 store, the integrations and the installer, and it hides all of them. Root rules ([AGENTS.md](../../AGENTS.md), A-rules)
 apply; these add to them.
 
@@ -32,7 +32,7 @@ apply; these add to them.
   **[build]** (exhaustive switches) + **[test]** (every spec is complete; no bare menu shortcut)
 - **M8** Async work is owned here: unstructured tasks are created only by `Gnome.spawn` (`Gnome.swift`). `index` is
   assigned only in `Gnome.receive(_:)`, and an intent never adopts `CommandResult.board`; the new snapshot arrives
-  through `store.events()`. The sub-models (`Attention`, `IntegrationsModel`, `ContextModel`, `AutomationsModel`) never create tasks: `Gnome` hands them its
+  through `store.events()`. The sub-models (`Attention`, `IntegrationsModel`, `ContextModel`, `AutomationsModel`, `AgentSkillsModel`) never create tasks: `Gnome` hands them its
   `spawn` as a `Spawn` closure. **[tool]** (`banned` `model-owned-tasks`, `index-writer`) + **[build]** + **[test]**
 - **M9** No `SwiftUI`, no `AppKit`: the model runs headless under `swift test` and the shell can change without it.
   **[tool]** (repo-checks `imports`, `layers`)
@@ -61,7 +61,7 @@ apply; these add to them.
   or record that does not parse is a value, never a crash) at launch, on app activation, when Settings appears and when the 定期実行 tab is selected, with a generation
   counter. `Gnome.automationsFacts` is the tab's one value (chips resolve cards in the current index); the task id -> touches index
   built from the same read feeds `TimelineRow.automation` in `InspectorFacts`, merged by time with the stored rows. A chip selects its
-  card through `Gnome.openFromAutomations` (`open` only: Settings is a window, not a sheet). `Gnome.settingsTab` (`SettingsTab`, five
+  card through `Gnome.openFromAutomations` (`open` only: Settings is a window, not a sheet). `Gnome.settingsTab` (`SettingsTab`, six
   tabs) is transient, written only by `selectSettingsTab(_:)`; `showAutomations(scheduler:run:)` sets it and bumps `settingsRequest`. Prompt and log text load lazily (256 KB / 300 lines).
   **[test]** (`AutomationsModelTests`, `AutomationReaderTests`)
 - **M16** The Filter menu (`Filters.swift`): four facets (statuses, priorities, labels, created date) in `Gnome.filterSelection`,
@@ -80,3 +80,15 @@ apply; these add to them.
   derived from `Preferences.hiddenColumns`, the status facet and `index.column(_:matching:)`; hiding a column changes no issue
   and no count. The panel's expansion (`expandedHiddenRows`) and the list's disclosure (`listGroupOverrides`) are transient;
   hiding or showing a column resets its own. **[test]** (`HiddenColumnsTests`)
+- **M19** Required skills (`RequiredSkills.swift`, `AgentSkillsModel.swift`; Settings > エージェント, UI map row 49e): the skills a hand-off
+  MUST use, per T3 Code project. `Preferences.requiredSkills(projectID:title:root:)` is the ONE resolver (the explicit choice in
+  `gnome-required-skills`, an empty list included, else `RequiredSkillPolicy.defaultSkills`: a project titled `ranga` or rooted in a
+  `ranga` folder requires `ranga-ship`); the run sheet (`RunForm.skills`, recomputed with the project) and the Settings pane both
+  call it. The skills are applied through the MESSAGE: `RunSession.start()` sends `messageWithRequiredSkills(trimmed, skills:)`, a
+  directive appended to the trimmed message (agent-facing wire text, so a constant and not an `L10n` entry); the editable message,
+  the title, the run record and the bridge contract are unchanged. `Preferences.projectCache` (`gnome-t3-projects`: the project list
+  and when) is written only by `Gnome.noteCatalog(_:)`, which every catalog fetch calls (the run sheet and the pane), so Settings
+  lists projects without T3 Code running; the pane refreshes it through the model when it appears and the cache is missing or older
+  than an hour, and the installed skills are read off the main actor (`discoverSkills`, never on the main actor). A toggle
+  (`AgentSkillsModel.setSkill`) writes the explicit choice and is idempotent. **[test]** (`RequiredSkillsTests`,
+  `AgentSkillsModelTests`, `RunDialogTests`)
